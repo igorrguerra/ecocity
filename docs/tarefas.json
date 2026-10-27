@@ -26,260 +26,266 @@
       "quem": "igor",
       "sprint": "S1",
       "prazo": "2026-11-01",
-      "titulo": "Criar projeto Godot 4 + repositório GitHub",
-      "desc": "Projeto Godot 4 (GDScript), estrutura de pastas (scenes/, scripts/, data/levels/, assets/), .gitignore do Godot, README com como rodar. Todos conseguem clonar e abrir."
+      "titulo": "Subir o projeto no GitHub",
+      "desc": "O projeto já tá pronto no PC do Igor.\nFalta: mandar pro GitHub e o grupo baixar."
     },
     {
       "quem": "igor",
       "sprint": "S1",
       "prazo": "2026-11-01",
-      "titulo": "Scrum: quadro, sprints e rituais",
-      "desc": "Manter o Trello (a fazer / fazendo / feito), marcar daily curta 2x por semana, review + planning no fim de cada sprint."
+      "titulo": "Organizar o grupo (Trello e reuniões)",
+      "desc": "Manter este Trello em dia:\n• começou um card → arrasta pra FAZENDO\n• terminou → arrasta pra FEITO\n\nMarcar conversa rápida 2x por semana e uma reunião no fim de cada sprint."
     },
     {
       "quem": "igor",
       "sprint": "S2",
       "prazo": "2026-11-08",
-      "titulo": "Grafo da cidade (lista de adjacência) + loader de fase JSON",
-      "desc": "Classe Graph com nós (tipo, posição, capacidade) e arestas (custo, bloqueada). Carrega data/levels/faseN.json no formato definido com o João."
+      "titulo": "Fazer o jogo ler o mapa de cada fase",
+      "desc": "Já tá no código.\nFalta: abrir no Godot e ver funcionando.",
+      "status": "fazendo"
     },
     {
       "quem": "igor",
       "sprint": "S2",
       "prazo": "2026-11-15",
-      "titulo": "Interação no grafo: selecionar, conectar, remover, desfazer",
-      "desc": "Clique seleciona nó; clique em dois nós mostra custo e confirma a conexão; botão direito remove e devolve parte dos recursos; Ctrl+Z desfaz; orçamento não pode ficar negativo."
+      "titulo": "Deixar o jogador ligar os bairros com o mouse",
+      "desc": "Já funciona: clicar e ligar, Ctrl+Z, não deixa gastar demais.\nFalta: botão direito pra apagar a rua e mostrar o preço antes.",
+      "status": "fazendo"
     },
     {
       "quem": "igor",
       "sprint": "S2",
       "prazo": "2026-11-15",
-      "titulo": "Dijkstra + cálculo de estrelas da Fase 1",
-      "desc": "Menor caminho de cada bairro até o centro de reciclagem. 'Verificar Solução' compara o custo do jogador com o ideal e dá 1–3 estrelas. ENTREGA: protótipo jogável da Fase 1."
+      "titulo": "Dar as estrelas na Fase 1",
+      "desc": "Já tá no código.\nFalta: abrir no Godot e ver funcionando.\n🎯 ENTREGA: protótipo da Fase 1.",
+      "status": "fazendo"
     },
     {
       "quem": "igor",
       "sprint": "S3",
       "prazo": "2026-11-22",
-      "titulo": "Árvore geradora mínima (Prim/Kruskal) para Fases 2 e 3",
-      "desc": "Energia e água pedem ligar TODOS os bairros com menor custo total — isso é MST, não Dijkstra. Incluir limite de capacidade da usina/estação e arestas bloqueadas (área de preservação)."
+      "titulo": "Dar as estrelas nas Fases 2 e 3 (energia e água)",
+      "desc": "Aqui não é um caminho só: é ligar TODOS os bairros gastando o mínimo (é outra conta, diferente da Fase 1).\n\nTambém:\n• a usina só aguenta alguns bairros\n• tem lugar onde não pode passar (área de preservação)"
     },
     {
       "quem": "igor",
       "sprint": "S3",
       "prazo": "2026-11-25",
-      "titulo": "Fila de eventos (EventQueue) das fases",
-      "desc": "Fila que dispara eventos durante o planejamento: lixo no Bairro C (F1), pico no Bairro D (F2), rua interditada (F3 e F4). Recalcula a solução ideal após o evento."
+      "titulo": "Fazer os imprevistos acontecerem no meio da fase",
+      "desc": "Coisas que mudam enquanto o jogador joga:\n• Fase 1: mais lixo no Bairro C\n• Fase 2: Bairro D puxa energia demais\n• Fases 3 e 4: uma rua fecha pra obra"
     },
     {
       "quem": "igor",
       "sprint": "S3",
       "prazo": "2026-11-29",
-      "titulo": "Fase 5, progressão e save",
-      "desc": "Pontuação de sustentabilidade e meta, satisfação (zerou = reinicia), desbloqueio de fases com 1+ estrela, pontos de sustentabilidade e desbloqueáveis, save local. ENTREGA: versão alfa com todas as fases."
+      "titulo": "Fase 5 + liberar fases + salvar o jogo",
+      "desc": "• Fase 5: pontos de sustentabilidade e humor dos moradores (zerou o humor, recomeça)\n• A próxima fase só abre com 1 estrela ou mais\n• O jogo lembra as estrelas quando fecha\n\n✅ Pronto quando: dá pra jogar as 5 fases.\n🎯 ENTREGA: versão alfa."
     },
     {
       "quem": "igor",
       "sprint": "S4",
       "prazo": "2026-12-07",
-      "titulo": "Integrar mudança visual da cidade ao progresso",
-      "desc": "Áreas mudam de poluída → recuperada → sustentável conforme fases concluídas/estrelas; desbloqueáveis aparecem no mapa. Recalcular indicadores só quando o mapa muda. ENTREGA: beta."
+      "titulo": "Cidade fica colorida quando o jogador melhora",
+      "desc": "• Cada fase vencida deixa aquela parte da cidade menos cinza\n• O que foi desbloqueado (painel solar, ciclovia...) aparece no mapa\n• Usa as artes do Pedro\n\n🎯 ENTREGA: versão beta."
     },
     {
       "quem": "igor",
       "sprint": "S5",
       "prazo": "2026-12-14",
-      "titulo": "Exportar para Windows + correção de bugs + entrega",
-      "desc": "Export preset Windows, testar o .exe em máquina simples (laboratório), corrigir bugs bloqueadores dos testes, gerar build final."
+      "titulo": "Gerar o .exe pro Windows e entregar",
+      "desc": "• Exportar o jogo pra Windows\n• Testar num PC fraco (tipo de laboratório)\n• Arrumar os bugs que sobrarem\n\n🎯 ENTREGA FINAL."
     },
     {
       "quem": "joao",
       "sprint": "S1",
       "prazo": "2026-11-01",
-      "titulo": "Protótipo em papel das 5 fases",
-      "desc": "Desenhar o grafo de cada fase: nós, arestas, custos, obstáculos (rio, preservação, interdição) e qual é a solução ideal. Validar jogando no papel com o grupo."
+      "titulo": "Desenhar o mapa da Fase 5",
+      "desc": "As Fases 1 a 4 já tão desenhadas no storyboard.\nFalta só a 5: a cidade inteira, com todos os sistemas juntos."
     },
     {
       "quem": "joao",
       "sprint": "S1",
       "prazo": "2026-11-01",
-      "titulo": "Definir [META] da Fase 5 e tabela de orçamentos",
-      "desc": "Fechar a pendência do documento de narrativa: valor da meta de sustentabilidade, orçamento de cada fase e os limites de custo para 2 e 3 estrelas."
+      "titulo": "Decidir os números: dinheiro e estrelas de cada fase",
+      "desc": "• Quanto dinheiro o jogador tem em cada fase\n• Até quanto pode gastar pra ganhar 3 e 2 estrelas\n• Quantos pontos precisa pra vencer a Fase 5 (o [META] que ficou em aberto)"
     },
     {
       "quem": "joao",
       "sprint": "S2",
       "prazo": "2026-11-08",
-      "titulo": "JSON da Fase 1 + roteiro do tutorial",
-      "desc": "Formato de fase combinado com o Igor; Fase 1 com nós A–D + R, custos do storyboard, orçamento, evento do Bairro C e passos do tutorial."
+      "titulo": "Escrever o tutorial da Fase 1",
+      "desc": "A Fase 1 já tá no jogo.\nFalta: o passo a passo do que a Lia ensina (clicar no bairro, ligar, ver o preço, verificar)."
     },
     {
       "quem": "joao",
       "sprint": "S2",
       "prazo": "2026-11-15",
-      "titulo": "Diálogos do prólogo e Fase 1 em arquivo de dados",
-      "desc": "Falas de Carlos e Lia com expressão (feliz/preocupado/pensativo), seguindo o guia de diálogos (máx. 2 frases por caixa, 4 caixas por cena)."
+      "titulo": "Escrever as falas do começo e da Fase 1",
+      "desc": "✅ Já tá no documento de narrativa.",
+      "status": "feito"
     },
     {
       "quem": "joao",
       "sprint": "S3",
       "prazo": "2026-11-22",
-      "titulo": "JSONs das Fases 2 a 5",
-      "desc": "Rio e capacidade (F2), preservação e rua interditada (F3), menor caminho com obra (F4), cidade completa com todos os sistemas (F5). Incluir eventos de cada fase."
+      "titulo": "Passar as Fases 2 a 5 pro jogo",
+      "desc": "Mesmo esquema da Fase 1: bairros, ruas, preços, rio, área de preservação, rua fechada e os imprevistos de cada fase."
     },
     {
       "quem": "joao",
       "sprint": "S3",
       "prazo": "2026-11-29",
-      "titulo": "Diálogos Fases 2–5, epílogo, dicas e falas de incentivo",
-      "desc": "Inclui as falas de incentivo para solução de 1 estrela (pendência do doc) e as dicas da Lia que apontam a direção sem dar a resposta. Revisar contra o storyboard."
+      "titulo": "Escrever só as falas que faltam",
+      "desc": "O resto já tá no documento de narrativa. Falta:\n• o que a Lia fala quando o jogador ganha só 1 estrela (uma por fase)\n• as dicas da Lia"
     },
     {
       "quem": "joao",
       "sprint": "S4",
       "prazo": "2026-12-07",
-      "titulo": "Balanceamento após playtests internos",
-      "desc": "Ajustar custos, orçamentos e limites de estrela com base nos testes do grupo. Nenhuma fase pode ser impossível nem trivial."
+      "titulo": "Ajustar a dificuldade depois que o grupo jogar",
+      "desc": "O grupo joga, você mexe nos preços e no dinheiro.\nNenhuma fase pode ser impossível nem fácil demais."
     },
     {
       "quem": "joao",
       "sprint": "S5",
       "prazo": "2026-12-12",
-      "titulo": "Balanceamento final com dados dos testes com jogadores",
-      "desc": "Usar o relatório de testes do Vinni para o ajuste final de dificuldade e clareza do tutorial."
+      "titulo": "Ajuste final com o que os jogadores de fora acharam",
+      "desc": "Usar o relatório de testes do Vinni pra arrumar a dificuldade e o tutorial."
     },
     {
       "quem": "pedro",
       "sprint": "S1",
       "prazo": "2026-11-01",
-      "titulo": "Guia de arte: paletas e padrões por sistema",
-      "desc": "Paleta dos 3 estados (poluída / recuperação / sustentável), cor + padrão de linha de cada sistema (lixo tracejado, energia ziguezague, água pontilhado, transporte linha dupla), tamanho base dos sprites."
+      "titulo": "Definir o visual do jogo (cores e estilo)",
+      "desc": "✅ Já tá feito no storyboard: cores da cidade suja, em recuperação e limpa, e a cor de cada sistema.",
+      "status": "feito"
     },
     {
       "quem": "pedro",
       "sprint": "S2",
       "prazo": "2026-11-15",
-      "titulo": "Sprites base do mapa e do grafo",
-      "desc": "Nós: bairro, usina, centro de reciclagem, estação de água, hospital, escola, parque, centro comercial. Arestas por sistema, tileset de ruas/rio. Pode ser placeholder limpo para o protótipo.\n\nImagens base geradas pelo Igor no Higgsfield (card correspondente na lista do Igor). Pedro: direção de arte, curadoria, recorte/fundo, ajuste à paleta, atlas e integração no Godot."
+      "titulo": "Arrumar os prédios e o chão do mapa",
+      "desc": "Pegar as imagens que o Igor gerar, recortar, acertar as cores e colocar no Godot.\nPode ser rascunho pro protótipo."
     },
     {
       "quem": "pedro",
       "sprint": "S3",
       "prazo": "2026-11-22",
-      "titulo": "Retratos de Lia e Carlos + moradores",
-      "desc": "Lia e Carlos com 3 expressões cada (feliz, preocupado, pensativo); moradores pequenos com balões feliz/bravo.\n\nImagens base geradas pelo Igor no Higgsfield (card correspondente na lista do Igor). Pedro: direção de arte, curadoria, recorte/fundo, ajuste à paleta, atlas e integração no Godot."
+      "titulo": "Arrumar Lia, Carlos e moradores",
+      "desc": "O Igor gera; você recorta, deixa tudo no mesmo estilo e coloca no jogo.\n3 caras pra cada um: feliz, preocupado e pensativo."
     },
     {
       "quem": "pedro",
       "sprint": "S3",
       "prazo": "2026-11-29",
-      "titulo": "Ambientes das Fases 1–5 (versão poluída) + ícones da UI",
-      "desc": "Cenários de cada fase no estado inicial e ícones da barra superior (poluição, energia, água, resíduos, satisfação, recursos) e das ações.\n\nImagens base geradas pelo Igor no Higgsfield (card correspondente na lista do Igor). Pedro: direção de arte, curadoria, recorte/fundo, ajuste à paleta, atlas e integração no Godot."
+      "titulo": "Arrumar os cenários das fases (cidade suja) + ícones",
+      "desc": "O Igor gera; você recorta, acerta as cores e coloca no jogo."
     },
     {
       "quem": "pedro",
       "sprint": "S4",
       "prazo": "2026-12-07",
-      "titulo": "Versões recuperada/sustentável + desbloqueáveis + atlas",
-      "desc": "Variações de cor das áreas, painéis solares, ciclovias, árvores, ônibus, novos centros de reciclagem. Agrupar sprites em atlas de textura.\n\nImagens base geradas pelo Igor no Higgsfield (card correspondente na lista do Igor). Pedro: direção de arte, curadoria, recorte/fundo, ajuste à paleta, atlas e integração no Godot."
+      "titulo": "Arrumar a cidade limpa + coisas desbloqueáveis",
+      "desc": "O Igor gera; você recorta e coloca no jogo.\nNo fim, junta todas as imagens num arquivo só pro jogo ficar leve."
     },
     {
       "quem": "pedro",
       "sprint": "S4",
       "prazo": "2026-12-07",
-      "titulo": "Cenas do prólogo (flashback/time-lapse) e epílogo",
-      "desc": "VerdeVale do passado, time-lapse do crescimento, gabinete do prefeito e cena final com Carlos e Lia olhando a cidade.\n\nImagens base geradas pelo Igor no Higgsfield (card correspondente na lista do Igor). Pedro: direção de arte, curadoria, recorte/fundo, ajuste à paleta, atlas e integração no Godot."
+      "titulo": "Arrumar as cenas do começo e do final",
+      "desc": "O Igor gera; você monta as cenas no jogo seguindo o storyboard."
     },
     {
       "quem": "pedro",
       "sprint": "S5",
       "prazo": "2026-12-12",
-      "titulo": "Ajustes finais de arte + ícone do jogo",
-      "desc": "Corrigir problemas de leitura apontados nos testes; ícone do executável e tela de título.\n\nImagens base geradas pelo Igor no Higgsfield (card correspondente na lista do Igor). Pedro: direção de arte, curadoria, recorte/fundo, ajuste à paleta, atlas e integração no Godot."
+      "titulo": "Últimos ajustes de arte + ícone do jogo",
+      "desc": "Arrumar o que os testes mostrarem que tá difícil de enxergar, e finalizar o ícone."
     },
     {
       "quem": "vinni",
       "sprint": "S1",
       "prazo": "2026-11-01",
-      "titulo": "Wireframes de todas as telas",
-      "desc": "Menu principal, seleção de fases com estrelas, HUD da fase, caixa de diálogo, tela de resultado, pausa e configurações."
+      "titulo": "Rabiscar como vai ser cada tela",
+      "desc": "✅ Já tá feito no storyboard: menu, tela da fase, balão de fala e tela de resultado.",
+      "status": "feito"
     },
     {
       "quem": "vinni",
       "sprint": "S2",
       "prazo": "2026-11-15",
-      "titulo": "HUD da Fase 1",
-      "desc": "Barra superior com indicadores, painel de ações com custos, painel de informações do nó, objetivo no canto e botão 'Verificar Solução'. Tooltips no hover."
+      "titulo": "Montar a tela da Fase 1 no Godot",
+      "desc": "• Barra de cima com os números (poluição, energia, água, lixo, humor, dinheiro)\n• Botões das ações com o preço\n• Informação do bairro clicado\n• Objetivo no canto\n• Botão \"Verificar Solução\""
     },
     {
       "quem": "vinni",
       "sprint": "S3",
       "prazo": "2026-11-29",
-      "titulo": "Menus, seleção de fases, resultado e caixa de diálogo",
-      "desc": "Menu (Jogar/Configurações/Sair), seleção de fases com estrelas e bloqueio, tela de resultado (sua rota vs ideal), pausa (Esc), caixa de diálogo com retrato avançando no ritmo do jogador."
+      "titulo": "Montar menu, escolha de fase, resultado e balão de fala",
+      "desc": "• Menu: Jogar / Configurações / Sair\n• Escolher fase, mostrando as estrelas\n• Tela de resultado\n• Pausa no Esc\n• Balão de fala com a carinha da Lia ou do Carlos (só passa quando o jogador clica)"
     },
     {
       "quem": "vinni",
       "sprint": "S4",
       "prazo": "2026-12-07",
-      "titulo": "Trilha em camadas + efeitos sonoros + ambiente",
-      "desc": "Tema que ganha um instrumento por fase concluída, SFX (clique, construção, energia/água, falta de recurso, vitória), ambiente buzinas → pássaros. Só CC0/autorais, com créditos."
+      "titulo": "Colocar música e sons",
+      "desc": "• Música que ganha um instrumento novo a cada fase vencida\n• Sons: clique, construir, energia/água ligando, sem dinheiro, vitória\n• Buzina no começo, passarinho no final\n\nSó sons grátis (CC0) ou feitos por nós, com crédito."
     },
     {
       "quem": "vinni",
       "sprint": "S4",
       "prazo": "2026-12-07",
-      "titulo": "Acessibilidade e configurações",
-      "desc": "Modo daltonismo (padrões de linha + ícones), escala de texto/UI, volume separado de música e efeitos, resolução, tela cheia e limite de FPS."
+      "titulo": "Opções pra todo mundo conseguir jogar",
+      "desc": "• Modo daltônico (cada sistema com um tipo de linha diferente, não só cor)\n• Aumentar o texto\n• Volume separado de música e de sons\n• Tela cheia"
     },
     {
       "quem": "vinni",
       "sprint": "S5",
       "prazo": "2026-12-12",
-      "titulo": "Testes com jogadores do público-alvo",
-      "desc": "Roteiro de teste, aplicar com 12+ anos, registrar bugs (passos, severidade) e dificuldades por fase; relatório para o João e o Igor."
+      "titulo": "Testar o jogo com gente de fora",
+      "desc": "Chamar gente de 12+ anos pra jogar e anotar:\n• onde travou\n• o que achou difícil\n• bugs\n\nPassar o relatório pro João e pro Igor."
     },
     {
       "quem": "igor",
       "sprint": "S2",
       "prazo": "2026-11-12",
-      "titulo": "Gerar no Higgsfield: sprites base do mapa",
-      "desc": "Nós (bairro, usina, reciclagem, estação de água, hospital, escola, parque, comercial) e tileset de ruas/rio em visão superior, estilo cartoon 2D com contorno claro, seguindo o guia de arte do Pedro. Exportar PNG com fundo removido em assets/art/raw/."
+      "titulo": "Gerar no Higgsfield: prédios e chão do mapa",
+      "desc": "Gerar as imagens dos prédios (casas, usina, reciclagem, estação de água, hospital, escola, parque, lojas) e do chão (rua, grama, rio).\n\nDepois manda pro Pedro arrumar."
     },
     {
       "quem": "igor",
       "sprint": "S3",
       "prazo": "2026-11-19",
-      "titulo": "Gerar no Higgsfield: retratos de Lia e Carlos + moradores",
-      "desc": "Character sheet de Lia (colete verde EcoCity, capacete, tablet) e Carlos (terno, gravata, meia-idade), cada um com 3 expressões (feliz, preocupado, pensativo), mantendo o mesmo personagem entre imagens. Moradores pequenos com balões feliz/bravo."
+      "titulo": "Gerar no Higgsfield: Lia, Carlos e moradores",
+      "desc": "• Lia e prefeito Carlos, cada um com 3 caras: feliz, preocupado e pensativo\n• Tem que parecer a mesma pessoa em todas\n• Mais os bonequinhos dos moradores\n\nDepois manda pro Pedro."
     },
     {
       "quem": "igor",
       "sprint": "S3",
       "prazo": "2026-11-26",
-      "titulo": "Gerar no Higgsfield: ambientes das Fases 1–5 (poluída) + ícones",
-      "desc": "Cenários de cada fase no estado poluído (cinza/marrom/amarelo apagado) e ícones da barra superior e das ações."
+      "titulo": "Gerar no Higgsfield: cenários das 5 fases (cidade suja) + ícones",
+      "desc": "• Como cada fase aparece no começo: cinza, suja, poluída\n• Ícones da barra de cima: poluição, energia, água, lixo, humor e dinheiro"
     },
     {
       "quem": "igor",
       "sprint": "S4",
       "prazo": "2026-12-04",
-      "titulo": "Gerar no Higgsfield: versões recuperada/sustentável + desbloqueáveis",
-      "desc": "Mesmos enquadramentos dos ambientes em versão recuperada e sustentável (verdes/azuis/amarelos vivos); painéis solares, ciclovias, árvores, ônibus, novos centros de reciclagem."
+      "titulo": "Gerar no Higgsfield: cidade limpa + coisas desbloqueáveis",
+      "desc": "• Os mesmos lugares, só que limpos e coloridos\n• Mais: painel solar, ciclovia, árvore, ônibus, centro de reciclagem novo"
     },
     {
       "quem": "igor",
       "sprint": "S4",
       "prazo": "2026-12-04",
-      "titulo": "Gerar no Higgsfield: cenas do prólogo e epílogo",
-      "desc": "VerdeVale do passado, quadros do time-lapse do crescimento, gabinete do prefeito e cena final com Carlos e Lia olhando a cidade (storyboard P1.1–P1.4 e P6.4)."
+      "titulo": "Gerar no Higgsfield: cenas do começo e do final",
+      "desc": "• Começo: a cidade pequena de antigamente, a cidade crescendo, o gabinete do prefeito\n• Final: Lia e Carlos olhando a cidade bonita\n\n(Ver o storyboard.)"
     },
     {
       "quem": "igor",
       "sprint": "S5",
       "prazo": "2026-12-10",
-      "titulo": "Gerar no Higgsfield: ícone do jogo e tela de título",
-      "desc": "Ícone do executável e arte da tela de título do EcoCity."
+      "titulo": "Gerar no Higgsfield: ícone e tela inicial",
+      "desc": "O ícone do jogo e a imagem da tela inicial."
     }
   ]
 }
