@@ -12,6 +12,8 @@ func run() -> void:
 	await shot("village")
 	scene.player_position = Vector2(540, 560)
 	scene.interact()
+	await shot("carlos-intro")
+	scene._advance_dialogue()
 	await shot("lia")
 	while not scene.dialogue.is_empty():
 		scene._advance_dialogue()

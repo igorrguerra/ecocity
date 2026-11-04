@@ -7,6 +7,8 @@ const POINTS := {"S": Vector2(210, 335), "N": Vector2(440, 205), "T": Vector2(47
 var task: FirstTask
 var selected: Array = []
 var status: Label
+var advisor_portrait: TextureRect
+var advisor_name: Label
 var materials: Label
 var test_button: Button
 var apply_button: Button
@@ -31,15 +33,34 @@ func _ready() -> void:
 	materials = EcoTheme.label("", 20)
 	EcoTheme.place(materials, Rect2(900, 198, 260, 65))
 	add_child(materials)
-	status = EcoTheme.label("Chegue ao viveiro sem cortar árvores e usando até 6 tábuas. Cada número é o custo do trecho.", 19)
+	var portrait_frame := PanelContainer.new()
+	var portrait_style := EcoTheme.panel(Color.WHITE, 8)
+	portrait_style.content_margin_left = 4
+	portrait_style.content_margin_right = 4
+	portrait_style.content_margin_top = 4
+	portrait_style.content_margin_bottom = 4
+	portrait_frame.add_theme_stylebox_override("panel", portrait_style)
+	EcoTheme.place(portrait_frame, Rect2(900, 274, 88, 100))
+	add_child(portrait_frame)
+	advisor_portrait = TextureRect.new()
+	advisor_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	advisor_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	advisor_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait_frame.add_child(advisor_portrait)
+	advisor_name = EcoTheme.label("", 17)
+	advisor_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	EcoTheme.place(advisor_name, Rect2(1002, 287, 148, 78))
+	add_child(advisor_name)
+	_advisor("thinking")
+	status = EcoTheme.label("Chegue ao viveiro sem cortar árvores, usando até 6 tábuas. Os números indicam o custo.", 17)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	EcoTheme.place(status, Rect2(900, 279, 250, 185))
+	EcoTheme.place(status, Rect2(900, 386, 250, 94))
 	add_child(status)
 	test_button = EcoTheme.button("Testar carrinho", _test, true)
-	EcoTheme.place(test_button, Rect2(900, 470, 250, 42))
+	EcoTheme.place(test_button, Rect2(900, 490, 250, 42))
 	add_child(test_button)
 	apply_button = EcoTheme.button("Construir passagem", _apply, true)
-	EcoTheme.place(apply_button, Rect2(900, 522, 250, 42))
+	EcoTheme.place(apply_button, Rect2(900, 540, 250, 42))
 	apply_button.disabled = true
 	add_child(apply_button)
 	reset_button = EcoTheme.button("Limpar projeto", _reset)
@@ -87,8 +108,14 @@ func _toggle(index: int) -> void:
 	approved = false
 	apply_button.disabled = true
 	status.text = "Projeto alterado. Teste novamente para conferir se ele funciona."
+	_advisor("thinking")
+	status.add_theme_color_override("font_color", EcoTheme.INK)
 	_update_materials()
 	queue_redraw()
+
+func _advisor(expression: String) -> void:
+	advisor_portrait.texture = CharacterArt.portrait("carlos", expression)
+	advisor_name.text = "Prefeito Carlos\nPelo rádio"
 
 func _update_materials() -> void:
 	var cost := 0
@@ -107,6 +134,7 @@ func _test() -> void:
 	apply_button.disabled = true
 	status.text = result.message
 	if result.ok:
+		_advisor("thinking")
 		testing = true
 		test_button.disabled = true
 		reset_button.disabled = true
@@ -116,6 +144,7 @@ func _test() -> void:
 		cart_position = POINTS[path[0]]
 		status.text = "Testando o carrinho...\nOs materiais ainda não foram gastos."
 	else:
+		_advisor("worried")
 		status.add_theme_color_override("font_color", Color("a85643"))
 	queue_redraw()
 
@@ -132,6 +161,7 @@ func _process(delta: float) -> void:
 		if segment >= path.size() - 1:
 			testing = false
 			approved = true
+			_advisor("happy")
 			test_button.disabled = false
 			reset_button.disabled = false
 			apply_button.disabled = false
@@ -152,6 +182,8 @@ func _reset() -> void:
 	approved = false
 	apply_button.disabled = true
 	status.text = "Projeto limpo. Experimente o desvio acima das árvores."
+	_advisor("thinking")
+	status.add_theme_color_override("font_color", EcoTheme.INK)
 	_update_materials()
 	queue_redraw()
 

@@ -38,9 +38,16 @@ func run() -> void:
 	scene.player_position = Vector2(540, 560)
 	scene.interact()
 	check(scene.dialogue.size() == 3 and not scene.task.has_backpack, "diálogo aguarda avanço do jogador")
-	for i in 3:
-		scene._advance_dialogue()
+	check(scene.dialogue_speaker.text.begins_with("Carlos") and scene.dialogue_portrait.texture == CharacterArt.portrait("carlos", "worried"), "apresentação usa Carlos preocupado")
+	scene._advance_dialogue()
+	check(scene.dialogue_speaker.text.begins_with("Lia") and scene.dialogue_portrait.texture == CharacterArt.portrait("lia", "worried"), "diálogo troca para Lia preocupada")
+	scene._advance_dialogue()
+	check(scene.dialogue_portrait.texture == CharacterArt.portrait("lia", "happy"), "entrega da mochila mostra Lia feliz")
+	scene._advance_dialogue()
 	check(scene.task.has_backpack, "fim do diálogo entrega mochila no mundo")
+	scene.interact()
+	check(scene.dialogue_portrait.texture == CharacterArt.portrait("lia", "thinking"), "dica de coleta mostra Lia pensativa")
+	scene._advance_dialogue()
 	for id in FirstTask.PACKS:
 		scene.player_position = scene.PACK_POSITIONS[id]
 		scene.interact()
@@ -49,10 +56,12 @@ func run() -> void:
 	scene.interact()
 	check(is_instance_valid(scene.planner), "painel abre desafio")
 	var planner: RoutePlanner = scene.planner
+	check(planner.advisor_portrait.texture == CharacterArt.portrait("carlos", "thinking"), "planejamento usa Carlos pensativo")
 	planner._toggle(2)
 	planner._toggle(3)
 	planner._test()
 	check(not planner.approved and not planner.testing, "simulação rejeita desmatamento")
+	check(planner.advisor_portrait.texture == CharacterArt.portrait("carlos", "worried"), "projeto reprovado mostra Carlos preocupado")
 	planner._reset()
 	planner._toggle(0)
 	planner._toggle(1)
@@ -61,6 +70,7 @@ func run() -> void:
 	for i in 120:
 		planner._process(0.05)
 	check(planner.approved and not planner.apply_button.disabled, "carrinho termina teste e libera construção")
+	check(planner.advisor_portrait.texture == CharacterArt.portrait("carlos", "happy"), "teste aprovado mostra Carlos feliz")
 	planner._apply()
 	check(scene.task.bridge_built and not is_instance_valid(scene.planner), "aplicar projeto abre passagem no mundo")
 	check(scene.world.can_stand(Vector2(1040, 544)), "ponte construída permite cruzar rio")
@@ -76,6 +86,9 @@ func run() -> void:
 	scene.player_position = Vector2(1352, 708)
 	scene.interact()
 	check(scene.task.stage == FirstTask.Stage.COMPLETE and scene.world.planted, "plantio muda cenário e conclui missão")
+	check(scene.dialogue_portrait.texture == CharacterArt.portrait("carlos", "happy"), "conclusão comemora com Carlos")
+	scene._advance_dialogue()
+	check(scene.dialogue_portrait.texture == CharacterArt.portrait("lia", "happy"), "fecho retorna à Lia")
 	game_state.exploration_completed = old_completed
 	scene.queue_free()
 	await process_frame

@@ -28,9 +28,11 @@ A conclusão é salva; a vila continua disponível para explorar. A mochila e o 
 
 A solução econômica do tutorial usa os dois trechos do desvio superior: **S–N (2) e N–V (3)**. O custo total é cinco tábuas, com nenhuma árvore cortada. O desafio usa grafos e Dijkstra para testar o trajeto do carrinho; esta fatia não simula física estrutural.
 
-## Personagens e Higgsfield
+## Personagens e assets integrados
 
-A Lia usa o retrato original em `assets/art/raw/lia_feliz.png`. Os personagens do mapa são desenhos originais em pixels feitos pelo Godot. **A nova geração da Lia no Higgsfield está pendente da conexão da conta**; nenhuma arte foi gerada no serviço nesta entrega. A referência e os prompts estão em `assets/characters/lia-higgsfield-prompt.md`.
+Os retratos fornecidos de **Lia e Carlos**, com expressões feliz, preocupada e pensativa, estão integrados aos diálogos e ao planejador. A abertura apresenta Carlos preocupado, a Lia explica o problema e entrega o equipamento. No teste da passagem, Carlos fica pensativo durante o planejamento, preocupado quando o projeto é reprovado e feliz quando funciona.
+
+A Lia do mapa usa `assets/art/raw/lia_spritesheet_96x192.png`, com células de **32×48**, três quadros por direção e quatro direções (baixo, esquerda, direita, cima). Ela se vira para o jogador quando ele se aproxima. A spritesheet original maior está preservada em `lia_spritesheet_raw.png`. O jogador mantém o personagem em pixels desenhado pelo Godot. A seleção dos retratos e o recorte da folha ficam em `scripts/exploration/character_art.gd`.
 
 ## Testes
 
@@ -38,7 +40,7 @@ A Lia usa o retrato original em `assets/art/raw/lia_feliz.png`. Os personagens d
 GODOT=/caminho/do/Godot tools/run_tests.sh
 ```
 
-A suíte cobre grafos, a fase anterior de coleta, leitura de saves, interface, itens, progressão da exploração, caminhos alcançáveis, colisões, conservação de materiais, construção e plantio. O teste de acessibilidade percorre o mapa para verificar que os objetivos podem ser alcançados.
+A suíte cobre grafos, a fase anterior de coleta, leitura de saves, interface, itens, progressão da exploração, caminhos alcançáveis, colisões, conservação de materiais, construção e plantio. Também validam as expressões nos diálogos e a grade da spritesheet. O teste de acessibilidade percorre o mapa para verificar que os objetivos podem ser alcançados.
 
 Para validar em uma sessão gráfica, incluindo tela cheia, F11, movimentação, cliques e animação do carrinho:
 
@@ -50,6 +52,7 @@ Para validar em uma sessão gráfica, incluindo tela cheia, F11, movimentação,
 
 ## Assets e documentação
 
+- [Sprites e novos personagens em PDF](docs/EcoCity-Sprites.pdf).
 - [Catálogo de assets em PDF](docs/EcoCity-Catalogo-de-Assets.pdf): acervo anterior, com 10 imagens e a fonte Outfit. Os novos mapas e sprites são desenhados em código e não substituem os originais.
 - `docs/assets-manifest.json`: inventário dos arquivos do catálogo.
 - `docs/previews/`: prévias do jogo.

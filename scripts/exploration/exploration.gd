@@ -5,7 +5,6 @@ const BOARD_POSITION := Vector2(900, 542)
 const NURSERY_POSITION := Vector2(1256, 476)
 const PLANT_POSITION := Vector2(1352, 652)
 const PACK_POSITIONS := {"praca": Vector2(310, 450), "oficina": Vector2(744, 650), "trilha": Vector2(600, 830)}
-const PORTRAIT = preload("res://assets/art/raw/lia_feliz.png")
 var task := FirstTask.new()
 var persist_progress := true
 var player_position := Vector2(440, 500)
@@ -25,10 +24,12 @@ var toast_time := 0.0
 var planner: RoutePlanner
 var modal: Control
 var modal_kind := ""
-var dialogue: Array[String] = []
+var dialogue: Array[Dictionary] = []
 var dialogue_index := 0
 var dialogue_callback: Callable
 var dialogue_text: Label
+var dialogue_portrait: TextureRect
+var dialogue_speaker: Label
 var dialogue_panel: Control
 var notification: AudioStreamPlayer
 
@@ -180,9 +181,13 @@ func interact() -> void:
 	var id: String = object.id
 	if id == "lia":
 		if task.stage == FirstTask.Stage.MEET_LIA:
-			_begin_dialogue(["Oi! Eu sou a Lia, engenheira ambiental. Este caminho levava ao viveiro, mas a passagem sobre o rio caiu.", "Dá para abrir um atalho cortando a mata... ou reaproveitar materiais e preservar as árvores. Vamos tentar a segunda opção?", "Tome uma mochila de coleta! Recolha os três montinhos de tábuas pela vila. Chegue perto e aperte E. Depois, encontre o painel ao lado do rio."], _receive_backpack)
+			_begin_dialogue([
+				CharacterArt.page("Aqui é o Carlos, prefeito de VerdeVale, falando pelo rádio da Lia. O viveiro ficou isolado e os moradores precisam dessa passagem para cuidar das mudas.", "carlos", "worried"),
+				CharacterArt.page("Eu sou a Lia. A passagem sobre o rio caiu. Um atalho pela mata custaria árvores... mas podemos reaproveitar materiais e encontrar outro caminho.", "lia", "worried"),
+				CharacterArt.page("Tome uma mochila de coleta! Recolha os três montinhos de tábuas pela vila com E. Depois, encontre o painel ao lado do rio.", "lia", "happy")
+			], _receive_backpack)
 		else:
-			_begin_dialogue([_lia_hint()])
+			_begin_dialogue([CharacterArt.page(_lia_hint(), "lia", "thinking" if task.stage in [FirstTask.Stage.COLLECT, FirstTask.Stage.PLAN] else "happy")])
 	elif FirstTask.PACKS.has(id):
 		if not task.has_backpack:
 			_toast("Converse com a Lia para receber uma mochila de coleta.")
@@ -213,7 +218,10 @@ func interact() -> void:
 			if persist_progress:
 				GameState.save_game()
 			_update_hud()
-			_begin_dialogue(["Primeira tarefa concluída! Você reaproveitou materiais, reconectou o viveiro e não cortou nenhuma árvore.", "Uma nova muda é só o começo. Seu kit vai abrir outras possibilidades nas próximas aventuras de VerdeVale."], _finish)
+			_begin_dialogue([
+				CharacterArt.page("Primeira tarefa concluída! Você reaproveitou materiais, reconectou o viveiro e não cortou nenhuma árvore.", "carlos", "happy"),
+				CharacterArt.page("Uma nova muda é só o começo. Seu kit vai abrir outras possibilidades nas próximas aventuras de VerdeVale.", "lia", "happy")
+			], _finish)
 		elif not task.has_seed_kit:
 			_toast("Você precisa de um kit de mudas. Procure o armário do viveiro.")
 		else:
@@ -257,10 +265,14 @@ func _close_planner() -> void:
 		planner.queue_free()
 	planner = null
 
-func _begin_dialogue(pages: Array[String], callback: Callable = Callable()) -> void:
+func _begin_dialogue(pages: Array, callback: Callable = Callable()) -> void:
 	toast_time = 0
 	toast_label.hide()
-	dialogue = pages
+	dialogue.clear()
+	for entry in pages:
+		dialogue.append(entry if entry is Dictionary else CharacterArt.page(str(entry)))
+	if dialogue.is_empty():
+		return
 	dialogue_index = 0
 	dialogue_callback = callback
 	dialogue_panel = Control.new()
@@ -273,29 +285,40 @@ func _begin_dialogue(pages: Array[String], callback: Callable = Callable()) -> v
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
 	panel.add_child(row)
-	var portrait := TextureRect.new()
-	portrait.texture = PORTRAIT
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait.custom_minimum_size = Vector2(152, 185)
-	row.add_child(portrait)
+	var portrait_frame := PanelContainer.new()
+	portrait_frame.add_theme_stylebox_override("panel", EcoTheme.panel(Color.WHITE, 8))
+	portrait_frame.custom_minimum_size = Vector2(176, 185)
+	row.add_child(portrait_frame)
+	dialogue_portrait = TextureRect.new()
+	dialogue_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	dialogue_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	dialogue_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait_frame.add_child(dialogue_portrait)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 10)
 	row.add_child(column)
-	column.add_child(EcoTheme.label("Lia e o projeto EcoCity", 23))
-	dialogue_text = EcoTheme.label(dialogue[0], 23)
+	dialogue_speaker = EcoTheme.label("", 23)
+	column.add_child(dialogue_speaker)
+	dialogue_text = EcoTheme.label("", 23)
 	dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialogue_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(dialogue_text)
 	column.add_child(EcoTheme.button("Continuar  E / Enter", _advance_dialogue, true))
+	_show_dialogue_page()
+
+func _show_dialogue_page() -> void:
+	var entry: Dictionary = dialogue[dialogue_index]
+	dialogue_portrait.texture = CharacterArt.portrait(entry.character, entry.expression)
+	dialogue_speaker.text = CharacterArt.NAMES.get(entry.character, CharacterArt.NAMES.lia)
+	dialogue_text.text = entry.text
 
 func _advance_dialogue() -> void:
 	if dialogue.is_empty():
 		return
 	dialogue_index += 1
 	if dialogue_index < dialogue.size():
-		dialogue_text.text = dialogue[dialogue_index]
+		_show_dialogue_page()
 	else:
 		dialogue.clear()
 		dialogue_panel.queue_free()
@@ -388,7 +411,14 @@ func _draw_actors() -> void:
 	var people := [{"position": LIA_POSITION, "lia": true}, {"position": player_position, "lia": false}]
 	people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.position.y < b.position.y)
 	for person in people:
-		PixelPeople.draw(actors, person.position, Vector2.DOWN if person.lia else facing, 0 if person.lia or not walking else int(walk_time * 8) % 4, person.lia)
+		if person.lia:
+			var direction := Vector2.DOWN
+			var delta: Vector2 = player_position - LIA_POSITION
+			if delta.length() < 160:
+				direction = Vector2(signf(delta.x), 0) if absf(delta.x) > absf(delta.y) else Vector2(0, signf(delta.y))
+			CharacterArt.draw_lia(actors, person.position, direction)
+		else:
+			PixelPeople.draw(actors, person.position, facing, 0 if not walking else int(walk_time * 8) % 4)
 	if task.stage == FirstTask.Stage.MEET_LIA:
 		_marker(LIA_POSITION + Vector2(0, -33), "Lia")
 	elif task.stage == FirstTask.Stage.PLAN:

@@ -1,6 +1,6 @@
 # Lia — geração no Higgsfield
 
-Status: aguardando conexão da conta Higgsfield nesta sessão. Nenhuma geração no serviço foi realizada ainda. O jogo usa o retrato original `assets/art/raw/lia_feliz.png` e uma representação em pixels desenhada pelo Godot.
+Status: assets fornecidos integrados ao jogo. A Lia do mapa usa `assets/art/raw/lia_spritesheet_96x192.png`; os retratos da Lia e de Carlos são selecionados pela expressão nos diálogos. A spritesheet maior está preservada em `assets/art/raw/lia_spritesheet_raw.png`. Os prompts abaixo ficam como referência de produção.
 
 ## Referência
 
