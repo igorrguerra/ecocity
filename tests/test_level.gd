@@ -19,10 +19,30 @@ func run() -> void:
 	scene._click("A")
 	scene._click("C")
 	check(scene.budget == 14 and not scene.built.has_edge("A", "C"), "planejamento mostra preço sem gastar")
-	scene._confirm_connection()
+	scene.verify_button.grab_focus()
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.pressed = true
+	Input.parse_input_event(enter)
+	await process_frame
 	check(scene.budget == 12 and scene.built.has_edge("A", "C"), "confirmação constrói e desconta custo")
 	check(not scene._connect("A", "C") and scene.budget == 12, "não cobra ligação duplicada")
 	check(not scene._connect("A", "R"), "não cria rua inexistente")
+	check(scene.pending.is_empty(), "Enter confirma preço mesmo com foco no botão verificar")
+	check(not "Disponível: 14" in scene.node_info.text, "construção limpa orçamento antigo no painel")
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	Input.parse_input_event(escape)
+	await process_frame
+	check(scene.modal_kind == "pause", "Esc abre a pausa antes do tratamento de foco")
+	check(not scene._connect("B", "R"), "pausa bloqueia alterações no mapa")
+	Input.parse_input_event(escape)
+	await process_frame
+	check(not is_instance_valid(scene.modal), "Esc retoma a partida")
+	scene._click("A")
+	scene._click("")
+	check(scene.node_info.text.begins_with("Selecione"), "cancelar limpa os dados do bairro")
 	scene._verify()
 	check(not scene.completed, "rede incompleta não conclui fase")
 	scene._connect("C", "D")
@@ -47,6 +67,10 @@ func run() -> void:
 	weighted["pesos_rotas"] = {"C": 2}
 	check(Scoring.route_cost(scene.built, weighted) == 22, "evento dobra peso da rota C")
 	check(Scoring.stars(scene.built, scene.ideal, weighted) == 3, "tutorial ideal ganha três estrelas")
+	var final_budget: int = scene.budget
+	check(not scene._connect("A", "B"), "resultado bloqueia nova construção")
+	scene._remove("A", "C")
+	check(scene.budget == final_budget and scene.built.has_edge("A", "C"), "resultado bloqueia remoção")
 	game_state.stars = saved
 	scene.queue_free()
 	await process_frame

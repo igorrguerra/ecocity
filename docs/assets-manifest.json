@@ -1,0 +1,129 @@
+{
+  "title": "EcoCity — Catálogo de Assets",
+  "images": 10,
+  "fonts": 1,
+  "pages": 13,
+  "assets": [
+    {
+      "file": "assets/art/raw/casas_sustentavel.svg",
+      "title": "Casas sustentáveis",
+      "category": "Construções",
+      "usage": "Ilustração de bairros residenciais. Usada no novo menu.",
+      "source": "Acervo original",
+      "format": "svg",
+      "dimensions": "1024 × 1024 · SVG",
+      "bytes": 113745,
+      "sha256": "be2f1e6ec6df61bc447c0a30bd37feb9a9c5cd1a9bb6daf27046a732af447697"
+    },
+    {
+      "file": "assets/art/raw/lia_feliz.png",
+      "title": "Lia — feliz",
+      "category": "Personagem",
+      "usage": "Retrato da engenheira ambiental e guia do tutorial. Usado na interface da Fase 1.",
+      "source": "Acervo original",
+      "format": "png",
+      "dimensions": "1024 × 1024 px",
+      "bytes": 982816,
+      "sha256": "707a398d662ff0fa5de832d0ebd8da6018771b4c1cd19cd84877e0209e3a47c6"
+    },
+    {
+      "file": "assets/art/raw/parque_sustentavel.svg",
+      "title": "Parque sustentável",
+      "category": "Construções",
+      "usage": "Área verde com árvores e mobiliário urbano. Usada no novo menu.",
+      "source": "Acervo original",
+      "format": "svg",
+      "dimensions": "1024 × 1024 · SVG",
+      "bytes": 51687,
+      "sha256": "82ae9eb4eaca2dbb1ead10dc067b02ec9209394b2dbff91ef21edae047e00f47"
+    },
+    {
+      "file": "assets/art/raw/predios_v1.png",
+      "title": "Prédios — versão 1",
+      "category": "Estudo de construções",
+      "usage": "Primeira variante de prédios do acervo. Preservada para composição de mapas.",
+      "source": "Acervo original",
+      "format": "png",
+      "dimensions": "1024 × 1024 px",
+      "bytes": 1065460,
+      "sha256": "770bbef166fbfb040fb3cb468fdec68168ba75b6e05f0f6fb33bef5af0b6e1ce"
+    },
+    {
+      "file": "assets/art/raw/predios_v2.png",
+      "title": "Prédios — versão 2",
+      "category": "Estudo de construções",
+      "usage": "Segunda variante de prédios. Mantida como asset independente da versão 1.",
+      "source": "Acervo original",
+      "format": "png",
+      "dimensions": "1024 × 1024 px",
+      "bytes": 809752,
+      "sha256": "0e500a2d0e11adee91e5a7da8a0866ebb85edee1bc22c9f0213a4a0f4432a449"
+    },
+    {
+      "file": "assets/art/raw/reciclagem_sustentavel.svg",
+      "title": "Centro de reciclagem",
+      "category": "Construções",
+      "usage": "Construção que representa o destino das rotas de coleta. Usada no novo menu.",
+      "source": "Acervo original",
+      "format": "svg",
+      "dimensions": "1024 × 1024 · SVG",
+      "bytes": 63241,
+      "sha256": "02c285f8d3ed9b62a291ea71aeff32c42e67ddf2e6ac91c2a0ba50559bc568ff"
+    },
+    {
+      "file": "assets/art/raw/usina_sustentavel.svg",
+      "title": "Usina sustentável",
+      "category": "Construções",
+      "usage": "Construção do sistema de energia. Arte do acervo para fases futuras.",
+      "source": "Acervo original",
+      "format": "svg",
+      "dimensions": "1024 × 1024 · SVG",
+      "bytes": 38493,
+      "sha256": "d6d798718fa4bae49ff3a34602e4c15dcaefe686684fe5c6267e94e1590487c7"
+    },
+    {
+      "file": "assets/fonts/Outfit.ttf",
+      "title": "Outfit.ttf",
+      "category": "Tipografia",
+      "usage": "Fonte Outfit utilizada na interface e neste catálogo. Licença SIL Open Font License 1.1 em assets/fonts/OFL.txt.",
+      "source": "Google Fonts / Outfit",
+      "format": "ttf",
+      "dimensions": "",
+      "bytes": 110884,
+      "sha256": "fc7287273e66929776e2ba54f144fe699080bec29f61bf649d70d871468aeade"
+    },
+    {
+      "file": "assets/jardineiro.png",
+      "title": "Jardineiro",
+      "category": "Personagem de apoio",
+      "usage": "Personagem gerado em pose estática com canal alfa. Entregue como arte de apoio; não aparece na Fase 1.",
+      "source": "Arte gerada",
+      "format": "png",
+      "dimensions": "1024 × 1536 px",
+      "bytes": 1687780,
+      "sha256": "0da44b9c7ce885ce61ce407ab859ce8de10031e1f3d4eb23f50142041e4f18b3"
+    },
+    {
+      "file": "assets/praca-tutorial.png",
+      "title": "Praça do tutorial",
+      "category": "Cenário",
+      "usage": "Cenário ilustrado de bairro brasileiro. Utilizado no fundo do menu e no mapa da Fase 1.",
+      "source": "Arte gerada",
+      "format": "png",
+      "dimensions": "1536 × 1024 px",
+      "bytes": 2504273,
+      "sha256": "759156adce01d60a2fe506aa6cb78a363c9e7afb4d868bb7e962d7b7f1e67bb0"
+    },
+    {
+      "file": "icon.svg",
+      "title": "Ícone do projeto",
+      "category": "Identidade",
+      "usage": "Ícone configurado no projeto Godot. Incluído para completar o inventário visual.",
+      "source": "Acervo do projeto",
+      "format": "svg",
+      "dimensions": "128 × 128 · SVG",
+      "bytes": 493,
+      "sha256": "c3202680ef411f4f1e0173a7943d3acd956b51afc3226a3126dfec0d2808291b"
+    }
+  ]
+}

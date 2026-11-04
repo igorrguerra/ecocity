@@ -4,6 +4,18 @@ Jogo educacional de estratégia em **Godot 4**, baseado nos documentos de narrat
 
 Equipe: Igor Romero Guerra, João Gabriel Leite Borges, Pedro Maia Araujo Costa e Vinni Lorenzo Gomes.
 
+## Premissa
+
+VerdeVale cresceu sem planejamento e passou a sofrer com lixo, poluição e infraestrutura insuficiente. Você lidera o projeto EcoCity para recuperar a cidade com recursos limitados. Lia, engenheira ambiental, guia as decisões. Na Fase 1, o desafio é criar rotas eficientes de coleta entre os bairros e o centro de reciclagem.
+
+O menu apresenta a cidade com as artes de casas, parque e reciclagem, acesso à história, instruções e controle de som. A tipografia Outfit é carregada localmente, sob licença SIL OFL em `assets/fonts/OFL.txt`.
+
+## Catálogo de assets em PDF
+
+[Baixar o catálogo completo](docs/EcoCity-Catalogo-de-Assets.pdf): **13 páginas**, com as **10 imagens** do projeto e a fonte da interface. Contém índice visual, uma página por imagem, nomes dos arquivos, dimensões, formatos e uso. As duas versões dos prédios estão incluídas separadamente; os originais permanecem intactos. O inventário com hashes está em `docs/assets-manifest.json`.
+
+O catálogo é reproduzível com `tools/build_asset_catalog.mjs`, usando Node, Playwright e Chromium. `PLAYWRIGHT_MODULE` permite indicar o caminho do módulo; `CHROMIUM_PATH` indica o executável do navegador. O jogo Godot não depende dessas ferramentas.
+
 ## Jogar
 
 1. Abra o Godot **4.5 ou superior**, edição padrão.
@@ -16,7 +28,7 @@ Clique no Bairro A, depois no C. O painel mostra o custo **antes** de gastar rec
 - **Enter:** confirmar uma ligação pendente ou verificar a solução.
 - **Ctrl+Z / Cmd+Z:** desfazer e recuperar os recursos.
 - **Mouse direito em uma rua construída:** remover e recuperar o custo.
-- **Esc:** abrir a pausa.
+- **Esc:** pausar e retomar a partida.
 - **Dica da Lia:** ajuda contextual; sem limite de tempo.
 
 Após duas ligações, um evento aumenta a produção de lixo no Bairro C, dobrando o peso da rota desse bairro na avaliação. O evento só acontece uma vez por partida. A conclusão limpa os bairros, mostra de uma a três estrelas e salva o melhor resultado localmente. É possível repetir o tutorial. Nenhuma outra fase é aberta nesta versão.
@@ -37,7 +49,7 @@ O cenário gerado está em `assets/praca-tutorial.png` e é usado no menu e na f
 GODOT=/caminho/do/Godot tools/run_tests.sh
 ```
 
-Os testes cobrem grafos, menores caminhos, pontuação e o fluxo da fase: tutorial, confirmação de preço, orçamento, evento, remoção, desfazer e conclusão. O projeto não exige dependências ou plugins.
+Os testes cobrem grafos, menores caminhos, pontuação e o fluxo da fase: tutorial, confirmação de preço, orçamento, evento, remoção, desfazer e conclusão. Também verificam os atalhos com foco em botões, pausa/retomada, cancelamento de seleção, bloqueio do resultado, ajuda do menu e leitura de saves inválidos. O projeto não exige dependências ou plugins.
 
 ## Estrutura
 

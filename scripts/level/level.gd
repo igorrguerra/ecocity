@@ -17,6 +17,10 @@ var history: Array = []
 var tutorial_step := 0
 var event_seen := false
 var completed := false
+var modal_kind := ""
+var sound_button: Button
+var undo_button: Button
+var verify_button: Button
 var modal: Control
 var stats: Label
 var info: Label
@@ -24,7 +28,6 @@ var guidance: Label
 var node_info: Label
 var confirm_button: Button
 var pending: Array = []
-var sound_enabled := true
 var audio_player: AudioStreamPlayer
 
 func _ready() -> void:
@@ -53,7 +56,8 @@ func _make_hud() -> void:
 	stats = EcoTheme.label("", 18, Color.WHITE)
 	stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(stats)
-	row.add_child(EcoTheme.button("Som", _toggle_sound))
+	sound_button = EcoTheme.button("Som ligado" if GameState.sound_enabled else "Som desligado", _toggle_sound)
+	row.add_child(sound_button)
 	row.add_child(EcoTheme.button("Pausar  Esc", _pause))
 	var sidebar := PanelContainer.new()
 	sidebar.add_theme_stylebox_override("panel", EcoTheme.panel())
@@ -77,8 +81,10 @@ func _make_hud() -> void:
 	confirm_button.hide()
 	column.add_child(confirm_button)
 	column.add_child(EcoTheme.button("Dica da Lia", _hint))
-	column.add_child(EcoTheme.button("Desfazer  Ctrl+Z", _undo))
-	column.add_child(EcoTheme.button("Verificar solução  Enter", _verify, true))
+	undo_button = EcoTheme.button("Desfazer  Ctrl+Z", _undo)
+	column.add_child(undo_button)
+	verify_button = EcoTheme.button("Verificar solução  Enter", _verify, true)
+	column.add_child(verify_button)
 	var bottom := PanelContainer.new()
 	bottom.add_theme_stylebox_override("panel", EcoTheme.panel())
 	EcoTheme.place(bottom, Rect2(16, 572, 1248, 132))
@@ -112,11 +118,29 @@ func _start_tutorial() -> void:
 	tutorial_step = 1
 	_update_info("Clique no Bairro A. O círculo destacado mostra onde começar.")
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
-		if not completed:
-			_pause()
+func _input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if event.is_action_pressed("ui_cancel"):
+		if modal_kind == "pause":
+			_close_modal()
+		elif not completed and not is_instance_valid(modal):
+			_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if is_instance_valid(modal) or completed:
+		return
+	if event.keycode == KEY_Z and (event.ctrl_pressed or event.meta_pressed):
+		_undo()
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
+		if not pending.is_empty():
+			_confirm_connection()
+		else:
+			_verify()
+		get_viewport().set_input_as_handled()
+
+func _unhandled_input(event: InputEvent) -> void:
 	if is_instance_valid(modal) or completed:
 		return
 	if event is InputEventMouseButton and event.pressed:
@@ -124,14 +148,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_click(_node_at(get_global_mouse_position()))
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_remove_at(get_global_mouse_position())
-	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_Z and (event.ctrl_pressed or event.meta_pressed):
-			_undo()
-		elif event.keycode == KEY_ENTER:
-			if not pending.is_empty():
-				_confirm_connection()
-			else:
-				_verify()
 
 func _node_at(point: Vector2) -> String:
 	for id in graph.nodes:
@@ -140,14 +156,23 @@ func _node_at(point: Vector2) -> String:
 	return ""
 
 func _click(id: String) -> void:
+	if completed or is_instance_valid(modal) or (not id.is_empty() and not graph.nodes.has(id)):
+		return
 	if id.is_empty():
 		selected = ""
 		pending.clear()
 		confirm_button.hide()
+		node_info.text = "Selecione um bairro para ver as ruas e seus custos."
+		if tutorial_step == 2:
+			tutorial_step = 1
+		_update_info("Seleção cancelada. Escolha um bairro para planejar uma rua.")
 		queue_redraw()
 		return
 	if tutorial_step == 1 and id != "A":
 		_update_info("Vamos começar pelo Bairro A, à esquerda do mapa.")
+		return
+	if tutorial_step == 2 and selected.is_empty() and id != "A":
+		_update_info("Selecione A novamente e depois C para planejar a primeira rua.")
 		return
 	if tutorial_step == 1:
 		tutorial_step = 2
@@ -158,8 +183,10 @@ func _click(id: String) -> void:
 				return
 			pending = [selected, id]
 			confirm_button.text = "Construir %s–%s · %d" % [selected, id, graph.cost(selected, id)]
+			confirm_button.disabled = graph.cost(selected, id) > budget
 			confirm_button.show()
-			_update_info("Confira o custo no painel e confirme a construção. Você só gasta depois de confirmar.")
+			node_info.text = "Rua %s–%s\nCusto: %d · Disponível: %d" % [selected, id, graph.cost(selected, id), budget]
+			_update_info("Faltam recursos para esta rua. Desfaça uma ligação ou escolha outra rota." if confirm_button.disabled else "Confira o custo no painel e confirme a construção. Você só gasta depois de confirmar.")
 			queue_redraw()
 			return
 		elif not graph.has_edge(selected, id):
@@ -185,6 +212,8 @@ func _confirm_connection() -> void:
 	queue_redraw()
 
 func _connect(a: String, b: String) -> bool:
+	if completed or is_instance_valid(modal):
+		return false
 	if not graph.has_edge(a, b) or graph.is_blocked(a, b) or built.has_edge(a, b):
 		return false
 	var cost: int = graph.cost(a, b)
@@ -194,6 +223,7 @@ func _connect(a: String, b: String) -> bool:
 	built.add_edge(a, b, cost)
 	budget -= cost
 	history.append([a, b])
+	node_info.text = "Rua %s–%s construída.\nSelecione outro bairro para continuar." % [a, b]
 	if tutorial_step == 2:
 		tutorial_step = 3
 	_update_info("Ligação %s–%s construída por %d. Agora conecte todos os bairros a R. Some os custos de cada caminho!" % [a, b, cost])
@@ -211,6 +241,8 @@ func _undo() -> void:
 	_remove(last[0], last[1])
 
 func _remove(a: String, b: String) -> void:
+	if completed or is_instance_valid(modal):
+		return
 	if not built.has_edge(a, b):
 		return
 	budget += built.cost(a, b)
@@ -221,6 +253,7 @@ func _remove(a: String, b: String) -> void:
 	pending.clear()
 	confirm_button.hide()
 	selected = ""
+	node_info.text = "Selecione um bairro para ver as ruas e seus custos."
 	_update_info("Rua %s–%s removida. Seus recursos foram devolvidos." % [a, b])
 	queue_redraw()
 
@@ -255,7 +288,7 @@ func _verify() -> void:
 	var star_text := "★".repeat(earned) + "☆".repeat(3 - earned)
 	var efficiency := Scoring.route_cost(built, scoring_level)
 	var best := Scoring.route_cost(ideal, scoring_level)
-	_show_modal("%s  Coleta organizada!" % star_text, "Construção: %d recursos. Soma das rotas: %d (ideal: %d).\n%s\nVocê concluiu a Fase 1. As outras fases não fazem parte desta versão." % [built.total_cost(), efficiency, best, "Excelente! Todos os bairros têm os menores caminhos." if earned == 3 else "Todos os bairros atendidos! Repita para buscar rotas mais eficientes."], [["Tentar 3 estrelas", _restart], ["Voltar ao menu", _menu]])
+	_show_modal("%s  Coleta organizada!" % star_text, "Construção: %d recursos. Soma das rotas: %d (ideal: %d).\n%s\nVocê concluiu a Fase 1. As outras fases não fazem parte desta versão." % [built.total_cost(), efficiency, best, "Excelente! Todos os bairros têm os menores caminhos." if earned == 3 else "Todos os bairros atendidos! Repita para buscar rotas mais eficientes."], [["Jogar novamente" if earned == 3 else "Tentar 3 estrelas", _restart], ["Voltar ao menu", _menu]])
 
 func _hint() -> void:
 	if completed or is_instance_valid(modal):
@@ -270,11 +303,14 @@ func _update_info(message: String) -> void:
 		return
 	info.text = message
 	var served := built.reachable_from("R").size() - 1
-	stats.text = "Recursos  %d / 14     Coleta  %d / 4     Poluição  %d%%" % [budget, served, 80 - served * 18]
-	guidance.text = "1. Selecione A" if tutorial_step <= 1 else "2. Ligue A a C por 2" if tutorial_step == 2 else "3. Conecte os bairros a R\n4. Verifique sua solução"
+	stats.text = "Recursos  %d / %d     Coleta  %d / %d     Poluição  %d%%" % [budget, int(level.get("orcamento", 14)), served, graph.nodes.size() - 1, 80 - served * 18]
+	undo_button.disabled = history.is_empty() or completed
+	verify_button.disabled = completed
+	guidance.text = "Tutorial concluído!\nTodos os bairros atendidos." if completed else "1. Selecione A" if tutorial_step <= 1 else "2. Ligue A a C por 2" if tutorial_step == 2 else "3. Conecte os bairros a R\n4. Verifique sua solução"
 
-func _show_modal(title: String, text: String, actions: Array) -> void:
+func _show_modal(title: String, text: String, actions: Array, kind: String = "dialogue") -> void:
 	_close_modal()
+	modal_kind = kind
 	modal = Control.new()
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	$HUD.add_child(modal)
@@ -301,6 +337,7 @@ func _show_modal(title: String, text: String, actions: Array) -> void:
 	box.get_child(box.get_child_count() - actions.size()).grab_focus()
 
 func _close_modal() -> void:
+	modal_kind = ""
 	if is_instance_valid(modal):
 		modal.get_parent().remove_child(modal)
 		modal.queue_free()
@@ -311,7 +348,7 @@ func _pause() -> void:
 		return
 	if is_instance_valid(modal):
 		return
-	_show_modal("Uma pausa para planejar", "O planejamento não tem limite de tempo. Continue quando quiser.", [["Continuar", _close_modal], ["Recomeçar fase", _restart], ["Menu", _menu]])
+	_show_modal("Uma pausa para planejar", "O planejamento não tem limite de tempo. Continue quando quiser.", [["Continuar", _close_modal], ["Recomeçar fase", _restart], ["Menu", _menu]], "pause")
 
 func _restart() -> void:
 	get_tree().reload_current_scene()
@@ -320,11 +357,13 @@ func _menu() -> void:
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 func _toggle_sound() -> void:
-	sound_enabled = not sound_enabled
-	_update_info("Sons ativados." if sound_enabled else "Sons desativados.")
+	GameState.sound_enabled = not GameState.sound_enabled
+	GameState.save_game()
+	sound_button.text = "Som ligado" if GameState.sound_enabled else "Som desligado"
+	_update_info("Sons ativados." if GameState.sound_enabled else "Sons desativados.")
 
 func _tone(frequency: float) -> void:
-	if not sound_enabled or DisplayServer.get_name() == "headless":
+	if not GameState.sound_enabled or DisplayServer.get_name() == "headless":
 		return
 	if audio_player == null:
 		audio_player = AudioStreamPlayer.new()
@@ -352,7 +391,7 @@ func _draw() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), EcoTheme.PAPER)
 	draw_texture_rect(BACKDROP, MAP, false, Color(0.9, 0.9, 0.82) if not completed else Color.WHITE)
 	draw_rect(MAP, Color(0.83, 0.82, 0.7, 0.45) if not completed else Color(1, 1, 1, 0.05))
-	var font := ThemeDB.fallback_font
+	var font: Font = EcoTheme.FONT
 	for e in graph.edges():
 		var a: Vector2 = graph.nodes[e[0]]["pos"]
 		var b: Vector2 = graph.nodes[e[1]]["pos"]
