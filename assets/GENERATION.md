@@ -10,10 +10,10 @@ Prompt final:
 
 ## jardineiro.png
 
-PNG com canal alfa, usado como personagem controlável.
+PNG com canal alfa, entregue como arte adicional de apoio. O jogo Godot mantém o jogador como planejador da cidade, conforme a narrativa; esse personagem não aparece na fase.
 
 Prompt final:
 
 > Use case: stylized-concept. Asset type: transparent character sprite for EcoCity top-down 2D educational game. Single friendly young adult Brazilian community gardener, short dark curly hair, warm medium brown skin, sage green shirt, dark trousers, tan shoes and a small ochre backpack. Full body, standing neutral, facing camera with slight overhead view suitable for a top-down game. Hand-painted cozy indie game illustration with simple readable shapes, clean edges and soft shading, matches warm sunny neighborhood park art. Character centered, entire body visible, large in frame, no floor, no environment, no shadow outside character, no text, no extra objects, no sheet or multiple views. Genuine transparent background.
 
-Os demais objetos são desenhos procedurais no Canvas, sem arquivos externos. O personagem usa uma pose estática com oscilação leve ao andar; não é uma spritesheet de caminhada.
+O cenário é usado no menu e no mapa Godot. Os bairros e ruas são desenhos procedurais no Godot, sem arquivos externos; a Lia usa o retrato original do projeto. O personagem é uma pose estática, não uma spritesheet de caminhada.

@@ -1,0 +1,85 @@
+{
+  "id": 1,
+  "titulo": "Coleta de Lixo",
+  "sistema": "lixo",
+  "objetivo": "caminho_minimo",
+  "objetivo_texto": "Leve o lixo de todos os bairros até o centro de reciclagem (R) gastando o mínimo.",
+  "raiz": "R",
+  "orcamento": 14,
+  "estrelas": {
+    "3": 1.0,
+    "2": 1.3
+  },
+  "nos": [
+    {
+      "id": "A",
+      "tipo": "bairro",
+      "x": 440,
+      "y": 220
+    },
+    {
+      "id": "B",
+      "tipo": "bairro",
+      "x": 750,
+      "y": 205
+    },
+    {
+      "id": "C",
+      "tipo": "bairro",
+      "x": 440,
+      "y": 445
+    },
+    {
+      "id": "D",
+      "tipo": "bairro",
+      "x": 750,
+      "y": 430
+    },
+    {
+      "id": "R",
+      "tipo": "reciclagem",
+      "x": 1100,
+      "y": 325,
+      "capacidade": 4
+    }
+  ],
+  "arestas": [
+    {
+      "a": "A",
+      "b": "B",
+      "custo": 4
+    },
+    {
+      "a": "A",
+      "b": "C",
+      "custo": 2
+    },
+    {
+      "a": "B",
+      "b": "D",
+      "custo": 5
+    },
+    {
+      "a": "B",
+      "b": "R",
+      "custo": 3
+    },
+    {
+      "a": "C",
+      "b": "D",
+      "custo": 3
+    },
+    {
+      "a": "D",
+      "b": "R",
+      "custo": 2
+    }
+  ],
+  "eventos": [
+    {
+      "apos_ligacoes": 2,
+      "tipo": "aumento_lixo",
+      "no": "C"
+    }
+  ]
+}

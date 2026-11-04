@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Importa o projeto (gera o cache de classes) e roda os testes headless.
+# Usa $GODOT, ou `godot` no PATH, ou o Godot.app em /Applications.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+GODOT="${GODOT:-$(command -v godot || true)}"
+[[ -n "$GODOT" ]] || GODOT="/Applications/Godot.app/Contents/MacOS/Godot"
+[[ -x "$GODOT" ]] || { echo "Godot não encontrado. Defina GODOT=/caminho/do/godot"; exit 1; }
+
+"$GODOT" --headless --path . --editor --import --quit
+"$GODOT" --headless --path . -s res://tests/test_graph.gd
+
+"$GODOT" --headless --path . -s res://tests/test_level.gd

@@ -1,0 +1,291 @@
+{
+  "sprints": {
+    "S1": {
+      "nome": "Sprint 1 · Pré-produção (19/10–01/11)",
+      "cor": "blue"
+    },
+    "S2": {
+      "nome": "Sprint 2 · Protótipo Fase 1 (02/11–15/11)",
+      "cor": "green"
+    },
+    "S3": {
+      "nome": "Sprint 3 · Produção / Alfa (16/11–29/11)",
+      "cor": "orange"
+    },
+    "S4": {
+      "nome": "Sprint 4 · Áudio e polimento / Beta (30/11–07/12)",
+      "cor": "purple"
+    },
+    "S5": {
+      "nome": "Sprint 5 · Testes e entrega final (08/12–14/12)",
+      "cor": "red"
+    }
+  },
+  "tarefas": [
+    {
+      "quem": "igor",
+      "sprint": "S1",
+      "prazo": "2026-11-01",
+      "titulo": "Subir o projeto no GitHub",
+      "desc": "O projeto já tá pronto no PC do Igor.\nFalta: mandar pro GitHub e o grupo baixar."
+    },
+    {
+      "quem": "igor",
+      "sprint": "S1",
+      "prazo": "2026-11-01",
+      "titulo": "Organizar o grupo (Trello e reuniões)",
+      "desc": "Manter este Trello em dia:\n• começou um card → arrasta pra FAZENDO\n• terminou → arrasta pra FEITO\n\nMarcar conversa rápida 2x por semana e uma reunião no fim de cada sprint."
+    },
+    {
+      "quem": "igor",
+      "sprint": "S2",
+      "prazo": "2026-11-08",
+      "titulo": "Fazer o jogo ler o mapa de cada fase",
+      "desc": "Já tá no código.\nFalta: abrir no Godot e ver funcionando.",
+      "status": "fazendo"
+    },
+    {
+      "quem": "igor",
+      "sprint": "S2",
+      "prazo": "2026-11-15",
+      "titulo": "Deixar o jogador ligar os bairros com o mouse",
+      "desc": "Já funciona: clicar e ligar, Ctrl+Z, não deixa gastar demais.\nFalta: botão direito pra apagar a rua e mostrar o preço antes.",
+      "status": "fazendo"
+    },
+    {
+      "quem": "igor",
+      "sprint": "S2",
+      "prazo": "2026-11-15",
+      "titulo": "Dar as estrelas na Fase 1",
+      "desc": "Já tá no código.\nFalta: abrir no Godot e ver funcionando.\n🎯 ENTREGA: protótipo da Fase 1.",
+      "status": "fazendo"
+    },
+    {
+      "quem": "igor",
+      "sprint": "S3",
+      "prazo": "2026-11-22",
+      "titulo": "Dar as estrelas nas Fases 2 e 3 (energia e água)",
+      "desc": "Aqui não é um caminho só: é ligar TODOS os bairros gastando o mínimo (é outra conta, diferente da Fase 1).\n\nTambém:\n• a usina só aguenta alguns bairros\n• tem lugar onde não pode passar (área de preservação)"
+    },
+    {
+      "quem": "igor",
+      "sprint": "S3",
+      "prazo": "2026-11-25",
+      "titulo": "Fazer os imprevistos acontecerem no meio da fase",
+      "desc": "Coisas que mudam enquanto o jogador joga:\n• Fase 1: mais lixo no Bairro C\n• Fase 2: Bairro D puxa energia demais\n• Fases 3 e 4: uma rua fecha pra obra"
+    },
+    {
+      "quem": "igor",
+      "sprint": "S3",
+      "prazo": "2026-11-29",
+      "titulo": "Fase 5 + liberar fases + salvar o jogo",
+      "desc": "• Fase 5: pontos de sustentabilidade e humor dos moradores (zerou o humor, recomeça)\n• A próxima fase só abre com 1 estrela ou mais\n• O jogo lembra as estrelas quando fecha\n\n✅ Pronto quando: dá pra jogar as 5 fases.\n🎯 ENTREGA: versão alfa."
+    },
+    {
+      "quem": "igor",
+      "sprint": "S4",
+      "prazo": "2026-12-07",
+      "titulo": "Cidade fica colorida quando o jogador melhora",
+      "desc": "• Cada fase vencida deixa aquela parte da cidade menos cinza\n• O que foi desbloqueado (painel solar, ciclovia...) aparece no mapa\n• Usa as artes do Pedro\n\n🎯 ENTREGA: versão beta."
+    },
+    {
+      "quem": "igor",
+      "sprint": "S5",
+      "prazo": "2026-12-14",
+      "titulo": "Gerar o .exe pro Windows e entregar",
+      "desc": "• Exportar o jogo pra Windows\n• Testar num PC fraco (tipo de laboratório)\n• Arrumar os bugs que sobrarem\n\n🎯 ENTREGA FINAL."
+    },
+    {
+      "quem": "joao",
+      "sprint": "S1",
+      "prazo": "2026-11-01",
+      "titulo": "Desenhar o mapa da Fase 5",
+      "desc": "As Fases 1 a 4 já tão desenhadas no storyboard.\nFalta só a 5: a cidade inteira, com todos os sistemas juntos."
+    },
+    {
+      "quem": "joao",
+      "sprint": "S1",
+      "prazo": "2026-11-01",
+      "titulo": "Decidir os números: dinheiro e estrelas de cada fase",
+      "desc": "• Quanto dinheiro o jogador tem em cada fase\n• Até quanto pode gastar pra ganhar 3 e 2 estrelas\n• Quantos pontos precisa pra vencer a Fase 5 (o [META] que ficou em aberto)"
+    },
+    {
+      "quem": "joao",
+      "sprint": "S2",
+      "prazo": "2026-11-08",
+      "titulo": "Escrever o tutorial da Fase 1",
+      "desc": "A Fase 1 já tá no jogo.\nFalta: o passo a passo do que a Lia ensina (clicar no bairro, ligar, ver o preço, verificar)."
+    },
+    {
+      "quem": "joao",
+      "sprint": "S2",
+      "prazo": "2026-11-15",
+      "titulo": "Escrever as falas do começo e da Fase 1",
+      "desc": "✅ Já tá no documento de narrativa.",
+      "status": "feito"
+    },
+    {
+      "quem": "joao",
+      "sprint": "S3",
+      "prazo": "2026-11-22",
+      "titulo": "Passar as Fases 2 a 5 pro jogo",
+      "desc": "Mesmo esquema da Fase 1: bairros, ruas, preços, rio, área de preservação, rua fechada e os imprevistos de cada fase."
+    },
+    {
+      "quem": "joao",
+      "sprint": "S3",
+      "prazo": "2026-11-29",
+      "titulo": "Escrever só as falas que faltam",
+      "desc": "O resto já tá no documento de narrativa. Falta:\n• o que a Lia fala quando o jogador ganha só 1 estrela (uma por fase)\n• as dicas da Lia"
+    },
+    {
+      "quem": "joao",
+      "sprint": "S4",
+      "prazo": "2026-12-07",
+      "titulo": "Ajustar a dificuldade depois que o grupo jogar",
+      "desc": "O grupo joga, você mexe nos preços e no dinheiro.\nNenhuma fase pode ser impossível nem fácil demais."
+    },
+    {
+      "quem": "joao",
+      "sprint": "S5",
+      "prazo": "2026-12-12",
+      "titulo": "Ajuste final com o que os jogadores de fora acharam",
+      "desc": "Usar o relatório de testes do Vinni pra arrumar a dificuldade e o tutorial."
+    },
+    {
+      "quem": "pedro",
+      "sprint": "S1",
+      "prazo": "2026-11-01",
+      "titulo": "Definir o visual do jogo (cores e estilo)",
+      "desc": "✅ Já tá feito no storyboard: cores da cidade suja, em recuperação e limpa, e a cor de cada sistema.",
+      "status": "feito"
+    },
+    {
+      "quem": "pedro",
+      "sprint": "S2",
+      "prazo": "2026-11-15",
+      "titulo": "Arrumar os prédios e o chão do mapa",
+      "desc": "Pegar as imagens que o Igor gerar, recortar, acertar as cores e colocar no Godot.\nPode ser rascunho pro protótipo."
+    },
+    {
+      "quem": "pedro",
+      "sprint": "S3",
+      "prazo": "2026-11-22",
+      "titulo": "Arrumar Lia, Carlos e moradores",
+      "desc": "O Igor gera; você recorta, deixa tudo no mesmo estilo e coloca no jogo.\n3 caras pra cada um: feliz, preocupado e pensativo."
+    },
+    {
+      "quem": "pedro",
+      "sprint": "S3",
+      "prazo": "2026-11-29",
+      "titulo": "Arrumar os cenários das fases (cidade suja) + ícones",
+      "desc": "O Igor gera; você recorta, acerta as cores e coloca no jogo."
+    },
+    {
+      "quem": "pedro",
+      "sprint": "S4",
+      "prazo": "2026-12-07",
+      "titulo": "Arrumar a cidade limpa + coisas desbloqueáveis",
+      "desc": "O Igor gera; você recorta e coloca no jogo.\nNo fim, junta todas as imagens num arquivo só pro jogo ficar leve."
+    },
+    {
+      "quem": "pedro",
+      "sprint": "S4",
+      "prazo": "2026-12-07",
+      "titulo": "Arrumar as cenas do começo e do final",
+      "desc": "O Igor gera; você monta as cenas no jogo seguindo o storyboard."
+    },
+    {
+      "quem": "pedro",
+      "sprint": "S5",
+      "prazo": "2026-12-12",
+      "titulo": "Últimos ajustes de arte + ícone do jogo",
+      "desc": "Arrumar o que os testes mostrarem que tá difícil de enxergar, e finalizar o ícone."
+    },
+    {
+      "quem": "vinni",
+      "sprint": "S1",
+      "prazo": "2026-11-01",
+      "titulo": "Rabiscar como vai ser cada tela",
+      "desc": "✅ Já tá feito no storyboard: menu, tela da fase, balão de fala e tela de resultado.",
+      "status": "feito"
+    },
+    {
+      "quem": "vinni",
+      "sprint": "S2",
+      "prazo": "2026-11-15",
+      "titulo": "Montar a tela da Fase 1 no Godot",
+      "desc": "• Barra de cima com os números (poluição, energia, água, lixo, humor, dinheiro)\n• Botões das ações com o preço\n• Informação do bairro clicado\n• Objetivo no canto\n• Botão \"Verificar Solução\""
+    },
+    {
+      "quem": "vinni",
+      "sprint": "S3",
+      "prazo": "2026-11-29",
+      "titulo": "Montar menu, escolha de fase, resultado e balão de fala",
+      "desc": "• Menu: Jogar / Configurações / Sair\n• Escolher fase, mostrando as estrelas\n• Tela de resultado\n• Pausa no Esc\n• Balão de fala com a carinha da Lia ou do Carlos (só passa quando o jogador clica)"
+    },
+    {
+      "quem": "vinni",
+      "sprint": "S4",
+      "prazo": "2026-12-07",
+      "titulo": "Colocar música e sons",
+      "desc": "• Música que ganha um instrumento novo a cada fase vencida\n• Sons: clique, construir, energia/água ligando, sem dinheiro, vitória\n• Buzina no começo, passarinho no final\n\nSó sons grátis (CC0) ou feitos por nós, com crédito."
+    },
+    {
+      "quem": "vinni",
+      "sprint": "S4",
+      "prazo": "2026-12-07",
+      "titulo": "Opções pra todo mundo conseguir jogar",
+      "desc": "• Modo daltônico (cada sistema com um tipo de linha diferente, não só cor)\n• Aumentar o texto\n• Volume separado de música e de sons\n• Tela cheia"
+    },
+    {
+      "quem": "vinni",
+      "sprint": "S5",
+      "prazo": "2026-12-12",
+      "titulo": "Testar o jogo com gente de fora",
+      "desc": "Chamar gente de 12+ anos pra jogar e anotar:\n• onde travou\n• o que achou difícil\n• bugs\n\nPassar o relatório pro João e pro Igor."
+    },
+    {
+      "quem": "igor",
+      "sprint": "S2",
+      "prazo": "2026-11-12",
+      "titulo": "Gerar no Higgsfield: prédios e chão do mapa",
+      "desc": "Gerar as imagens dos prédios (casas, usina, reciclagem, estação de água, hospital, escola, parque, lojas) e do chão (rua, grama, rio).\n\nDepois manda pro Pedro arrumar."
+    },
+    {
+      "quem": "igor",
+      "sprint": "S3",
+      "prazo": "2026-11-19",
+      "titulo": "Gerar no Higgsfield: Lia, Carlos e moradores",
+      "desc": "• Lia e prefeito Carlos, cada um com 3 caras: feliz, preocupado e pensativo\n• Tem que parecer a mesma pessoa em todas\n• Mais os bonequinhos dos moradores\n\nDepois manda pro Pedro."
+    },
+    {
+      "quem": "igor",
+      "sprint": "S3",
+      "prazo": "2026-11-26",
+      "titulo": "Gerar no Higgsfield: cenários das 5 fases (cidade suja) + ícones",
+      "desc": "• Como cada fase aparece no começo: cinza, suja, poluída\n• Ícones da barra de cima: poluição, energia, água, lixo, humor e dinheiro"
+    },
+    {
+      "quem": "igor",
+      "sprint": "S4",
+      "prazo": "2026-12-04",
+      "titulo": "Gerar no Higgsfield: cidade limpa + coisas desbloqueáveis",
+      "desc": "• Os mesmos lugares, só que limpos e coloridos\n• Mais: painel solar, ciclovia, árvore, ônibus, centro de reciclagem novo"
+    },
+    {
+      "quem": "igor",
+      "sprint": "S4",
+      "prazo": "2026-12-04",
+      "titulo": "Gerar no Higgsfield: cenas do começo e do final",
+      "desc": "• Começo: a cidade pequena de antigamente, a cidade crescendo, o gabinete do prefeito\n• Final: Lia e Carlos olhando a cidade bonita\n\n(Ver o storyboard.)"
+    },
+    {
+      "quem": "igor",
+      "sprint": "S5",
+      "prazo": "2026-12-10",
+      "titulo": "Gerar no Higgsfield: ícone e tela inicial",
+      "desc": "O ícone do jogo e a imagem da tela inicial."
+    }
+  ]
+}

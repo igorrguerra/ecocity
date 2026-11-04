@@ -1,44 +1,52 @@
-# EcoCity — fase 1
+# EcoCity — Fase 1: Coleta de Lixo
 
-Tutorial 2D de educação ambiental, em português, jogável no navegador. Esta entrega contém apenas a primeira fase.
+Jogo educacional de estratégia em **Godot 4**, baseado nos documentos de narrativa e GDD de `docs/`. O jogador recupera VerdeVale planejando rotas de coleta entre quatro bairros e o centro de reciclagem. Esta entrega implementa **somente a Fase 1, que é o tutorial**.
 
-## Jogar localmente
+Equipe: Igor Romero Guerra, João Gabriel Leite Borges, Pedro Maia Araujo Costa e Vinni Lorenzo Gomes.
 
-Requer Python 3 para servir os arquivos:
+## Jogar
+
+1. Abra o Godot **4.5 ou superior**, edição padrão.
+2. Importe `project.godot` e pressione **F5**.
+3. Escolha **Jogar o tutorial** e siga a Lia.
+
+Clique no Bairro A, depois no C. O painel mostra o custo **antes** de gastar recursos; confirme a ligação. Depois, conecte os quatro bairros ao centro **R**, respeitando o orçamento de 14, e use **Verificar solução**.
+
+- **Mouse esquerdo:** selecionar bairros e planejar ligações.
+- **Enter:** confirmar uma ligação pendente ou verificar a solução.
+- **Ctrl+Z / Cmd+Z:** desfazer e recuperar os recursos.
+- **Mouse direito em uma rua construída:** remover e recuperar o custo.
+- **Esc:** abrir a pausa.
+- **Dica da Lia:** ajuda contextual; sem limite de tempo.
+
+Após duas ligações, um evento aumenta a produção de lixo no Bairro C, dobrando o peso da rota desse bairro na avaliação. O evento só acontece uma vez por partida. A conclusão limpa os bairros, mostra de uma a três estrelas e salva o melhor resultado localmente. É possível repetir o tutorial. Nenhuma outra fase é aberta nesta versão.
+
+## Pontuação
+
+Dijkstra calcula os menores caminhos de todos os bairros até R. As estrelas consideram tanto o custo das ruas construídas quanto a soma ponderada dos trajetos até a reciclagem. Apenas conectar os bairros não garante três estrelas.
+
+Uma solução de três estrelas: **A–C (2), C–D (3), D–R (2), B–R (3)**. Construção total: **10**. Soma dos trajetos: **17**, ou **22** após o evento de C.
+
+## Arte
+
+O cenário gerado está em `assets/praca-tutorial.png` e é usado no menu e na fase. `assets/jardineiro.png` é um personagem adicional gerado, reservado como arte de apoio. Os prompts completos e a ferramenta estão registrados em `assets/GENERATION.md`. O retrato da Lia preexistente em `assets/art/raw/lia_feliz.png` foi integrado à interface; os bairros e as ruas são desenhados pelo Godot.
+
+## Testes
 
 ```sh
-npm start
+GODOT=/caminho/do/Godot tools/run_tests.sh
 ```
 
-Abra http://localhost:8080. Também é possível executar `python3 -m http.server 8080` sem Node. Abrir o HTML diretamente por `file://` não carrega os módulos JavaScript.
+Os testes cobrem grafos, menores caminhos, pontuação e o fluxo da fase: tutorial, confirmação de preço, orçamento, evento, remoção, desfazer e conclusão. O projeto não exige dependências ou plugins.
 
-## Tutorial
+## Estrutura
 
-1. Converse com a Lia.
-2. Recolha os três resíduos pela praça.
-3. Separe papel na lixeira azul, plástico na vermelha e metal na amarela.
-4. Plante o ipê no canteiro e conclua a fase.
+- `scenes/`, `scripts/`: jogo Godot, interface e lógica.
+- `data/levels/fase1.json`: mapa do tutorial.
+- `assets/`: arte gerada e assets originais preservados.
+- `docs/`: GDD, narrativa e storyboard originais.
+- `tests/`: verificações headless.
 
-Use **WASD ou setas** para andar e **E** para interagir. No celular, toque no chão para caminhar e use **Interagir** quando estiver perto de um objeto. O som é opcional. Recomeçar limpa a partida; o progresso não é persistido.
+## Exportar
 
-## Verificação
-
-Com Node 18 ou superior:
-
-```sh
-npm test
-```
-
-Os testes verificam a ordem das missões, inventário, ações repetidas, separação e reinício. O jogo não possui dependências de execução nem etapa de build. As fontes do Google são opcionais e possuem fontes locais de reserva.
-
-## Organização
-
-- `index.html` e `style.css`: interface e controles.
-- `game.js`: renderização Canvas, movimentação, toque, interação e som sintetizado.
-- `model.js`: regras e progressão do tutorial.
-- `assets/`: imagens utilizadas e registro dos prompts de geração.
-- `tests/`: testes das regras.
-
-O cenário e o personagem são assets gerados com a ferramenta integrada de geração de imagens. Objetos interativos, Lia, resíduos, lixeiras e árvore são desenhados pelo Canvas. Consulte `assets/GENERATION.md` para os prompts.
-
-O repositório inicial estava vazio. A temática e a sequência do tutorial foram definidas a partir do nome EcoCity; não havia GDD ou roteiro prévio disponível.
+Crie um preset Windows no Godot e inclua `data/levels/*.json` no filtro de arquivos não-recursos. O executável não está incluído; é necessário instalar os templates de exportação correspondentes à sua versão do Godot.
