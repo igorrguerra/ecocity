@@ -58,7 +58,7 @@ Para validar em uma sessão gráfica, incluindo tela cheia, F11, movimentação,
 
 ## Assets e documentação
 
-- [Sprites corretas e personagens em PDF](docs/EcoCity-Sprites.pdf): 8 páginas, com as folhas realmente usadas, direções, poses, retratos e prévias do jogo. Reproduzível por `tools/build_sprite_catalog.mjs`; hashes em `docs/sprites-manifest.json`.
+- [Sprites corretas e personagens em PDF](docs/EcoCity-Sprites.pdf): 20 páginas reunindo sprites, retratos, casas, prédios, reciclagem, usina, parque, cenário, ícone e fonte. As construções aparecem no guia da página 8 e em páginas próprias de 9 a 14. Reproduzível por `tools/build_sprite_catalog.mjs`; hashes em `docs/sprites-manifest.json`.
 - [Catálogo de assets em PDF](docs/EcoCity-Catalogo-de-Assets.pdf): acervo anterior, com 10 imagens e a fonte Outfit. O catálogo anterior fica como registro do acervo; os personagens em uso estão no PDF de sprites.
 - `docs/assets-manifest.json`: inventário dos arquivos do catálogo.
 - `docs/previews/`: prévias do jogo.
