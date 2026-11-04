@@ -1,0 +1,19 @@
+# Assets do tutorial
+
+Gerados com a ferramenta integrada `image_gen` (skill imagegen). Os originais foram copiados para este diretório e são carregados localmente pelo jogo.
+
+## praca-tutorial.png
+
+Prompt final:
+
+> Use case: stylized-concept. Asset type: background for EcoCity 2D top-down tutorial game. Create a polished hand-painted cozy Brazilian urban neighborhood park seen directly from above, landscape 1536x1024 composition. A broad empty warm sand-colored plaza in the middle, grass around the edges, round lush trees confined to corners, small colorful neighborhood houses along the far top edge, subtle paths. Soft sage greens, warm cream, terracotta, sunny afternoon, charming indie game art. The central 75 percent must be open unobstructed playable ground so game objects and characters can be drawn over it. No people, no trash, no bins, no text, no lettering, no UI, no watermark. Flat orthographic overhead camera, no perspective horizon.
+
+## jardineiro.png
+
+PNG com canal alfa, usado como personagem controlável.
+
+Prompt final:
+
+> Use case: stylized-concept. Asset type: transparent character sprite for EcoCity top-down 2D educational game. Single friendly young adult Brazilian community gardener, short dark curly hair, warm medium brown skin, sage green shirt, dark trousers, tan shoes and a small ochre backpack. Full body, standing neutral, facing camera with slight overhead view suitable for a top-down game. Hand-painted cozy indie game illustration with simple readable shapes, clean edges and soft shading, matches warm sunny neighborhood park art. Character centered, entire body visible, large in frame, no floor, no environment, no shadow outside character, no text, no extra objects, no sheet or multiple views. Genuine transparent background.
+
+Os demais objetos são desenhos procedurais no Canvas, sem arquivos externos. O personagem usa uma pose estática com oscilação leve ao andar; não é uma spritesheet de caminhada.
