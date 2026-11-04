@@ -1,8 +1,8 @@
 extends Node2D
 ## Pequena fatia jogável: explorar, conversar, ganhar equipamento e testar uma solução.
 const LIA_POSITION := Vector2(540, 510)
-const BOARD_POSITION := Vector2(900, 542)
-const NURSERY_POSITION := Vector2(1256, 476)
+const BOARD_POSITION := VillageWorld.BOARD_POSITION
+const NURSERY_POSITION := VillageWorld.NURSERY_POSITION
 const PLANT_POSITION := Vector2(1352, 652)
 const PACK_POSITIONS := {"praca": Vector2(310, 450), "oficina": Vector2(744, 650), "trilha": Vector2(600, 830)}
 var task := FirstTask.new()
@@ -162,6 +162,9 @@ func nearest_interaction() -> Dictionary:
 	for id in PACK_POSITIONS:
 		if not task.collected.has(id):
 			options.append({"id": id, "position": PACK_POSITIONS[id], "label": "Recolher materiais reaproveitáveis"})
+	for prop in world.props:
+		if prop.kind == "sign":
+			options.append({"id": prop.id, "position": prop.position + Vector2(48, 8), "label": "Ler placa", "message": prop.text})
 	var nearest: Dictionary = {}
 	var best := 76.0
 	for option in options:
@@ -179,7 +182,9 @@ func interact() -> void:
 		_toast("Aproxime-se da Lia, de um objeto ou de uma placa e pressione E.")
 		return
 	var id: String = object.id
-	if id == "lia":
+	if id.begins_with("sign:"):
+		_toast(object.message)
+	elif id == "lia":
 		if task.stage == FirstTask.Stage.MEET_LIA:
 			_begin_dialogue([
 				CharacterArt.page("Aqui é o Carlos, prefeito de VerdeVale, falando pelo rádio da Lia. O viveiro ficou isolado e os moradores precisam dessa passagem para cuidar das mudas.", "carlos", "worried"),
@@ -401,24 +406,21 @@ func _draw_actors() -> void:
 				actors.draw_rect(Rect2(pack + Vector2(-13, offset - 11), Vector2(23, 1)), Color("e3c891"))
 			if task.stage == FirstTask.Stage.COLLECT:
 				_marker(pack, "Tábuas")
-	actors.draw_rect(Rect2(BOARD_POSITION + Vector2(-4, -6), Vector2(8, 25)), Color("796141"))
-	actors.draw_rect(Rect2(BOARD_POSITION + Vector2(-24, -38), Vector2(48, 34)), Color("ae9261"))
-	actors.draw_rect(Rect2(BOARD_POSITION + Vector2(-20, -34), Vector2(40, 25)), Color("e5dfb5"))
-	actors.draw_line(BOARD_POSITION + Vector2(-14, -17), BOARD_POSITION + Vector2(12, -27), Color("6b8c68"), 3)
-	actors.draw_rect(Rect2(NURSERY_POSITION + Vector2(-18, -28), Vector2(36, 30)), Color("b5945f"))
-	actors.draw_rect(Rect2(NURSERY_POSITION + Vector2(-14, -24), Vector2(28, 8)), Color("e0c78d"))
-	actors.draw_rect(Rect2(NURSERY_POSITION + Vector2(-2, -10), Vector2(4, 4)), Color("536849"))
-	var people := [{"position": LIA_POSITION, "lia": true}, {"position": player_position, "lia": false}]
-	people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.position.y < b.position.y)
+	var people: Array[Dictionary] = world.depth_props()
+	people.append({"kind": "lia", "position": LIA_POSITION, "sort_y": LIA_POSITION.y})
+	people.append({"kind": "player", "position": player_position, "sort_y": player_position.y})
+	people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.sort_y < b.sort_y)
 	for person in people:
-		if person.lia:
+		if person.kind == "lia":
 			var direction := Vector2.DOWN
 			var delta: Vector2 = player_position - LIA_POSITION
 			if delta.length() < 160:
 				direction = Vector2(signf(delta.x), 0) if absf(delta.x) > absf(delta.y) else Vector2(0, signf(delta.y))
 			CharacterArt.draw_lia(actors, person.position, direction)
+		elif person.kind == "player":
+			CharacterArt.draw_player(actors, person.position.round(), facing, -1 if not walking else int(walk_time * 8) % 4)
 		else:
-			PixelPeople.draw(actors, person.position, facing, 0 if not walking else int(walk_time * 8) % 4)
+			world.draw_prop(actors, person)
 	if task.stage == FirstTask.Stage.MEET_LIA:
 		_marker(LIA_POSITION + Vector2(0, -33), "Lia")
 	elif task.stage == FirstTask.Stage.PLAN:

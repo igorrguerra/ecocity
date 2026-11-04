@@ -22,6 +22,12 @@ func run() -> void:
 	root.add_child(menu)
 	await process_frame
 	check(menu.play_button.has_focus(), "menu inicia com foco em jogar")
+	var view := Rect2(0, 0, 1280, 720)
+	for button in [menu.play_button, menu.help_button, menu.story_button, menu.sound_button]:
+		check(view.encloses(button.get_global_rect()), "botão dentro da tela: " + button.text)
+	check(not menu.play_button.get_global_rect().intersects(menu.help_button.get_global_rect()), "jogar e ajuda não se sobrepõem")
+	check(not menu.help_button.get_global_rect().intersects(menu.story_button.get_global_rect()), "ajuda e história não se sobrepõem")
+	check(menu.title_label.get_global_rect().end.y < menu.menu_panel.get_global_rect().position.y, "título não invade os botões")
 	menu._help()
 	await process_frame
 	check(is_instance_valid(menu.overlay), "como jogar abre instruções")

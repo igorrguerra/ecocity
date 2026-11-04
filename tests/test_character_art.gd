@@ -2,6 +2,7 @@ extends SceneTree
 var failures := 0
 func _init() -> void:
 	check(CharacterArt.LIA_SHEET.get_size() == Vector2(96, 192), "spritesheet normalizada possui 96×192 pixels")
+	check(CharacterArt.PLAYER_SHEET.get_size() == Vector2(96, 192), "jogador usa a spritesheet nova 96×192")
 	for character in ["lia", "carlos"]:
 		for expression in ["happy", "worried", "thinking"]:
 			var texture := CharacterArt.portrait(character, expression)
@@ -16,6 +17,14 @@ func _init() -> void:
 			var cell := CharacterArt.frame_region(direction, step)
 			check(Rect2(0, 0, 96, 192).encloses(cell) and image.get_region(Rect2i(cell)).get_used_rect().has_area(), "quadro legível dentro da grade: %s / %d" % [direction, step])
 	check(CharacterArt.frame_region(Vector2.LEFT, -1).position.y != CharacterArt.frame_region(Vector2.RIGHT, -1).position.y, "esquerda e direita não estão invertidas")
+	for sheet in [CharacterArt.PLAYER_SHEET, CharacterArt.LIA_SHEET]:
+		var pixels: Image = sheet.get_image()
+		var valid := true
+		for row in range(4):
+			for column in range(3):
+				var bounds: Rect2i = pixels.get_region(Rect2i(column * 32, row * 48, 32, 48)).get_used_rect()
+				valid = valid and bounds.end.y == 47 and bounds.position.x > 0 and bounds.end.x < 32
+		check(valid, "pés alinhados e margem livre nos 12 quadros de " + sheet.resource_path.get_file())
 	print("ASSETS DOS PERSONAGENS: %d falha(s)" % failures)
 	quit(failures)
 func check(condition: bool, text: String) -> void:

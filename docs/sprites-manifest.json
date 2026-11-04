@@ -1,0 +1,140 @@
+{
+  "title": "EcoCity — Sprites do jogo",
+  "pages": 8,
+  "grid": {
+    "columns": 3,
+    "rows": 4,
+    "cell": [
+      32,
+      48
+    ],
+    "directions": [
+      "down",
+      "left",
+      "right",
+      "up"
+    ],
+    "columns_order": [
+      "left_step",
+      "idle",
+      "right_step"
+    ],
+    "feet_y": 46,
+    "foot_anchor": [
+      16,
+      47
+    ]
+  },
+  "assets": [
+    {
+      "file": "assets/art/raw/jogador_spritesheet_96x192.png",
+      "name": "jogador_spritesheet_96x192.png",
+      "title": "Jogador",
+      "kind": "sprite",
+      "use": "Ativa no jogo",
+      "width": 96,
+      "height": 192,
+      "sha256": "26efa212c3de215f1271b0ad774711132fb18c56875fabc72883bf7d0541ac66",
+      "bytes": 13487
+    },
+    {
+      "file": "assets/art/raw/lia_spritesheet_96x192.png",
+      "name": "lia_spritesheet_96x192.png",
+      "title": "Lia",
+      "kind": "sprite",
+      "use": "Ativa no jogo",
+      "width": 96,
+      "height": 192,
+      "sha256": "bb24a20279922c60df90df1c4237f0181febb9294895120b75afda28ce2682ad",
+      "bytes": 14266
+    },
+    {
+      "file": "assets/art/raw/jogador_spritesheet_raw.png",
+      "name": "jogador_spritesheet_raw.png",
+      "title": "Jogador — original",
+      "kind": "source",
+      "use": "Original preservada",
+      "width": 752,
+      "height": 1344,
+      "sha256": "f4c515bca9a6fd20bd65eda3a75f896c2ad347f20b17ca36119b6cce0ad7442a",
+      "bytes": 572836
+    },
+    {
+      "file": "assets/art/raw/lia_spritesheet_raw.png",
+      "name": "lia_spritesheet_raw.png",
+      "title": "Lia — original",
+      "kind": "source",
+      "use": "Original preservada",
+      "width": 752,
+      "height": 1344,
+      "sha256": "eda849d4f2a053121925dfb42fe2fd75ffb24a361b0a4540e504a58944b7955a",
+      "bytes": 616916
+    },
+    {
+      "file": "assets/art/raw/lia_feliz.png",
+      "name": "lia_feliz.png",
+      "title": "Lia — feliz",
+      "kind": "portrait",
+      "use": "Diálogos",
+      "width": 1024,
+      "height": 1024,
+      "sha256": "707a398d662ff0fa5de832d0ebd8da6018771b4c1cd19cd84877e0209e3a47c6",
+      "bytes": 982816
+    },
+    {
+      "file": "assets/art/raw/lia_preocupada.png",
+      "name": "lia_preocupada.png",
+      "title": "Lia — preocupada",
+      "kind": "portrait",
+      "use": "Diálogos",
+      "width": 1024,
+      "height": 1024,
+      "sha256": "4f6cef5985e4947ec25201f2f9ae2c8198291892e3691d9776dcc374062b1747",
+      "bytes": 678414
+    },
+    {
+      "file": "assets/art/raw/lia_pensativa.png",
+      "name": "lia_pensativa.png",
+      "title": "Lia — pensativa",
+      "kind": "portrait",
+      "use": "Diálogos",
+      "width": 1024,
+      "height": 1024,
+      "sha256": "f6c21dcf9d5148c5d5f00d555a87a182f3183f91135ea394b879fcfdcae31671",
+      "bytes": 662416
+    },
+    {
+      "file": "assets/art/raw/carlos_feliz.png",
+      "name": "carlos_feliz.png",
+      "title": "Carlos — feliz",
+      "kind": "portrait",
+      "use": "Diálogos e teste aprovado",
+      "width": 1024,
+      "height": 1024,
+      "sha256": "7d1d5683632794428d36d1f659851f1bccb0ba23b717694c36a779063839e0f3",
+      "bytes": 681258
+    },
+    {
+      "file": "assets/art/raw/carlos_preocupado.png",
+      "name": "carlos_preocupado.png",
+      "title": "Carlos — preocupado",
+      "kind": "portrait",
+      "use": "Abertura e teste reprovado",
+      "width": 1024,
+      "height": 1024,
+      "sha256": "b00b5bcdd524ce56227aee59fc04b68d3a3515488686630923e0fef2c780d860",
+      "bytes": 651336
+    },
+    {
+      "file": "assets/art/raw/carlos_pensativo.png",
+      "name": "carlos_pensativo.png",
+      "title": "Carlos — pensativo",
+      "kind": "portrait",
+      "use": "Planejamento",
+      "width": 1024,
+      "height": 1024,
+      "sha256": "1edb79d4336b475d98a0dcccf0b50284a42b41a45499401019305bab5695e7b6",
+      "bytes": 650863
+    }
+  ]
+}

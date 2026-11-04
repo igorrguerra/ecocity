@@ -76,7 +76,7 @@ func run() -> void:
 	check(scene.world.can_stand(Vector2(1040, 544)), "ponte construída permite cruzar rio")
 	var east_reachable := flood(scene)
 	check(near_reachable(east_reachable, Vector2(1256, 476)) and near_reachable(east_reachable, Vector2(1352, 708)), "viveiro e canteiro são acessíveis pela ponte")
-	scene.player_position = Vector2(1256, 476)
+	scene.player_position = Vector2(1256, 520)
 	scene.interact()
 	while not scene.dialogue.is_empty():
 		scene._advance_dialogue()

@@ -32,7 +32,7 @@ func run() -> void:
 	scene.planner._apply()
 	scene.player_position = Vector2(1104, 548)
 	await shot("bridge")
-	scene.player_position = Vector2(1256, 476)
+	scene.player_position = Vector2(1256, 520)
 	scene.interact()
 	while not scene.dialogue.is_empty():
 		scene._advance_dialogue()
