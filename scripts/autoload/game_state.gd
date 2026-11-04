@@ -6,6 +6,7 @@ const LEVEL_COUNT := 5
 var current_level := 1
 var stars: Dictionary = {}
 var sound_enabled := true
+var exploration_completed := false
 
 func _ready() -> void:
 	load_game()
@@ -29,7 +30,7 @@ func save_game() -> void:
 	if file == null:
 		push_warning("Não foi possível salvar o progresso: " + error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"stars": stars, "sound_enabled": sound_enabled}))
+	file.store_string(JSON.stringify({"stars": stars, "sound_enabled": sound_enabled, "exploration_completed": exploration_completed}))
 	file.close()
 	var result := DirAccess.rename_absolute(temporary, SAVE_PATH)
 	if result != OK:
@@ -42,6 +43,7 @@ func load_game() -> void:
 func _apply_save(data: Variant) -> void:
 	stars.clear()
 	sound_enabled = true
+	exploration_completed = false
 	if not data is Dictionary:
 		return
 	var raw: Variant = data.get("stars", {})
@@ -52,3 +54,19 @@ func _apply_save(data: Variant) -> void:
 				stars[str(level)] = clampi(int(value), 0, 3)
 	if data.get("sound_enabled") is bool:
 		sound_enabled = data["sound_enabled"]
+
+	if data.get("exploration_completed") is bool:
+		exploration_completed = data["exploration_completed"]
+
+func _input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if event.keycode == KEY_F11 or (event.keycode == KEY_ENTER and event.alt_pressed):
+		toggle_fullscreen()
+		get_viewport().set_input_as_handled()
+
+func toggle_fullscreen() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var window := get_window()
+	window.mode = Window.MODE_WINDOWED if window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN] else Window.MODE_FULLSCREEN

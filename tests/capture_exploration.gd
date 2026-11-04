@@ -1,0 +1,49 @@
+extends SceneTree
+func _init() -> void:
+	call_deferred("run")
+func shot(name: String) -> void:
+	await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("/tmp/ecocity-explore-" + name + ".png")
+func run() -> void:
+	var scene = load("res://scenes/exploration.tscn").instantiate()
+	scene.persist_progress = false
+	root.add_child(scene)
+	await shot("village")
+	scene.player_position = Vector2(540, 560)
+	scene.interact()
+	await shot("lia")
+	while not scene.dialogue.is_empty():
+		scene._advance_dialogue()
+	for id in FirstTask.PACKS:
+		scene.player_position = scene.PACK_POSITIONS[id]
+		scene.interact()
+	scene.player_position = Vector2(900, 576)
+	scene.interact()
+	scene.planner._toggle(0)
+	scene.planner._toggle(1)
+	await shot("planner")
+	scene.planner._test()
+	for i in 120:
+		scene.planner._process(0.05)
+	await shot("tested")
+	scene.planner._apply()
+	scene.player_position = Vector2(1104, 548)
+	await shot("bridge")
+	scene.player_position = Vector2(1256, 476)
+	scene.interact()
+	while not scene.dialogue.is_empty():
+		scene._advance_dialogue()
+	var gs := root.get_node("GameState")
+	var old_completed: bool = gs.exploration_completed
+	scene.player_position = Vector2(1352, 708)
+	scene.interact()
+	while not scene.dialogue.is_empty():
+		scene._advance_dialogue()
+	scene._close_modal()
+	await shot("garden")
+	gs.exploration_completed = old_completed
+	await create_timer(0.2).timeout
+	scene.queue_free()
+	await create_timer(0.2).timeout
+	quit()

@@ -29,9 +29,9 @@ func _ready() -> void:
 	_text("EcoCity", Rect2(64, 46, 450, 95), 80, Color("eff3d8"))
 	_text("Planejar é cuidar.", Rect2(68, 142, 430, 35), 22, Color("bdccaa"))
 	_text("Uma cidade melhor\ncomeça com você.", Rect2(64, 218, 480, 116), 43, Color.WHITE)
-	var intro := _text("Recupere VerdeVale, conecte os bairros e faça boas escolhas para o futuro da cidade.", Rect2(68, 360, 425, 86), 22, Color("c5d3c1"))
+	var intro := _text("Explore a vila, conheça a Lia e abra um caminho para o viveiro sem derrubar a mata.", Rect2(68, 360, 425, 86), 22, Color("c5d3c1"))
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	play_button = EcoTheme.button("Começar o tutorial   →", _on_play, true)
+	play_button = EcoTheme.button("Explorar a vila   →", _on_play, true)
 	play_button.add_theme_stylebox_override("normal", EcoTheme.panel(Color("e8cb72"), 12))
 	play_button.add_theme_stylebox_override("hover", EcoTheme.panel(Color("f5dda0"), 12))
 	play_button.add_theme_color_override("font_color", Color("173f35"))
@@ -46,14 +46,14 @@ func _ready() -> void:
 	var story := EcoTheme.button("A história", _story)
 	EcoTheme.place(story, Rect2(290, 552, 208, 44))
 	add_child(story)
-	_text("Um tutorial no seu ritmo. Sem limite de tempo.", Rect2(68, 624, 455, 30), 16, Color("b1c4ac"))
+	_text("Sem pressa. F11 alterna tela cheia e janela.", Rect2(68, 624, 455, 30), 16, Color("b1c4ac"))
 	var board := Panel.new()
 	board.add_theme_stylebox_override("panel", EcoTheme.panel(Color("ffffff"), 26))
 	EcoTheme.place(board, Rect2(648, 108, 568, 476))
 	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(board)
 	_text("Bem-vindo a VerdeVale", Rect2(680, 130, 500, 40), 28)
-	_text("Sua primeira missão: organizar a coleta.", Rect2(680, 175, 500, 30), 18, EcoTheme.MUTED)
+	_text("Primeira tarefa: um caminho sem cortes.", Rect2(680, 175, 500, 30), 18, EcoTheme.MUTED)
 	var map_art := Node2D.new()
 	map_art.draw.connect(_draw_routes.bind(map_art))
 	add_child(map_art)
@@ -62,8 +62,7 @@ func _ready() -> void:
 	_art(PARK, Rect2(800, 376, 150, 150))
 	_text("Bairros", Rect2(730, 407, 150, 30), 18)
 	_text("Reciclagem", Rect2(1020, 467, 150, 30), 18)
-	var stars := GameState.get_stars(1)
-	var progress := "Seu melhor resultado: " + "★".repeat(stars) + "☆".repeat(3 - stars) if stars > 0 else "4 bairros · 14 recursos · muitas possibilidades"
+	var progress := "Primeira tarefa concluída · Jogue novamente" if GameState.exploration_completed else "Explore · Reaproveite · Construa · Plante"
 	_text(progress, Rect2(684, 542, 500, 26), 17, EcoTheme.MUTED)
 	sound_button = EcoTheme.button("", _toggle_sound)
 	_update_sound()
@@ -72,7 +71,7 @@ func _ready() -> void:
 	var quit := EcoTheme.button("Sair", get_tree().quit)
 	EcoTheme.place(quit, Rect2(1118, 620, 98, 42))
 	add_child(quit)
-	_text("Fase 1 / Coleta de lixo", Rect2(650, 629, 295, 28), 18, Color.WHITE)
+	_text("Capítulo 1 / Vila do Ipê", Rect2(650, 629, 295, 28), 18, Color.WHITE)
 	play_button.grab_focus()
 
 func _draw_routes(canvas: Node2D) -> void:
@@ -101,13 +100,13 @@ func _art(texture: Texture2D, rect: Rect2) -> void:
 
 func _on_play() -> void:
 	GameState.current_level = 1
-	get_tree().change_scene_to_file("res://scenes/level.tscn")
+	get_tree().change_scene_to_file("res://scenes/exploration.tscn")
 
 func _help() -> void:
-	_show_overlay("Seu plano transforma a cidade", "1. Clique em um bairro e depois em outro.\n2. Confira o custo e confirme a ligação.\n3. Conecte todos ao centro R e verifique.\n\nCtrl+Z ou Cmd+Z desfaz. Botão direito remove uma rua. Esc pausa e retoma. Enter confirma ou verifica.")
+	_show_overlay("Sua aventura começa na vila", "WASD ou setas: caminhar. Shift: correr.\nE: conversar e interagir com objetos próximos.\nI: abrir a mochila. Esc: pausar e retomar.\n\nFale com a Lia, recolha materiais e teste um caminho até o viveiro. Seus equipamentos abrem novas possibilidades. Nenhum material é gasto durante os testes.")
 
 func _story() -> void:
-	_show_overlay("Uma cidade que cresceu demais", "VerdeVale cresceu sem planejamento e passou a sofrer com lixo e poluição. Você assume o projeto EcoCity para recuperar a cidade com recursos limitados.\n\nLia, engenheira ambiental, guia suas primeiras decisões. Na Fase 1, crie rotas de coleta eficientes para todos os bairros.")
+	_show_overlay("Um caminho sem cortes", "O viveiro de VerdeVale ficou isolado depois que a passagem sobre o rio caiu. Um atalho pela mata parece fácil, mas custaria árvores.\n\nCom a ajuda da Lia, explore a vila, reaproveite materiais e encontre uma solução que cuide da comunidade e da floresta.")
 
 func _show_overlay(title: String, body: String) -> void:
 	if is_instance_valid(overlay):

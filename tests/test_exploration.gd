@@ -1,0 +1,111 @@
+extends SceneTree
+var failures := 0
+func _init() -> void:
+	call_deferred("run")
+
+func run() -> void:
+	var task := FirstTask.new()
+	check(not task.collect_pack("praca"), "materiais exigem mochila")
+	check(not task.apply_route([0, 1]), "não constrói antes de receber a missão")
+	check(task.meet_lia() and task.has_backpack, "Lia entrega equipamento")
+	check(not task.meet_lia(), "não recebe mochila duplicada")
+	for id in FirstTask.PACKS:
+		check(task.collect_pack(id), "coleta: " + id)
+	check(not task.collect_pack("praca") and task.planks == 6, "coleta não duplica recursos")
+	check(not task.evaluate([]).ok, "caminho desconectado não passa")
+	check(not task.evaluate([2, 3]).ok, "atalho que corta árvores não passa")
+	check(not task.evaluate([4, 5, 6]).ok, "caminho caro excede material")
+	check(not task.evaluate([0, 0, 1]).ok, "trechos duplicados são rejeitados")
+	check(not task.evaluate([-1]).ok, "índice inválido é rejeitado")
+	check(task.evaluate([0, 1]).ok and task.planks == 6, "testar não gasta tábuas")
+	check(task.apply_route([0, 1]) and task.planks == 1, "construir gasta exatamente cinco tábuas")
+	check(not task.apply_route([0, 1]) and task.planks == 1, "não constrói duas vezes")
+	check(not task.plant(), "plantio exige kit")
+	check(task.claim_seed_kit() and task.has_seed_kit, "viveiro libera kit de mudas")
+	check(task.plant() and task.stage == FirstTask.Stage.COMPLETE, "primeiro plantio conclui tarefa")
+	check(not task.plant(), "plantio não duplica conclusão")
+	var scene = load("res://scenes/exploration.tscn").instantiate()
+	scene.persist_progress = false
+	root.add_child(scene)
+	await process_frame
+	check(scene.world.can_stand(scene.player_position), "posição inicial é caminhável")
+	check(not scene.world.can_stand(Vector2(1040, 544)), "rio bloqueia passagem antes de construir")
+	check(not scene.world.can_stand(Vector2(220, 240)), "casas possuem colisão")
+	check(not scene.world.can_stand(Vector2(-10, 100)), "bordas impedem sair do mapa")
+	var reachable := flood(scene)
+	for target in [Vector2(540, 560), Vector2(310, 450), Vector2(744, 650), Vector2(600, 830), Vector2(900, 576)]:
+		check(near_reachable(reachable, target), "destino acessível antes da ponte: " + str(target))
+	scene.player_position = Vector2(540, 560)
+	scene.interact()
+	check(scene.dialogue.size() == 3 and not scene.task.has_backpack, "diálogo aguarda avanço do jogador")
+	for i in 3:
+		scene._advance_dialogue()
+	check(scene.task.has_backpack, "fim do diálogo entrega mochila no mundo")
+	for id in FirstTask.PACKS:
+		scene.player_position = scene.PACK_POSITIONS[id]
+		scene.interact()
+	check(scene.task.planks == 6 and scene.task.stage == FirstTask.Stage.PLAN, "coleta por proximidade avança missão")
+	scene.player_position = Vector2(900, 576)
+	scene.interact()
+	check(is_instance_valid(scene.planner), "painel abre desafio")
+	var planner: RoutePlanner = scene.planner
+	planner._toggle(2)
+	planner._toggle(3)
+	planner._test()
+	check(not planner.approved and not planner.testing, "simulação rejeita desmatamento")
+	planner._reset()
+	planner._toggle(0)
+	planner._toggle(1)
+	planner._test()
+	check(planner.testing and scene.task.planks == 6, "teste anima carrinho sem gastar")
+	for i in 120:
+		planner._process(0.05)
+	check(planner.approved and not planner.apply_button.disabled, "carrinho termina teste e libera construção")
+	planner._apply()
+	check(scene.task.bridge_built and not is_instance_valid(scene.planner), "aplicar projeto abre passagem no mundo")
+	check(scene.world.can_stand(Vector2(1040, 544)), "ponte construída permite cruzar rio")
+	var east_reachable := flood(scene)
+	check(near_reachable(east_reachable, Vector2(1256, 476)) and near_reachable(east_reachable, Vector2(1352, 708)), "viveiro e canteiro são acessíveis pela ponte")
+	scene.player_position = Vector2(1256, 476)
+	scene.interact()
+	while not scene.dialogue.is_empty():
+		scene._advance_dialogue()
+	check(scene.task.has_seed_kit, "interação com viveiro entrega segundo item")
+	var game_state := root.get_node("GameState")
+	var old_completed: bool = game_state.exploration_completed
+	scene.player_position = Vector2(1352, 708)
+	scene.interact()
+	check(scene.task.stage == FirstTask.Stage.COMPLETE and scene.world.planted, "plantio muda cenário e conclui missão")
+	game_state.exploration_completed = old_completed
+	scene.queue_free()
+	await process_frame
+	print("EXPLORAÇÃO: %d falha(s)" % failures)
+	quit(failures)
+
+func flood(scene: Node2D) -> Dictionary:
+	var first := Vector2(400, 592)
+	var queue: Array[Vector2] = [first]
+	var seen := {first: true}
+	var head := 0
+	while head < queue.size():
+		var current: Vector2 = queue[head]
+		head += 1
+		for delta in [Vector2(16, 0), Vector2(-16, 0), Vector2(0, 16), Vector2(0, -16)]:
+			var next: Vector2 = current + delta
+			if not seen.has(next) and scene.can_stand(next):
+				seen[next] = true
+				queue.append(next)
+	return seen
+
+func near_reachable(seen: Dictionary, point: Vector2) -> bool:
+	for key in seen:
+		if key.distance_to(point) < 25:
+			return true
+	return false
+
+func check(condition: bool, text: String) -> void:
+	if condition:
+		print("  ✓ " + text)
+	else:
+		failures += 1
+		printerr("  ✗ " + text)

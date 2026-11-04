@@ -1,47 +1,36 @@
-# EcoCity — Fase 1: Coleta de Lixo
+# EcoCity — Vila do Ipê
 
-Jogo educacional de estratégia em **Godot 4**, baseado nos documentos de narrativa e GDD de `docs/`. O jogador recupera VerdeVale planejando rotas de coleta entre quatro bairros e o centro de reciclagem. Esta entrega implementa **somente a Fase 1, que é o tutorial**.
-
-Equipe: Igor Romero Guerra, João Gabriel Leite Borges, Pedro Maia Araujo Costa e Vinni Lorenzo Gomes.
-
-## Premissa
-
-VerdeVale cresceu sem planejamento e passou a sofrer com lixo, poluição e infraestrutura insuficiente. Você lidera o projeto EcoCity para recuperar a cidade com recursos limitados. Lia, engenheira ambiental, guia as decisões. Na Fase 1, o desafio é criar rotas eficientes de coleta entre os bairros e o centro de reciclagem.
-
-O menu apresenta a cidade com as artes de casas, parque e reciclagem, acesso à história, instruções e controle de som. A tipografia Outfit é carregada localmente, sob licença SIL OFL em `assets/fonts/OFL.txt`.
-
-## Catálogo de assets em PDF
-
-[Baixar o catálogo completo](docs/EcoCity-Catalogo-de-Assets.pdf): **13 páginas**, com as **10 imagens** do projeto e a fonte da interface. Contém índice visual, uma página por imagem, nomes dos arquivos, dimensões, formatos e uso. As duas versões dos prédios estão incluídas separadamente; os originais permanecem intactos. O inventário com hashes está em `docs/assets-manifest.json`.
-
-O catálogo é reproduzível com `tools/build_asset_catalog.mjs`, usando Node, Playwright e Chromium. `PLAYWRIGHT_MODULE` permite indicar o caminho do módulo; `CHROMIUM_PATH` indica o executável do navegador. O jogo Godot não depende dessas ferramentas.
+Começo jogável de uma aventura ambiental em **Godot 4.5+**: explorar uma vila em pixel art, conversar com a Lia, ganhar equipamentos e construir/testar um caminho que preserve a mata. Esta entrega contém somente a introdução e a primeira tarefa.
 
 ## Jogar
 
-1. Abra o Godot **4.5 ou superior**, edição padrão.
-2. Importe `project.godot` e pressione **F5**.
-3. Escolha **Jogar o tutorial** e siga a Lia.
+Importe `project.godot` no Godot e pressione **F5**. No menu, escolha **Explorar a vila**. O projeto inicia em **tela cheia**; **F11** alterna entre tela cheia e janela. **Alt+Enter** também está disponível.
 
-Clique no Bairro A, depois no C. O painel mostra o custo **antes** de gastar recursos; confirme a ligação. Depois, conecte os quatro bairros ao centro **R**, respeitando o orçamento de 14, e use **Verificar solução**.
+- **WASD / setas:** andar.
+- **Shift:** correr.
+- **E:** conversar e interagir perto de pessoas, materiais, placas e canteiros.
+- **E / Enter / espaço:** avançar os diálogos.
+- **I:** abrir e fechar a mochila.
+- **Esc:** pausa; fecha mochila ou planejador sem gastar materiais.
 
-- **Mouse esquerdo:** selecionar bairros e planejar ligações.
-- **Enter:** confirmar uma ligação pendente ou verificar a solução.
-- **Ctrl+Z / Cmd+Z:** desfazer e recuperar os recursos.
-- **Mouse direito em uma rua construída:** remover e recuperar o custo.
-- **Esc:** pausar e retomar a partida.
-- **Dica da Lia:** ajuda contextual; sem limite de tempo.
+## Primeira tarefa: Um caminho sem cortes
 
-Após duas ligações, um evento aumenta a produção de lixo no Bairro C, dobrando o peso da rota desse bairro na avaliação. O evento só acontece uma vez por partida. A conclusão limpa os bairros, mostra de uma a três estrelas e salva o melhor resultado localmente. É possível repetir o tutorial. Nenhuma outra fase é aberta nesta versão.
+O viveiro ficou isolado depois que a passagem sobre o rio caiu. Uma rota direta cortaria a mata. Lia propõe reaproveitar materiais da vila e encontrar outro caminho.
 
-## Pontuação
+1. Encontre a Lia na praça. Ela entrega a **Mochila de coleta** e explica os controles.
+2. Recolha os três montinhos de tábuas: praça, sul da oficina e trilha ao sul.
+3. Interaja com o painel perto do rio. Clique nos trechos do projeto para colocar ou retirar tábuas.
+4. **Teste o carrinho**. Um caminho desconectado, caro demais ou que corte árvores é reprovado. Testar não consome materiais.
+5. Após um teste aprovado, construa a passagem e atravesse até o viveiro.
+6. Pegue o **Kit de mudas** no armário e plante um ipê no canteiro ao sul.
 
-Dijkstra calcula os menores caminhos de todos os bairros até R. As estrelas consideram tanto o custo das ruas construídas quanto a soma ponderada dos trajetos até a reciclagem. Apenas conectar os bairros não garante três estrelas.
+A conclusão é salva; a vila continua disponível para explorar. A mochila e o estado intermediário da tarefa pertencem à sessão: começar outra exploração reinicia esse trecho.
 
-Uma solução de três estrelas: **A–C (2), C–D (3), D–R (2), B–R (3)**. Construção total: **10**. Soma dos trajetos: **17**, ou **22** após o evento de C.
+A solução econômica do tutorial usa os dois trechos do desvio superior: **S–N (2) e N–V (3)**. O custo total é cinco tábuas, com nenhuma árvore cortada. O desafio usa grafos e Dijkstra para testar o trajeto do carrinho; esta fatia não simula física estrutural.
 
-## Arte
+## Personagens e Higgsfield
 
-O cenário gerado está em `assets/praca-tutorial.png` e é usado no menu e na fase. `assets/jardineiro.png` é um personagem adicional gerado, reservado como arte de apoio. Os prompts completos e a ferramenta estão registrados em `assets/GENERATION.md`. O retrato da Lia preexistente em `assets/art/raw/lia_feliz.png` foi integrado à interface; os bairros e as ruas são desenhados pelo Godot.
+A Lia usa o retrato original em `assets/art/raw/lia_feliz.png`. Os personagens do mapa são desenhos originais em pixels feitos pelo Godot. **A nova geração da Lia no Higgsfield está pendente da conexão da conta**; nenhuma arte foi gerada no serviço nesta entrega. A referência e os prompts estão em `assets/characters/lia-higgsfield-prompt.md`.
 
 ## Testes
 
@@ -49,16 +38,23 @@ O cenário gerado está em `assets/praca-tutorial.png` e é usado no menu e na f
 GODOT=/caminho/do/Godot tools/run_tests.sh
 ```
 
-Os testes cobrem grafos, menores caminhos, pontuação e o fluxo da fase: tutorial, confirmação de preço, orçamento, evento, remoção, desfazer e conclusão. Também verificam os atalhos com foco em botões, pausa/retomada, cancelamento de seleção, bloqueio do resultado, ajuda do menu e leitura de saves inválidos. O projeto não exige dependências ou plugins.
+A suíte cobre grafos, a fase anterior de coleta, leitura de saves, interface, itens, progressão da exploração, caminhos alcançáveis, colisões, conservação de materiais, construção e plantio. O teste de acessibilidade percorre o mapa para verificar que os objetivos podem ser alcançados.
 
-## Estrutura
+Para validar em uma sessão gráfica, incluindo tela cheia, F11, movimentação, cliques e animação do carrinho:
 
-- `scenes/`, `scripts/`: jogo Godot, interface e lógica.
-- `data/levels/fase1.json`: mapa do tutorial.
-- `assets/`: arte gerada e assets originais preservados.
-- `docs/`: GDD, narrativa e storyboard originais.
-- `tests/`: verificações headless.
+```sh
+/caminho/do/Godot --path . -s res://tests/test_display.gd
+```
 
-## Exportar
+`tests/capture_exploration.gd` gera prévias da exploração sem alterar o save. A cena anterior de grafos foi preservada em `scenes/level.tscn` e pode ser executada separadamente no editor.
 
-Crie um preset Windows no Godot e inclua `data/levels/*.json` no filtro de arquivos não-recursos. O executável não está incluído; é necessário instalar os templates de exportação correspondentes à sua versão do Godot.
+## Assets e documentação
+
+- [Catálogo de assets em PDF](docs/EcoCity-Catalogo-de-Assets.pdf): acervo anterior, com 10 imagens e a fonte Outfit. Os novos mapas e sprites são desenhados em código e não substituem os originais.
+- `docs/assets-manifest.json`: inventário dos arquivos do catálogo.
+- `docs/previews/`: prévias do jogo.
+- `docs/GDD.pdf`, `docs/Narrativa.pdf`, `docs/Storyboard.pdf`: documentos originais.
+- `scripts/exploration/`: mundo, personagens, missões e planejador.
+- `assets/fonts/OFL.txt`: licença da fonte local Outfit.
+
+Equipe: Igor Romero Guerra, João Gabriel Leite Borges, Pedro Maia Araujo Costa e Vinni Lorenzo Gomes.
