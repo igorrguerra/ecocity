@@ -34,30 +34,30 @@ static func label(text: String, size: int = 18, color: Color = INK) -> Label:
 	node.add_theme_color_override("font_color", color)
 	return node
 
+static func frame(color: Color = PAPER) -> StyleBoxFlat:
+	var style := panel(color, 2)
+	style.border_color = Color("9cae9b")
+	style.set_border_width_all(2)
+	style.shadow_color = Color(0.06, 0.12, 0.16, 0.55)
+	style.shadow_size = 0
+	style.shadow_offset = Vector2(0, 5)
+	return style
+
 static func button(text: String, action: Callable, primary: bool = false) -> Button:
 	var node := Button.new()
 	node.text = text
-	node.add_theme_font_override("font", FONT)
-	node.custom_minimum_size.y = 42
+	node.add_theme_font_override("font", DISPLAY)
+	node.custom_minimum_size.y = 40
 	node.add_theme_font_size_override("font_size", 17)
-	node.add_theme_stylebox_override("normal", panel(GREEN if primary else Color("e6ebda"), 9))
-	node.add_theme_stylebox_override("hover", panel(Color("56734b"), 9))
-	node.add_theme_stylebox_override("pressed", panel(Color("193b2c"), 9))
-	for state in ["normal", "hover", "pressed"]:
-		var style := node.get_theme_stylebox(state)
-		style.content_margin_top = 8
-		style.content_margin_bottom = 8
-	node.add_theme_color_override("font_color", Color.WHITE if primary else INK)
-	node.add_theme_color_override("font_focus_color", Color.WHITE if primary else INK)
-	node.add_theme_color_override("font_hover_color", Color.WHITE)
-	node.add_theme_color_override("font_pressed_color", Color.WHITE)
-	var focus := panel(Color(0, 0, 0, 0), 10)
-	focus.border_color = Color("d9b857")
-	focus.set_border_width_all(3)
-	focus.expand_margin_left = 3
-	focus.expand_margin_right = 3
-	focus.expand_margin_top = 3
-	focus.expand_margin_bottom = 3
+	node.add_theme_stylebox_override("normal", frame(Color("dfb862") if primary else Color("354f60")))
+	node.add_theme_stylebox_override("hover", frame(Color("f2d58a") if primary else Color("4b7180")))
+	node.add_theme_stylebox_override("pressed", frame(Color("b99750") if primary else Color("243c4c")))
+	for state in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color"]:
+		node.add_theme_color_override(state, Color("263c43") if primary else Color("f4f1d8"))
+	var focus := panel(Color.TRANSPARENT, 2)
+	focus.border_color = Color("fff0bb")
+	focus.set_border_width_all(2)
+	focus.set_expand_margin_all(4)
 	node.add_theme_stylebox_override("focus", focus)
 	node.pressed.connect(action)
 	return node

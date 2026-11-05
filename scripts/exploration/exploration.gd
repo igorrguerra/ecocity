@@ -56,44 +56,44 @@ func _ready() -> void:
 	_toast("Bem-vindo à Vila do Ipê! Use WASD ou as setas para explorar.")
 
 func _build_hud() -> void:
-	var bar := PanelContainer.new()
-	bar.add_theme_stylebox_override("panel", EcoTheme.panel(Color("244f40"), 0))
-	EcoTheme.place(bar, Rect2(0, 0, 1280, 70))
-	hud.add_child(bar)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 24)
-	bar.add_child(row)
-	row.add_child(EcoTheme.label("EcoCity", 28, Color("edf1d3")))
-	var location := EcoTheme.label("Vila do Ipê  /  Borda de VerdeVale", 18, Color.WHITE)
-	location.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(location)
-	inventory_label = EcoTheme.label("", 17, Color("e8d89a"))
-	row.add_child(inventory_label)
-	row.add_child(EcoTheme.button("Mochila  I", _inventory))
-	row.add_child(EcoTheme.button("Pausa  Esc", _pause))
+	var location := PanelContainer.new()
+	location.add_theme_stylebox_override("panel", EcoTheme.frame(Color("253d4e")))
+	EcoTheme.place(location, Rect2(20, 20, 254, 54))
+	location.add_child(EcoTheme.label("Vila do Ipê", 23, Color("f4f1d8")))
+	hud.add_child(location)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 10)
+	EcoTheme.place(actions, Rect2(1002, 20, 258, 44))
+	actions.add_child(EcoTheme.button("Mochila  I", _inventory))
+	actions.add_child(EcoTheme.button("Pausa  Esc", _pause))
+	hud.add_child(actions)
 	var quest := PanelContainer.new()
 	quest.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	quest.add_theme_stylebox_override("panel", EcoTheme.panel(Color("f4f2db"), 10))
-	EcoTheme.place(quest, Rect2(908, 88, 350, 132))
+	quest.add_theme_stylebox_override("panel", EcoTheme.frame(Color("253d4e")))
+	EcoTheme.place(quest, Rect2(20, 88, 302, 138))
 	hud.add_child(quest)
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 8)
 	quest.add_child(column)
-	column.add_child(EcoTheme.label("Primeiros passos", 21))
-	objective_label = EcoTheme.label("", 18)
+	objective_label = EcoTheme.label("", 18, Color("f4f1d8"))
 	objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(objective_label)
+	inventory_label = EcoTheme.label("", 15, Color("c6d3be"))
+	inventory_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(inventory_label)
 	var controls := PanelContainer.new()
-	controls.add_theme_stylebox_override("panel", EcoTheme.panel(Color("f4f2db"), 8))
-	EcoTheme.place(controls, Rect2(20, 658, 1240, 46))
+	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	controls.add_theme_stylebox_override("panel", EcoTheme.frame(Color("253d4e")))
+	EcoTheme.place(controls, Rect2(260, 658, 760, 46))
 	hud.add_child(controls)
-	context_label = EcoTheme.label("WASD / setas: andar     Shift: correr     E: interagir     I: mochila     F11: tela cheia", 17)
+	context_label = EcoTheme.label("", 17, Color("f4f1d8"))
+	context_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	controls.add_child(context_label)
 	toast_label = EcoTheme.label("", 18, Color.WHITE)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	toast_label.add_theme_stylebox_override("normal", EcoTheme.panel(Color("315a43"), 8))
+	toast_label.add_theme_stylebox_override("normal", EcoTheme.frame(Color("354f60")))
 	EcoTheme.place(toast_label, Rect2(280, 578, 720, 60))
 	hud.add_child(toast_label)
 
@@ -101,6 +101,7 @@ func _process(delta: float) -> void:
 	toast_time = maxf(0, toast_time - delta)
 	toast_label.visible = toast_time > 0
 	walking = false
+	context_label.get_parent().visible = dialogue.is_empty() and not is_instance_valid(modal) and not is_instance_valid(planner)
 	if not is_instance_valid(planner) and not is_instance_valid(modal) and dialogue.is_empty() and get_window().has_focus():
 		var direction := Vector2(
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
@@ -284,14 +285,14 @@ func _begin_dialogue(pages: Array, callback: Callable = Callable()) -> void:
 	dialogue_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(dialogue_panel)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", EcoTheme.panel(Color("f6f1d8"), 10))
-	EcoTheme.place(panel, Rect2(24, 470, 1232, 234))
+	panel.add_theme_stylebox_override("panel", EcoTheme.frame(Color("e8eddb")))
+	EcoTheme.place(panel, Rect2(104, 466, 1072, 238))
 	dialogue_panel.add_child(panel)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
 	panel.add_child(row)
 	var portrait_frame := PanelContainer.new()
-	portrait_frame.add_theme_stylebox_override("panel", EcoTheme.panel(Color.WHITE, 8))
+	portrait_frame.add_theme_stylebox_override("panel", EcoTheme.frame(Color("d2dcc8")))
 	portrait_frame.custom_minimum_size = Vector2(176, 185)
 	row.add_child(portrait_frame)
 	dialogue_portrait = TextureRect.new()
@@ -309,7 +310,9 @@ func _begin_dialogue(pages: Array, callback: Callable = Callable()) -> void:
 	dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialogue_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(dialogue_text)
-	column.add_child(EcoTheme.button("Continuar  E / Enter", _advance_dialogue, true))
+	var advance := EcoTheme.button("Continuar  E / Enter", _advance_dialogue, true)
+	advance.size_flags_horizontal = Control.SIZE_SHRINK_END
+	column.add_child(advance)
 	_show_dialogue_page()
 
 func _show_dialogue_page() -> void:
@@ -344,12 +347,65 @@ func _toast(text: String) -> void:
 func _inventory() -> void:
 	if is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
 		return
-	var contents := "Você ainda não tem equipamento. Converse com a Lia na praça."
-	if task.has_backpack:
-		contents = "Mochila de coleta\nPermite recolher materiais para reaproveitar.\n\nTábuas reaproveitadas: %d\nMontinhos encontrados: %d/3" % [task.planks, task.collected.size()]
-	if task.has_seed_kit:
-		contents += "\n\nKit de mudas\nPermite plantar e recuperar canteiros."
-	_show_modal("Sua mochila", contents, [["Voltar à exploração", _close_modal]], "inventory")
+	modal_kind = "inventory"
+	modal = Control.new()
+	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.add_child(modal)
+	var shade := ColorRect.new()
+	shade.color = Color(0.05, 0.12, 0.17, 0.8)
+	shade.size = Vector2(1280, 720)
+	modal.add_child(shade)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", EcoTheme.frame())
+	EcoTheme.place(panel, Rect2(270, 130, 740, 460))
+	modal.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 22)
+	panel.add_child(column)
+	column.add_child(EcoTheme.label("Sua mochila", 32))
+	var items := HBoxContainer.new()
+	items.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	items.add_theme_constant_override("separation", 16)
+	column.add_child(items)
+	var entries := [
+		["Mochila de coleta", "Equipada" if task.has_backpack else "Fale com a Lia", "Recolhe materiais pela vila.", 0, task.has_backpack],
+		["Tábuas", str(task.planks) + " disponíveis", "Madeira para a passagem.", 1, task.planks > 0],
+		["Kit de mudas", "Na mochila" if task.has_seed_kit else "No viveiro", "Recupera os canteiros.", 2, task.has_seed_kit]]
+	for entry in entries:
+		var slot := PanelContainer.new()
+		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slot.add_theme_stylebox_override("panel", EcoTheme.frame(Color("dce4d1")))
+		items.add_child(slot)
+		var content := VBoxContainer.new()
+		content.add_theme_constant_override("separation", 10)
+		slot.add_child(content)
+		var icon := Control.new()
+		icon.custom_minimum_size = Vector2(150, 72)
+		icon.draw.connect(_draw_item_icon.bind(icon, int(entry[3]), bool(entry[4])))
+		content.add_child(icon)
+		content.add_child(EcoTheme.label(entry[0], 20))
+		content.add_child(EcoTheme.label(entry[1], 17))
+		var note := EcoTheme.label(entry[2], 16, EcoTheme.MUTED)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		content.add_child(note)
+	column.add_child(EcoTheme.button("Voltar ao jogo  I / Esc", _close_modal, true))
+
+func _draw_item_icon(canvas: Control, kind: int, available: bool) -> void:
+	var ink := Color("354f60") if available else Color("909c91")
+	var center := Vector2(canvas.size.x / 2, 36)
+	if kind == 0:
+		canvas.draw_rect(Rect2(center + Vector2(-17, -24), Vector2(34, 48)), ink)
+		canvas.draw_rect(Rect2(center + Vector2(-11, 1), Vector2(22, 16)), Color("c9a05f"))
+		canvas.draw_rect(Rect2(center + Vector2(-8, -31), Vector2(16, 7)), ink, false, 4)
+	elif kind == 1:
+		for y in [-18, -2, 14]:
+			canvas.draw_rect(Rect2(center + Vector2(-28, y), Vector2(56, 11)), Color("a27a4e") if available else ink)
+			canvas.draw_line(center + Vector2(-23, y + 5), center + Vector2(19, y + 5), Color("cfb380"), 2)
+	else:
+		canvas.draw_rect(Rect2(center + Vector2(-17, 4), Vector2(34, 24)), Color("a27a4e") if available else ink)
+		canvas.draw_line(center + Vector2(0, 5), center + Vector2(0, -22), ink, 4)
+		canvas.draw_rect(Rect2(center + Vector2(-18, -24), Vector2(18, 10)), ink)
+		canvas.draw_rect(Rect2(center + Vector2(0, -15), Vector2(18, 10)), ink)
 
 func _pause() -> void:
 	if is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
@@ -369,7 +425,7 @@ func _show_modal(title: String, body: String, actions: Array, kind: String) -> v
 	shade.size = Vector2(1280, 720)
 	modal.add_child(shade)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", EcoTheme.panel())
+	panel.add_theme_stylebox_override("panel", EcoTheme.frame())
 	EcoTheme.place(panel, Rect2(320, 90, 640, 540))
 	modal.add_child(panel)
 	var column := VBoxContainer.new()

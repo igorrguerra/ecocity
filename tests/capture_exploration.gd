@@ -10,6 +10,9 @@ func run() -> void:
 	scene.persist_progress = false
 	root.add_child(scene)
 	await shot("village")
+	scene._inventory()
+	await shot("inventory")
+	scene._close_modal()
 	scene.player_position = Vector2(540, 560)
 	scene.interact()
 	await shot("carlos-intro")

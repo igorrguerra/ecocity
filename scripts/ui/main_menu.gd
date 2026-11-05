@@ -1,6 +1,5 @@
 extends Control
 ## Tela de abertura: o cenário e os personagens do jogo, com ações em um único painel.
-const BACKDROP = preload("res://assets/praca-tutorial.png")
 var overlay: Control
 var play_button: Button
 var sound_button: Button
@@ -10,92 +9,65 @@ var story_button: Button
 var title_label: Label
 
 func _ready() -> void:
-	var background := TextureRect.new()
-	background.texture = BACKDROP
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(background)
-	var gradient := Gradient.new()
-	gradient.colors = PackedColorArray([Color(0.06, 0.18, 0.13, 0.98), Color(0.06, 0.18, 0.13, 0.86), Color(0.06, 0.18, 0.13, 0.06)])
-	gradient.offsets = PackedFloat32Array([0.0, 0.43, 1.0])
-	var shade_texture := GradientTexture2D.new()
-	shade_texture.gradient = gradient
-	shade_texture.width = 1280
-	shade_texture.height = 720
-	shade_texture.fill_from = Vector2.ZERO
-	shade_texture.fill_to = Vector2.RIGHT
-	var shade := TextureRect.new()
-	shade.texture = shade_texture
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(shade)
-	title_label = _text("EcoCity", Rect2(76, 54, 525, 142), 108, Color("f4eed4"))
-	_text("Uma aventura por VerdeVale", Rect2(83, 202, 470, 36), 24, Color("cad7b8"))
+	# A abertura usa a mesma vila e os mesmos sprites da exploração.
+	var village := VillageWorld.new()
+	village.position = Vector2(370, -180)
+	village.scale = Vector2(1.12, 1.12)
+	village.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(village)
+	var scenery := Node2D.new()
+	scenery.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	scenery.draw.connect(func() -> void:
+		for prop in village.depth_props():
+			village.draw_prop(scenery, prop)
+		CharacterArt.draw_player(scenery, Vector2(440, 500), Vector2.RIGHT)
+		CharacterArt.draw_lia(scenery, Vector2(540, 510), Vector2.LEFT))
+	village.add_child(scenery)
+	var rail := Panel.new()
+	rail.add_theme_stylebox_override("panel", EcoTheme.frame(Color("253d4e")))
+	EcoTheme.place(rail, Rect2(-8, -8, 444, 736))
+	add_child(rail)
+	_text("Vila do Ipê", Rect2(52, 60, 320, 34), 24, Color("b3cfce"))
+	var sign := Panel.new()
+	sign.add_theme_stylebox_override("panel", EcoTheme.frame(Color("76513c")))
+	EcoTheme.place(sign, Rect2(30, 118, 376, 124))
+	add_child(sign)
+	title_label = _text("EcoCity", Rect2(48, 124, 346, 103), 80, Color("fff0bb"))
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_text("Um caminho sem cortes", Rect2(52, 264, 330, 36), 23, Color("e5e4cd"))
 	menu_panel = PanelContainer.new()
-	var panel_style := EcoTheme.panel(Color("234e3e"), 12)
-	panel_style.border_color = Color("8b9a65")
-	panel_style.set_border_width_all(2)
-	panel_style.content_margin_left = 20
-	panel_style.content_margin_right = 20
-	panel_style.content_margin_top = 20
-	panel_style.content_margin_bottom = 20
-	menu_panel.add_theme_stylebox_override("panel", panel_style)
-	EcoTheme.place(menu_panel, Rect2(80, 280, 398, 300))
+	menu_panel.add_theme_stylebox_override("panel", EcoTheme.panel(Color.TRANSPARENT, 0))
+	EcoTheme.place(menu_panel, Rect2(34, 332, 368, 244))
 	add_child(menu_panel)
 	var actions := VBoxContainer.new()
-	actions.add_theme_constant_override("separation", 12)
+	actions.add_theme_constant_override("separation", 14)
 	menu_panel.add_child(actions)
-	play_button = _menu_button("Começar aventura", _on_play, true)
+	play_button = _menu_button("Jogar", _on_play, true)
 	actions.add_child(play_button)
 	help_button = _menu_button("Como jogar", _help)
 	actions.add_child(help_button)
-	story_button = _menu_button("A história de VerdeVale", _story)
+	story_button = _menu_button("A história", _story)
 	actions.add_child(story_button)
-	var chapter := EcoTheme.label("Capítulo 1 · Um caminho sem cortes", 16, Color("c9d6b7"))
-	chapter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	actions.add_child(chapter)
-	_text("Explore a vila.\nCuide do que é nosso.", Rect2(718, 256, 460, 100), 38, Color("234e3c"))
-	var characters := Node2D.new()
-	characters.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	characters.draw.connect(_draw_characters.bind(characters))
-	add_child(characters)
-	_text("Você", Rect2(754, 592, 150, 28), 19, Color("294d39"))
-	_text("Lia", Rect2(946, 592, 150, 28), 19, Color("294d39"))
-	var progress := "Primeira tarefa concluída. A vila continua esperando por você." if GameState.exploration_completed else "A ponte caiu. Encontre um caminho que preserve a mata."
-	_text(progress, Rect2(82, 611, 570, 48), 17, Color("d8e0c7"))
-	_text("WASD / setas · E para interagir · F11 tela cheia", Rect2(82, 674, 730, 28), 15, Color("bbcbae"))
+	_text("WASD  Andar     E  Conversar", Rect2(52, 620, 338, 28), 17, Color("b3cfce"))
 	sound_button = _menu_button("", _toggle_sound)
 	_update_sound()
-	EcoTheme.place(sound_button, Rect2(969, 30, 166, 44))
+	EcoTheme.place(sound_button, Rect2(52, 662, 190, 38))
 	add_child(sound_button)
 	var quit := _menu_button("Sair", get_tree().quit)
-	EcoTheme.place(quit, Rect2(1150, 30, 94, 44))
+	EcoTheme.place(quit, Rect2(264, 662, 118, 38))
 	add_child(quit)
+	var location := PanelContainer.new()
+	location.add_theme_stylebox_override("panel", EcoTheme.frame(Color("253d4e")))
+	EcoTheme.place(location, Rect2(932, 36, 312, 54))
+	location.add_child(EcoTheme.label("A praça de VerdeVale", 21, Color("f0edcf")))
+	add_child(location)
 	play_button.grab_focus()
 
 func _menu_button(text: String, action: Callable, primary: bool = false) -> Button:
 	var button := EcoTheme.button(text, action, primary)
-	button.custom_minimum_size.y = 52 if primary else 46
-	button.add_theme_font_size_override("font_size", 23 if primary else 20)
-	var normal := EcoTheme.panel(Color("e8ca76") if primary else Color("315e48"), 8)
-	normal.content_margin_top = 10
-	normal.content_margin_bottom = 10
-	button.add_theme_stylebox_override("normal", normal)
-	button.add_theme_stylebox_override("hover", EcoTheme.panel(Color("f2dfa3") if primary else Color("496f50"), 8))
-	button.add_theme_stylebox_override("pressed", EcoTheme.panel(Color("c7a45a") if primary else Color("1a3e30"), 8))
-	for state in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color"]:
-		button.add_theme_color_override(state, Color("234434") if primary else Color("f1efd7"))
+	button.custom_minimum_size.y = 54 if primary else 44
+	button.add_theme_font_size_override("font_size", 26 if primary else 21)
 	return button
-
-func _draw_characters(canvas: Node2D) -> void:
-	canvas.draw_set_transform(Vector2(828, 574), 0, Vector2(4, 4))
-	CharacterArt.draw_player(canvas, Vector2.ZERO, Vector2.DOWN)
-	canvas.draw_set_transform(Vector2(1018, 574), 0, Vector2(4, 4))
-	CharacterArt.draw_lia(canvas, Vector2.ZERO, Vector2.DOWN)
-	canvas.draw_set_transform(Vector2.ZERO)
 
 func _text(text: String, rect: Rect2, font_size: int, color: Color) -> Label:
 	var label := EcoTheme.label(text, font_size, color)
@@ -126,7 +98,7 @@ func _show_overlay(title: String, body: String) -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.add_child(shade)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", EcoTheme.panel())
+	panel.add_theme_stylebox_override("panel", EcoTheme.frame())
 	EcoTheme.place(panel, Rect2(310, 110, 660, 500))
 	overlay.add_child(panel)
 	var column := VBoxContainer.new()

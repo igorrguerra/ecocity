@@ -37,7 +37,7 @@ func run() -> void:
 	click(menu.play_button.get_global_rect().get_center())
 	await process_frame
 	await process_frame
-	check(current_scene != menu and current_scene.has_method("interact"), "Começar aventura abre a vila sem sobreposição do menu")
+	check(current_scene != menu and current_scene.has_method("interact"), "Jogar abre diretamente a vila sem sobreposição do menu")
 	current_scene.persist_progress = false
 	current_scene.queue_free()
 	await process_frame
