@@ -70,3 +70,31 @@ func toggle_fullscreen() -> void:
 		return
 	var window := get_window()
 	window.mode = Window.MODE_WINDOWED if window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN] else Window.MODE_FULLSCREEN
+
+var transitioning := false
+
+func enter_village() -> void:
+	if transitioning:
+		return
+	transitioning = true
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	var curtain := ColorRect.new()
+	curtain.color = Color(0.04, 0.07, 0.06, 0)
+	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(curtain)
+	var fade := create_tween()
+	fade.tween_property(curtain, "color:a", 1.0, 0.22).set_trans(Tween.TRANS_SINE)
+	await fade.finished
+	current_level = 1
+	var error := get_tree().change_scene_to_file("res://scenes/exploration.tscn")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	fade = create_tween()
+	fade.tween_property(curtain, "color:a", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
+	await fade.finished
+	layer.queue_free()
+	transitioning = false
+	if error != OK:
+		push_error("Não foi possível abrir a vila: " + error_string(error))

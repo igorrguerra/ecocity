@@ -10,9 +10,9 @@ func run() -> void:
 	scene.persist_progress = false
 	root.add_child(scene)
 	await shot("village")
-	scene._inventory()
-	await shot("inventory")
-	scene._close_modal()
+	scene.facing = Vector2.UP
+	await shot("without-backpack")
+	scene.facing = Vector2.DOWN
 	scene.player_position = Vector2(540, 560)
 	scene.interact()
 	await shot("carlos-intro")
@@ -20,6 +20,12 @@ func run() -> void:
 	await shot("lia")
 	while not scene.dialogue.is_empty():
 		scene._advance_dialogue()
+	scene.facing = Vector2.UP
+	await shot("with-backpack")
+	scene.facing = Vector2.DOWN
+	scene._inventory()
+	await shot("inventory")
+	scene._close_modal()
 	for id in FirstTask.PACKS:
 		scene.player_position = scene.PACK_POSITIONS[id]
 		scene.interact()

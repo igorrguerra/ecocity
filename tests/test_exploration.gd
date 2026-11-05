@@ -28,6 +28,9 @@ func run() -> void:
 	scene.persist_progress = false
 	root.add_child(scene)
 	await process_frame
+	check(not scene.backpack_button.visible, "mochila oculta antes da entrega")
+	scene._inventory()
+	check(not is_instance_valid(scene.modal), "inventário indisponível sem mochila")
 	check(scene.world.can_stand(scene.player_position), "posição inicial é caminhável")
 	check(not scene.world.can_stand(Vector2(1040, 544)), "rio bloqueia passagem antes de construir")
 	check(not scene.world.can_stand(Vector2(220, 240)), "casas possuem colisão")
@@ -44,7 +47,10 @@ func run() -> void:
 	scene._advance_dialogue()
 	check(scene.dialogue_portrait.texture == CharacterArt.portrait("lia", "happy"), "entrega da mochila mostra Lia feliz")
 	scene._advance_dialogue()
-	check(scene.task.has_backpack, "fim do diálogo entrega mochila no mundo")
+	check(scene.task.has_backpack and scene.backpack_button.visible, "fim do diálogo entrega e libera mochila")
+	scene._inventory()
+	check(scene.modal_kind == "inventory", "inventário liberado após a entrega")
+	scene._close_modal()
 	scene.interact()
 	check(scene.dialogue_portrait.texture == CharacterArt.portrait("lia", "thinking"), "dica de coleta mostra Lia pensativa")
 	scene._advance_dialogue()

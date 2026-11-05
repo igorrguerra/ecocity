@@ -78,8 +78,8 @@ func _text(text: String, rect: Rect2, font_size: int, color: Color) -> Label:
 	return label
 
 func _on_play() -> void:
-	GameState.current_level = 1
-	get_tree().change_scene_to_file("res://scenes/exploration.tscn")
+	play_button.disabled = true
+	GameState.enter_village()
 
 func _help() -> void:
 	_show_overlay("Seu primeiro dia na vila", "WASD ou setas: caminhar. Shift: correr.\nE: conversar e interagir com objetos próximos.\nI: abrir a mochila. Esc: pausar e retomar.\nF11 ou Alt+Enter: tela cheia e janela.\n\nConverse com a Lia, recolha materiais e teste uma passagem até o viveiro. Você só gasta tábuas quando confirma a construção.")

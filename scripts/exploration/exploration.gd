@@ -31,6 +31,7 @@ var dialogue_text: Label
 var dialogue_portrait: TextureRect
 var dialogue_speaker: Label
 var dialogue_panel: Control
+var backpack_button: Button
 var notification: AudioStreamPlayer
 
 func _ready() -> void:
@@ -53,56 +54,49 @@ func _ready() -> void:
 	add_child(hud)
 	_build_hud()
 	_update_hud()
-	_toast("Bem-vindo à Vila do Ipê! Use WASD ou as setas para explorar.")
+
+func _hud_text(text: String, rect: Rect2, size: int, color: Color) -> Label:
+	var label := EcoTheme.label(text, size, color)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_color_override("font_shadow_color", Color(0.05, 0.12, 0.09, 0.9))
+	label.add_theme_constant_override("shadow_offset_x", 1)
+	label.add_theme_constant_override("shadow_offset_y", 2)
+	label.add_theme_color_override("font_outline_color", Color(0.05, 0.12, 0.09, 0.65))
+	label.add_theme_constant_override("outline_size", 4)
+	EcoTheme.place(label, rect)
+	hud.add_child(label)
+	return label
 
 func _build_hud() -> void:
-	var location := PanelContainer.new()
-	location.add_theme_stylebox_override("panel", EcoTheme.frame(Color("253d4e")))
-	EcoTheme.place(location, Rect2(20, 20, 254, 54))
-	location.add_child(EcoTheme.label("Vila do Ipê", 23, Color("f4f1d8")))
-	hud.add_child(location)
-	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 10)
-	EcoTheme.place(actions, Rect2(1002, 20, 258, 44))
-	actions.add_child(EcoTheme.button("Mochila  I", _inventory))
-	actions.add_child(EcoTheme.button("Pausa  Esc", _pause))
-	hud.add_child(actions)
-	var quest := PanelContainer.new()
-	quest.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	quest.add_theme_stylebox_override("panel", EcoTheme.frame(Color("253d4e")))
-	EcoTheme.place(quest, Rect2(20, 88, 302, 138))
-	hud.add_child(quest)
-	var column := VBoxContainer.new()
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 8)
-	quest.add_child(column)
-	objective_label = EcoTheme.label("", 18, Color("f4f1d8"))
+	_hud_text("Vila do Ipê", Rect2(28, 22, 300, 34), 24, Color("fff5d8"))
+	objective_label = _hud_text("", Rect2(28, 62, 360, 62), 17, Color.WHITE)
 	objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(objective_label)
-	inventory_label = EcoTheme.label("", 15, Color("c6d3be"))
-	inventory_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(inventory_label)
-	var controls := PanelContainer.new()
+	inventory_label = _hud_text("", Rect2(28, 130, 300, 26), 16, Color("fff5d8"))
+	backpack_button = EcoTheme.button("Mochila  I", _inventory)
+	EcoTheme.place(backpack_button, Rect2(1020, 24, 130, 40))
+	hud.add_child(backpack_button)
+	var pause_button := EcoTheme.button("Esc", _pause)
+	EcoTheme.place(pause_button, Rect2(1170, 24, 82, 40))
+	hud.add_child(pause_button)
+	var controls := Control.new()
 	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	controls.add_theme_stylebox_override("panel", EcoTheme.frame(Color("253d4e")))
-	EcoTheme.place(controls, Rect2(260, 658, 760, 46))
 	hud.add_child(controls)
-	context_label = EcoTheme.label("", 17, Color("f4f1d8"))
+	context_label = EcoTheme.label("", 18, Color("fff5d8"))
+	context_label.add_theme_color_override("font_outline_color", Color("243c2e"))
+	context_label.add_theme_constant_override("outline_size", 6)
 	context_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	EcoTheme.place(context_label, Rect2(340, 658, 600, 36))
 	controls.add_child(context_label)
-	toast_label = EcoTheme.label("", 18, Color.WHITE)
+	toast_label = _hud_text("", Rect2(280, 594, 720, 48), 18, Color.WHITE)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	toast_label.add_theme_stylebox_override("normal", EcoTheme.frame(Color("354f60")))
-	EcoTheme.place(toast_label, Rect2(280, 578, 720, 60))
-	hud.add_child(toast_label)
 
 func _process(delta: float) -> void:
 	toast_time = maxf(0, toast_time - delta)
-	toast_label.visible = toast_time > 0
+	toast_label.visible = toast_time > 0 and dialogue.is_empty() and not is_instance_valid(modal) and not is_instance_valid(planner)
 	walking = false
 	context_label.get_parent().visible = dialogue.is_empty() and not is_instance_valid(modal) and not is_instance_valid(planner)
-	if not is_instance_valid(planner) and not is_instance_valid(modal) and dialogue.is_empty() and get_window().has_focus():
+	if not GameState.transitioning and not is_instance_valid(planner) and not is_instance_valid(modal) and dialogue.is_empty() and get_window().has_focus():
 		var direction := Vector2(
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
 			float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
@@ -116,7 +110,7 @@ func _process(delta: float) -> void:
 	camera.position = (player_position - Vector2(0, 100)).round()
 	var nearby := nearest_interaction()
 	if dialogue.is_empty() and not is_instance_valid(planner):
-		context_label.text = "E · " + str(nearby.get("label", "")) + "     |     I · mochila     Esc · pausa" if not nearby.is_empty() else "WASD / setas: andar     Shift: correr     E: interagir     I: mochila     F11: tela cheia"
+		context_label.text = "E  " + str(nearby.get("label", "")) if not nearby.is_empty() else "WASD / setas para andar" if not moved else ""
 	actors.queue_redraw()
 
 func _move(amount: Vector2) -> void:
@@ -131,7 +125,7 @@ func can_stand(point: Vector2) -> bool:
 	return world.can_stand(point) and point.distance_to(LIA_POSITION) > 24
 
 func _input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or event.echo:
+	if GameState.transitioning or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if event.alt_pressed and event.keycode == KEY_ENTER:
 		return
@@ -337,7 +331,9 @@ func _advance_dialogue() -> void:
 
 func _update_hud() -> void:
 	objective_label.text = task.objective()
-	inventory_label.text = "Tábuas: %d   |   %s" % [task.planks, "Kit de mudas" if task.has_seed_kit else "Mochila" if task.has_backpack else "Sem equipamento"]
+	backpack_button.visible = task.has_backpack
+	inventory_label.text = "Tábuas: %d" % task.planks if task.has_backpack else ""
+	inventory_label.visible = task.has_backpack
 
 func _toast(text: String) -> void:
 	toast_label.text = text
@@ -345,6 +341,9 @@ func _toast(text: String) -> void:
 	toast_label.show()
 
 func _inventory() -> void:
+	if not task.has_backpack:
+		_toast("Converse com a Lia para receber a mochila.")
+		return
 	if is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
 		return
 	modal_kind = "inventory"
@@ -474,7 +473,7 @@ func _draw_actors() -> void:
 				direction = Vector2(signf(delta.x), 0) if absf(delta.x) > absf(delta.y) else Vector2(0, signf(delta.y))
 			CharacterArt.draw_lia(actors, person.position, direction)
 		elif person.kind == "player":
-			CharacterArt.draw_player(actors, person.position.round(), facing, -1 if not walking else int(walk_time * 8) % 4)
+			CharacterArt.draw_player(actors, person.position.round(), facing, -1 if not walking else int(walk_time * 8) % 4, task.has_backpack)
 		else:
 			world.draw_prop(actors, person)
 	if task.stage == FirstTask.Stage.MEET_LIA:

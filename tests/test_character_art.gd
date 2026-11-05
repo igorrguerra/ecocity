@@ -8,6 +8,8 @@ func _init() -> void:
 			var texture := CharacterArt.portrait(character, expression)
 			check(texture != null and texture.get_width() == 1024 and texture.get_height() == 1024, "%s / %s: retrato válido" % [character, expression])
 	check(CharacterArt.portrait("lia", "worried") != CharacterArt.portrait("lia", "thinking"), "expressões usam imagens diferentes")
+	check(CharacterArt.player_texture(true) == CharacterArt.PLAYER_SHEET, "equipar mochila recupera sprite original")
+	check(CharacterArt.player_texture(false).get_image().get_data() != CharacterArt.PLAYER_SHEET.get_image().get_data(), "personagem sem equipamento usa visual sem mochila")
 	var expected := {Vector2.DOWN: 0, Vector2.LEFT: 48, Vector2.RIGHT: 96, Vector2.UP: 144}
 	var image := CharacterArt.LIA_SHEET.get_image()
 	for direction in expected:

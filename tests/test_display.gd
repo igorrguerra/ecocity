@@ -54,7 +54,13 @@ func run() -> void:
 	key(KEY_I)
 	key(KEY_I, false)
 	await process_frame
-	check(scene.modal_kind == "inventory", "I abre mochila")
+	check(not is_instance_valid(scene.modal), "I não abre mochila antes da entrega")
+	scene.task.meet_lia()
+	scene._update_hud()
+	key(KEY_I)
+	key(KEY_I, false)
+	await process_frame
+	check(scene.modal_kind == "inventory", "I abre mochila depois da entrega")
 	before = scene.player_position
 	key(KEY_D)
 	await create_timer(0.15).timeout
