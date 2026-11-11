@@ -1,6 +1,6 @@
 extends SceneTree
 var failures := 0
-const SOLUTION := [Vector2i(0, 2), Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3), Vector2i(4, 3), Vector2i(4, 2), Vector2i(4, 1), Vector2i(4, 0)]
+const SOLUTION = preload("res://tests/campaign_solution.gd").IRRIGATION
 func _init() -> void:
 	call_deferred("run")
 func run() -> void:
@@ -9,27 +9,41 @@ func run() -> void:
 	task.begin()
 	for id in RestorationTask.DEBRIS:
 		check(task.collect(id), "resíduo recolhido: " + id)
-	check(task.hose == 10 and not task.collect("lata"), "resíduos não duplicam mangueira")
+	check(task.hose == 19 and not task.collect("lata"), "resíduos não duplicam mangueira")
+	check(task.repair_cistern() and task.hose == 17, "filtro reparado consome duas peças")
+	check(not task.repair_cistern(), "reparo não duplica benefícios")
 	check(not task.evaluate([]).ok, "rede vazia não irriga")
 	check(not task.evaluate([Vector2i(2, 1)]).ok, "raízes protegidas reprovam projeto")
 	check(not task.evaluate([Vector2i(-1, 0)]).ok and not task.evaluate(["errado"]).ok, "coordenadas inválidas rejeitadas")
 	check(not task.evaluate(SOLUTION + [SOLUTION[0]]).ok, "peças duplicadas rejeitadas")
-	check(not task.evaluate(SOLUTION.slice(0, 7)).ok, "precisa irrigar os três destinos")
-	check(task.evaluate(SOLUTION).ok and task.hose == 10, "teste não gasta mangueira")
-	check(not task.evaluate(SOLUTION + [Vector2i(1, 0)]).ok, "peças desconectadas reprovam projeto")
-	check(not task.evaluate(SOLUTION + [Vector2i(1, 2), Vector2i(1, 1)]).ok, "rede acima do orçamento rejeitada")
-	check(task.install(SOLUTION) and task.hose == 1, "rede instalada usa nove dos dez trechos")
-	check(not task.install(SOLUTION) and task.hose == 1, "não instala duas vezes")
+	check(not task.evaluate(SOLUTION.slice(0, 7)).ok, "precisa irrigar os quatro destinos")
+	check(task.evaluate(SOLUTION).ok and task.hose == 17, "teste não gasta mangueira")
+	check(not task.evaluate(SOLUTION + [Vector2i(0, 4)]).ok, "peças desconectadas reprovam projeto")
+	check(not task.evaluate(SOLUTION + [Vector2i(1, 1)]).ok, "rede acima do orçamento rejeitada")
+	var pressure := RestorationTask.new()
+	pressure.hose = 99
+	var long_route := [Vector2i(0,1),Vector2i(0,0),Vector2i(1,0),Vector2i(2,0),Vector2i(3,0),Vector2i(3,1),Vector2i(3,2),Vector2i(3,3),Vector2i(3,4),Vector2i(4,4),Vector2i(5,4),Vector2i(6,4),Vector2i(6,3),Vector2i(6,2),Vector2i(6,1),Vector2i(6,0),Vector2i(5,3),Vector2i(5,2)]
+	check(not pressure.evaluate(long_route).ok and pressure.evaluate(long_route).reached.size() < 4, "distância excessiva perde pressão mesmo com peças suficientes")
+	check(task.install(SOLUTION) and task.hose == 0, "rede instalada usa os dezessete trechos disponíveis")
+	check(not task.install(SOLUTION) and task.hose == 0, "não instala duas vezes")
+	check(not task.plant(0), "não rega canteiro sem muda")
+	check(task.prepare(0) and not task.sow(0, "Ingá"), "espécie deve combinar com solo")
+	check(task.sow(0, RestorationTask.SPECIES[0]), "espécie correta permite plantio")
 	check(task.plant(0) and not task.plant(0), "não planta duas vezes no mesmo canteiro")
 	var resumed := RestorationTask.new()
 	resumed.restore(task.snapshot())
-	check(resumed.hose == 1 and resumed.planted == [0] and resumed.stage == RestorationTask.Stage.PLANT, "checkpoint recupera rede, itens e plantio")
+	check(resumed.hose == 0 and resumed.planted == [0] and resumed.stage == RestorationTask.Stage.PLANT, "checkpoint recupera rede, itens e plantio")
 	var corrupt := RestorationTask.new()
-	corrupt.restore({"started": true, "cleared": ["inventado", null], "installed": [[999, 0], [0, "erro"]], "planted": [999], "completed": true})
+	corrupt.restore({"version": 2, "started": true, "cleared": ["inventado", null], "installed": [[999, 0], [0, "erro"]], "planted": [999], "completed": true})
 	check(corrupt.stage == RestorationTask.Stage.CLEAN and corrupt.hose == 0, "save adulterado não libera progresso")
-	task.plant(1)
-	task.plant(2)
-	check(task.finish() and not task.finish(), "conclusão exige os três canteiros e só ocorre uma vez")
+	for i in range(1, 4):
+		task.prepare(i)
+		task.sow(i, RestorationTask.SPECIES[i])
+		if task.water == 0:
+			check(not task.plant(i), "regador vazio impede rega")
+			task.refill()
+		task.plant(i)
+	check(task.finish() and not task.finish(), "conclusão exige os quatro canteiros e só ocorre uma vez")
 	var scene = load("res://scenes/restoration.tscn").instantiate()
 	scene.persist_progress = false
 	root.add_child(scene)
@@ -51,22 +65,37 @@ func run() -> void:
 	for id in scene.DEBRIS_POSITIONS:
 		scene.player_position = scene.DEBRIS_POSITIONS[id]
 		scene.interact()
+		scene.field_action.advance(3)
 	scene.player_position = RestorationWorld.CISTERN + Vector2(0, 65)
+	scene.interact()
+	check(scene.field_action.kind == "repair", "cisterna exige reparo físico")
+	scene.field_action.advance(3)
 	scene.interact()
 	check(scene.planner is IrrigationPlanner, "cisterna abre planejador de irrigação")
 	for cell in SOLUTION: scene.planner._toggle_cell(cell)
 	scene.planner._test()
-	check(scene.recovery.hose == 10 and scene.planner.testing, "água simulada antes de gastar materiais")
-	for i in range(45): scene.planner._process(0.1)
-	check(scene.planner.approved, "água alcança os três canteiros na simulação")
+	check(scene.recovery.hose == 17 and scene.planner.testing, "água simulada antes de gastar materiais")
+	for i in range(65): scene.planner._process(0.1)
+	check(scene.planner.approved, "água alcança os quatro canteiros na simulação")
 	scene.planner._apply()
-	check(scene.world.irrigated and scene.recovery.hose == 1, "instalação muda o mundo")
-	for i in range(3):
+	check(scene.world.irrigated and scene.recovery.hose == 0, "instalação muda o mundo")
+	for i in range(4):
 		scene.player_position = RestorationWorld.GARDENS[i] + Vector2(0, 54)
 		scene.interact()
-		check(scene.planting_index == i, "plantio anima canteiro " + str(i))
-		scene._process(1.3)
-	check(scene.world.recovered.size() == 3 and scene.recovery.stage == RestorationTask.Stage.REPORT, "plantio aparece no cenário e libera retorno à Lia")
+		check(scene.field_action.active and scene.field_action.kind == "dig", "preparo anima canteiro " + str(i))
+		scene.field_action.advance(3)
+		scene.interact()
+		check(scene.modal_kind == "seeds", "plantio exige escolha de espécie")
+		scene._select_seed(i, RestorationTask.SPECIES[i])
+		scene.field_action.advance(3)
+		if scene.recovery.water == 0:
+			scene.player_position = RestorationWorld.CISTERN + Vector2(0, 65)
+			scene.interact()
+			scene.field_action.advance(3)
+		scene.player_position = RestorationWorld.GARDENS[i] + Vector2(0, 54)
+		scene.interact()
+		scene.field_action.advance(3)
+	check(scene.world.recovered.size() == 4 and scene.recovery.stage == RestorationTask.Stage.REPORT, "quatro canteiros preparados, plantados e regados")
 	var gs := root.get_node("GameState")
 	var old_completed: bool = gs.restoration_completed
 	scene.player_position = Vector2(540, 560)
@@ -75,6 +104,7 @@ func run() -> void:
 	check(scene.recovery.stage == RestorationTask.Stage.COMPLETE and scene.modal_kind == "complete", "segunda missão termina com diálogo e resultado")
 	gs.restoration_completed = old_completed
 	scene._close_modal()
+	scene.field_action.active = false
 	scene._process(0.016)
 	var redraws: int = scene.visual_redraws
 	for i in range(600): scene._process(0.016)

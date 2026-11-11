@@ -10,6 +10,7 @@ var exploration_completed := false
 var restoration_completed := false
 var return_to_village := false
 var restoration_progress: Dictionary = {}
+var village_progress: Dictionary = {}
 
 func _ready() -> void:
 	load_game()
@@ -33,7 +34,7 @@ func save_game() -> void:
 	if file == null:
 		push_warning("Não foi possível salvar o progresso: " + error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"stars": stars, "sound_enabled": sound_enabled, "exploration_completed": exploration_completed, "restoration_completed": restoration_completed, "restoration_progress": restoration_progress}))
+	file.store_string(JSON.stringify({"stars": stars, "sound_enabled": sound_enabled, "exploration_completed": exploration_completed, "restoration_completed": restoration_completed, "restoration_progress": restoration_progress, "village_progress": village_progress}))
 	file.close()
 	var result := DirAccess.rename_absolute(temporary, SAVE_PATH)
 	if result != OK:
@@ -49,8 +50,10 @@ func _apply_save(data: Variant) -> void:
 	exploration_completed = false
 	restoration_completed = false
 	restoration_progress = {}
+	village_progress = {}
 	if not data is Dictionary:
 		return
+	if data.get("village_progress") is Dictionary: village_progress = data.village_progress
 	var raw: Variant = data.get("stars", {})
 	if raw is Dictionary:
 		for level in range(1, LEVEL_COUNT + 1):

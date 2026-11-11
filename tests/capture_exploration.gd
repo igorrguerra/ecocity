@@ -32,6 +32,10 @@ func run() -> void:
 	for id in FirstTask.PACKS:
 		scene.player_position = scene.PACK_POSITIONS[id]
 		scene.interact()
+		scene.field_action.advance(3)
+	scene.task.inspect("bank")
+	scene.task.inspect("support")
+	scene.task.repair_tools()
 	scene.player_position = Vector2(900, 576)
 	scene.interact()
 	scene.planner._toggle(0)
@@ -51,7 +55,9 @@ func run() -> void:
 	var gs := root.get_node("GameState")
 	var old_completed: bool = gs.exploration_completed
 	scene.player_position = Vector2(1352, 708)
-	scene.interact()
+	for i in range(3):
+		scene.interact()
+		scene.field_action.advance(3)
 	while not scene.dialogue.is_empty():
 		scene._advance_dialogue()
 	scene._close_modal()

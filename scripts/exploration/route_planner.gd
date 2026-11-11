@@ -52,7 +52,7 @@ func _ready() -> void:
 	EcoTheme.place(advisor_name, Rect2(1002, 287, 148, 78))
 	add_child(advisor_name)
 	_advisor("thinking")
-	status = EcoTheme.label("Chegue ao viveiro sem cortar árvores, usando até 6 tábuas. Os números indicam o custo.", 17)
+	status = EcoTheme.label("Chegue ao viveiro sem cortar árvores, usando até 10 tábuas e resistência 3. Os números indicam o custo.", 17)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	EcoTheme.place(status, Rect2(900, 386, 250, 94))
 	add_child(status)
@@ -123,7 +123,7 @@ func _update_materials() -> void:
 	for index in selected:
 		cost += int(FirstTask.ROUTES[index].cost)
 		trees += int(FirstTask.ROUTES[index].trees)
-	materials.text = "Tábuas: %d / %d\nÁrvores afetadas: %d" % [cost, task.planks, trees]
+	materials.text = "Tábuas: %d / %d\nÁrvores afetadas: %d\nCarga do carrinho: 3" % [cost, task.planks, trees]
 	materials.add_theme_color_override("font_color", Color("a85643") if cost > task.planks or trees > 0 else EcoTheme.INK)
 
 func _test() -> void:
@@ -181,7 +181,7 @@ func _reset() -> void:
 	selected.clear()
 	approved = false
 	apply_button.disabled = true
-	status.text = "Projeto limpo. Experimente o desvio acima das árvores."
+	status.text = "Projeto limpo. Compare custo, resistência e impacto antes de testar."
 	_advisor("thinking")
 	status.add_theme_color_override("font_color", EcoTheme.INK)
 	_update_materials()
@@ -216,6 +216,7 @@ func _draw() -> void:
 		var mid := (a + b) / 2
 		draw_circle(mid, 16, Color("fff8db"))
 		draw_string(EcoTheme.FONT, mid + Vector2(-12, 6), str(edge.cost), HORIZONTAL_ALIGNMENT_CENTER, 24, 19, EcoTheme.INK)
+		draw_string(EcoTheme.FONT, mid + Vector2(-20, 32), "R%d" % edge.get("strength", 1), HORIZONTAL_ALIGNMENT_CENTER, 40, 13, EcoTheme.INK)
 	for id in POINTS:
 		var point: Vector2 = POINTS[id]
 		draw_circle(point, 14, EcoTheme.GREEN if id in ["S", "V"] else Color("788c67"))

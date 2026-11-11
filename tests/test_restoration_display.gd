@@ -1,6 +1,6 @@
 extends SceneTree
 var failures := 0
-const SOLUTION := [Vector2i(0, 2), Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3), Vector2i(4, 3), Vector2i(4, 2), Vector2i(4, 1), Vector2i(4, 0)]
+const SOLUTION = preload("res://tests/campaign_solution.gd").IRRIGATION
 func _init() -> void: call_deferred("run")
 func click(point: Vector2) -> void:
 	var event := InputEventMouseButton.new()
@@ -19,6 +19,7 @@ func run() -> void:
 	root.grab_focus()
 	scene.recovery.begin()
 	for id in RestorationTask.DEBRIS: scene.recovery.collect(id)
+	scene.recovery.repair_cistern()
 	scene._update_hud()
 	scene.player_position = RestorationWorld.CISTERN + Vector2(0, 65)
 	scene.interact()
@@ -29,15 +30,15 @@ func run() -> void:
 	for cell in SOLUTION:
 		click(IrrigationPlanner.ORIGIN + Vector2(cell) * IrrigationPlanner.TILE + Vector2.ONE * 40)
 		await process_frame
-	check(scene.planner.selected.size() == 9, "cliques reais montam a rede")
+	check(scene.planner.selected.size() == 16, "cliques reais montam a rede")
 	click(scene.planner.test_button.get_global_rect().get_center())
 	await process_frame
-	check(scene.planner.testing and scene.recovery.hose == 10, "teste real inicia água sem gastar")
-	await create_timer(3.7).timeout
+	check(scene.planner.testing and scene.recovery.hose == 17, "teste real inicia água sem gastar")
+	await create_timer(5.8).timeout
 	check(scene.planner.approved and not scene.planner.apply_button.disabled, "simulação libera instalação")
 	click(scene.planner.apply_button.get_global_rect().get_center())
 	await process_frame
-	check(not is_instance_valid(scene.planner) and scene.world.irrigated and scene.recovery.hose == 1, "clique instala rede no mundo")
+	check(not is_instance_valid(scene.planner) and scene.world.irrigated and scene.recovery.hose == 0, "clique instala rede no mundo")
 	scene.queue_free()
 	await process_frame
 	print("FASE 2 GRÁFICA: %d falha(s)" % failures)

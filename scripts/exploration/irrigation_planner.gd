@@ -1,8 +1,8 @@
 class_name IrrigationPlanner
 extends RoutePlanner
-## Rede ramificada: uma única cisterna deve alimentar três canteiros.
-const ORIGIN := Vector2(148, 228)
-const TILE := 88
+## Rede ramificada: uma única cisterna deve alimentar quatro canteiros.
+const ORIGIN := Vector2(135, 222)
+const TILE := 68
 var recovery: RestorationTask
 var cursor := Vector2i.ZERO
 var wet_cells: Array = []
@@ -14,13 +14,13 @@ func _ready() -> void:
 	var heading := EcoTheme.label("Água para a clareira", 32)
 	EcoTheme.place(heading, Rect2(116, 98, 950, 44))
 	add_child(heading)
-	var hint := EcoTheme.label("Ligue a cisterna aos três canteiros. Contorne as raízes e teste a água antes de instalar.", 18)
+	var hint := EcoTheme.label("Irrigue quatro áreas sem cortar raízes. Controle distância, pressão e consumo de mangueira.", 18)
 	EcoTheme.place(hint, Rect2(116, 151, 1050, 40))
 	add_child(hint)
 	materials = EcoTheme.label("", 22)
 	EcoTheme.place(materials, Rect2(694, 230, 430, 40))
 	add_child(materials)
-	var instructions := EcoTheme.label("Cada quadrado colocado custa um trecho.\nA água passa entre vizinhos pelos lados.\nOs canteiros também precisam de uma peça.", 19)
+	var instructions := EcoTheme.label("Terreno comum: 1 trecho. Pedras: 2.\nÁgua passa entre vizinhos pelos lados.\nPressão máxima: 12 passos até cada destino.", 19)
 	EcoTheme.place(instructions, Rect2(694, 286, 430, 102))
 	add_child(instructions)
 	status = EcoTheme.label("Comece pela cisterna azul à esquerda.", 19)
@@ -46,13 +46,13 @@ func _ready() -> void:
 	_update_materials()
 
 func _update_materials() -> void:
-	materials.text = "Mangueira: %d / %d trechos" % [selected.size(), recovery.hose]
-	materials.add_theme_color_override("font_color", Color("a14d3f") if selected.size() > recovery.hose else EcoTheme.INK)
+	materials.text = "Mangueira: %d / %d trechos" % [int(recovery.evaluate(selected).cost), recovery.hose]
+	materials.add_theme_color_override("font_color", Color("a14d3f") if int(recovery.evaluate(selected).cost) > recovery.hose else EcoTheme.INK)
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var cell := Vector2i(((event.position - ORIGIN) / TILE).floor())
-		if Rect2(ORIGIN, Vector2(TILE * 5, TILE * 4)).has_point(event.position):
+		if Rect2(ORIGIN, Vector2(TILE * RestorationTask.WIDTH, TILE * RestorationTask.HEIGHT)).has_point(event.position):
 			cursor = cell
 			_toggle_cell(cell)
 			accept_event()
@@ -67,9 +67,9 @@ func _input(event: InputEvent) -> void:
 			else: _test()
 		KEY_SPACE: _toggle_cell(cursor)
 		KEY_LEFT: cursor.x = maxi(0, cursor.x - 1)
-		KEY_RIGHT: cursor.x = mini(4, cursor.x + 1)
+		KEY_RIGHT: cursor.x = mini(RestorationTask.WIDTH - 1, cursor.x + 1)
 		KEY_UP: cursor.y = maxi(0, cursor.y - 1)
-		KEY_DOWN: cursor.y = mini(3, cursor.y + 1)
+		KEY_DOWN: cursor.y = mini(RestorationTask.HEIGHT - 1, cursor.y + 1)
 		_: return
 	queue_redraw()
 	get_viewport().set_input_as_handled()
@@ -129,15 +129,15 @@ func _reset() -> void:
 	wet_cells.clear()
 	approved = false
 	apply_button.disabled = true
-	status.text = "Rede limpa. Experimente contornar as raízes por baixo."
+	status.text = "Rede limpa. Planeje um tronco compartilhado e ramificações curtas."
 	_update_materials()
 	queue_redraw()
 
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color(0.03, 0.10, 0.09, 0.88))
 	draw_style_box(EcoTheme.frame(Color("e8eddb")), Rect2(84, 76, 1112, 600))
-	for y in range(4):
-		for x in range(5):
+	for y in range(RestorationTask.HEIGHT):
+		for x in range(RestorationTask.WIDTH):
 			var cell := Vector2i(x, y)
 			var rect := Rect2(ORIGIN + Vector2(cell) * TILE, Vector2.ONE * (TILE - 5))
 			var center := rect.get_center()
@@ -146,9 +146,12 @@ func _draw() -> void:
 			var placed := selected.has(cell) or source
 			var wet := wet_cells.has(cell) and (not testing or wet_cells.find(cell) * 0.3 <= water_time)
 			draw_rect(rect, Color("cbd6b7") if not root else Color("9a9167"))
+			if RestorationTask.ROCKY.has(cell):
+				draw_rect(Rect2(rect.position + Vector2(45, 5), Vector2(13, 14)), Color("a19679"))
+				draw_string(EcoTheme.FONT, rect.position + Vector2(47, 17), "2", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, EcoTheme.INK)
 			if root:
 				for offset in [-18, 0, 18]:
-					draw_line(center + Vector2(offset, -35), center + Vector2(offset + 8, 35), Color("6c593f"), 5)
+					draw_line(center + Vector2(offset, -26), center + Vector2(offset + 8, 26), Color("6c593f"), 5)
 					draw_line(center + Vector2(offset, 2), center + Vector2(offset - 14, 20), Color("6c593f"), 3)
 				continue
 			if placed:

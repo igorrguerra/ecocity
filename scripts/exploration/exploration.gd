@@ -4,7 +4,7 @@ const LIA_POSITION := Vector2(540, 510)
 const BOARD_POSITION := VillageWorld.BOARD_POSITION
 const NURSERY_POSITION := VillageWorld.NURSERY_POSITION
 const PLANT_POSITION := Vector2(1352, 652)
-const PACK_POSITIONS := {"praca": Vector2(310, 450), "oficina": Vector2(744, 650), "trilha": Vector2(600, 830)}
+const PACK_POSITIONS := {"praca": Vector2(310, 450), "oficina": Vector2(744, 650), "trilha": Vector2(600, 830), "associacao": Vector2(380, 930), "pomar": Vector2(780, 900), "margem": Vector2(920, 760)}
 var task := FirstTask.new()
 var persist_progress := true
 var player_position := Vector2(440, 500)
@@ -43,6 +43,8 @@ var last_lia_facing := Vector2.ZERO
 var marker_signature := 0
 var interaction_revision := -1
 var interaction_options: Array = []
+var field_action := FieldAction.new()
+var tutorial_plot := 0
 var action_locked := false
 var handoff_active := false
 var handoff_time := 0.0
@@ -66,19 +68,29 @@ func _ready() -> void:
 	camera.zoom = Vector2(1.5, 1.5)
 	camera.limit_left = 0
 	camera.limit_top = 0
-	camera.limit_right = 1600
-	camera.limit_bottom = 1088
+	camera.limit_right = int(world.bounds().size.x)
+	camera.limit_bottom = int(world.bounds().size.y)
 	camera.position_smoothing_enabled = false
 	add_child(camera)
 	hud = CanvasLayer.new()
 	add_child(hud)
 	_build_hud()
+	if persist_progress and not GameState.return_to_village and get_script().resource_path == "res://scripts/exploration/exploration.gd":
+		var saved: Dictionary = GameState.village_progress
+		if saved.get("task") is Dictionary: task.restore(saved.task)
+		if saved.get("plot") is int or saved.get("plot") is float: tutorial_plot = clampi(int(saved.plot), 0, 2)
+		world.bridge_built = task.bridge_built
+		world.planted = task.stage == FirstTask.Stage.COMPLETE
+		world.queue_redraw()
 	if GameState.return_to_village and get_script().resource_path == "res://scripts/exploration/exploration.gd":
 		GameState.return_to_village = false
 		task.has_backpack = true
 		task.has_seed_kit = true
 		task.bridge_built = true
+		task.repaired_tools = true
+		task.inspected.assign(["bank", "support"])
 		task.planks = 1
+		task.route_indices = [0, 1]
 		task.collected.assign(FirstTask.PACKS)
 		task.stage = FirstTask.Stage.COMPLETE
 		world.bridge_built = true
@@ -128,12 +140,17 @@ func _build_hud() -> void:
 	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func _process(delta: float) -> void:
+	var had_action := field_action.active
+	if had_action:
+		field_action.advance(delta)
+		player_visual.queue_redraw()
+	action_locked = field_action.active
 	toast_time = maxf(0, toast_time - delta)
-	toast_label.visible = toast_time > 0 and dialogue.is_empty() and not handoff_active and not is_instance_valid(modal) and not is_instance_valid(planner)
+	toast_label.visible = toast_time > 0 and dialogue.is_empty() and not handoff_active and not field_action.active and not is_instance_valid(modal) and not is_instance_valid(planner)
 	walking = false
 	if handoff_active:
 		_tick_handoff(delta)
-	context_label.get_parent().visible = dialogue.is_empty() and not handoff_active and not is_instance_valid(modal) and not is_instance_valid(planner)
+	context_label.get_parent().visible = dialogue.is_empty() and not handoff_active and not field_action.active and not is_instance_valid(modal) and not is_instance_valid(planner)
 	if not action_locked and not handoff_active and not GameState.transitioning and not is_instance_valid(planner) and not is_instance_valid(modal) and dialogue.is_empty() and get_window().has_focus():
 		var direction := Vector2(
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
@@ -154,7 +171,7 @@ func _process(delta: float) -> void:
 	var nearby := nearest_interaction()
 	cached_nearby = nearby
 	if dialogue.is_empty() and not is_instance_valid(planner):
-		context_label.text = "E  " + str(nearby.get("label", "")) if not nearby.is_empty() else "WASD / setas para andar" if not moved else ""
+		context_label.text = "E  " + str(nearby.get("label", "")) if not nearby.is_empty() else "WASD / setas para andar   M mapa   J diário" if not moved else ""
 	_sync_visuals()
 
 func _move(amount: Vector2) -> void:
@@ -169,6 +186,13 @@ func can_stand(point: Vector2) -> bool:
 	return world.can_stand(point) and point.distance_to(LIA_POSITION) > 24
 
 func _input(event: InputEvent) -> void:
+	if field_action.active and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		field_action.cancel()
+		action_locked = false
+		player_visual.queue_redraw()
+		_toast("Ação cancelada. Nenhum item foi gasto.")
+		get_viewport().set_input_as_handled()
+		return
 	if action_locked or handoff_active or GameState.transitioning or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if event.alt_pressed and event.keycode == KEY_ENTER:
@@ -181,13 +205,19 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if is_instance_valid(modal):
-		if event.keycode == KEY_ESCAPE or (event.keycode == KEY_I and modal_kind == "inventory"):
+		if event.keycode == KEY_ESCAPE or (event.keycode == KEY_I and modal_kind == "inventory") or (event.keycode == KEY_M and modal_kind == "map") or (event.keycode == KEY_J and modal_kind == "journal"):
 			_close_modal()
 			get_viewport().set_input_as_handled()
 		return
 	match event.keycode:
 		KEY_E:
 			interact()
+			get_viewport().set_input_as_handled()
+		KEY_M:
+			_open_map()
+			get_viewport().set_input_as_handled()
+		KEY_J:
+			_open_journal()
 			get_viewport().set_input_as_handled()
 		KEY_I:
 			_inventory()
@@ -197,7 +227,12 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func _interaction_candidates() -> Array:
-	var options: Array = [{"id": "lia", "position": LIA_POSITION, "label": "Conversar com Lia"}, {"id": "board", "position": BOARD_POSITION, "label": "Examinar painel da passagem"}, {"id": "nursery", "position": NURSERY_POSITION, "label": "Abrir armário do viveiro"}, {"id": "plant", "position": PLANT_POSITION, "label": "Cuidar do canteiro"}]
+	var options: Array = [{"id": "lia", "position": LIA_POSITION, "label": "Conversar com Lia"}, {"id": "board", "position": BOARD_POSITION, "label": "Examinar painel da passagem"}, {"id": "nursery", "position": NURSERY_POSITION, "label": "Abrir armário do viveiro"}, {"id": "plant", "position": PLANT_POSITION, "label": ["Preparar terra", "Plantar ipê", "Regar muda"][mini(tutorial_plot, 2)] if task.stage == FirstTask.Stage.PLANT else "Examinar canteiro"}]
+	if task.stage == FirstTask.Stage.INSPECT:
+		if not task.inspected.has("bank"): options.append({"id": "bank", "position": Vector2(900, 570), "label": "Inspecionar cabeceira da ponte"})
+		if not task.inspected.has("support"): options.append({"id": "support", "position": Vector2(780, 430), "label": "Inspecionar apoio antigo"})
+	if task.stage == FirstTask.Stage.REPAIR:
+		options.append({"id": "workshop", "position": Vector2(744, 390), "label": "Recuperar ferramentas na oficina"})
 	for id in PACK_POSITIONS:
 		if not task.collected.has(id):
 			options.append({"id": id, "position": PACK_POSITIONS[id], "label": "Recolher materiais reaproveitáveis"})
@@ -207,7 +242,7 @@ func _interaction_candidates() -> Array:
 	return options
 
 func _interaction_revision() -> int:
-	return int(task.stage) * 10 + task.collected.size()
+	return hash([task.stage, task.collected.size(), task.inspected.size(), tutorial_plot])
 
 func nearest_interaction() -> Dictionary:
 	var revision := _interaction_revision()
@@ -224,7 +259,7 @@ func nearest_interaction() -> Dictionary:
 	return nearest
 
 func interact() -> void:
-	if handoff_active or is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
+	if field_action.active or handoff_active or is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
 		return
 	var object := nearest_interaction()
 	if object.is_empty():
@@ -240,18 +275,19 @@ func interact() -> void:
 			_begin_dialogue([
 				CharacterArt.page("Aqui é o Carlos, prefeito de VerdeVale, falando pelo rádio da Lia. O viveiro ficou isolado e os moradores precisam dessa passagem para cuidar das mudas.", "carlos", "worried"),
 				CharacterArt.page("Eu sou a Lia. A passagem sobre o rio caiu. Um atalho pela mata custaria árvores... mas podemos reaproveitar materiais e encontrar outro caminho.", "lia", "worried"),
-				CharacterArt.page("Tome uma mochila de coleta! Recolha os três montinhos de tábuas pela vila com E. Depois, encontre o painel ao lado do rio.", "lia", "happy")
+				CharacterArt.page("Tome uma mochila de coleta! Recolha os seis conjuntos de tábuas pela vila com E. Depois, examine os dois apoios da passagem e recupere as ferramentas na oficina.", "lia", "happy")
 			], _receive_backpack)
 		else:
 			_begin_dialogue([CharacterArt.page(_lia_hint(), "lia", "thinking" if task.stage in [FirstTask.Stage.COLLECT, FirstTask.Stage.PLAN] else "happy")])
 	elif FirstTask.PACKS.has(id):
 		if not task.has_backpack:
 			_toast("Converse com a Lia para receber uma mochila de coleta.")
-		elif task.collect_pack(id):
-			_pickup_effect(player_position, "+2 tábuas", Color("fff0b0"))
-			_chime(720.0)
-			_toast("+2 tábuas reaproveitadas! " + ("Tudo coletado. Vá ao painel perto do rio." if task.stage == FirstTask.Stage.PLAN else "%d/3 montinhos recolhidos." % task.collected.size()))
-			_update_hud()
+		elif task.stage == FirstTask.Stage.COLLECT:
+			_start_action("pickup", object.position, _collect_planks.bind(id))
+	elif id in ["bank", "support"]:
+		_start_action("inspect", object.position, _inspect_support.bind(id))
+	elif id == "workshop":
+		_start_action("repair", object.position, _repair_workshop)
 	elif id == "board":
 		if task.stage == FirstTask.Stage.PLAN:
 			_open_planner()
@@ -267,23 +303,64 @@ func interact() -> void:
 		else:
 			_toast("Viveiro comunitário: as mudas daqui ajudam a recuperar a mata.")
 	elif id == "plant":
-		if task.plant():
-			_chime(880.0)
-			world.planted = true
-			_rebuild_props()
-			world.queue_redraw()
-			GameState.exploration_completed = true
-			if persist_progress:
-				GameState.save_game()
-			_update_hud()
-			_begin_dialogue([
-				CharacterArt.page("Primeira tarefa concluída! Você reaproveitou materiais, reconectou o viveiro e não cortou nenhuma árvore.", "carlos", "happy"),
-				CharacterArt.page("Uma nova muda é só o começo. Seu kit vai abrir outras possibilidades nas próximas aventuras de VerdeVale.", "lia", "happy")
-			], _finish)
-		elif not task.has_seed_kit:
-			_toast("Você precisa de um kit de mudas. Procure o armário do viveiro.")
+		if task.stage != FirstTask.Stage.PLANT:
+			_toast("Pegue o kit de mudas no viveiro primeiro." if not task.has_seed_kit else "O ipê já está plantado.")
+		elif tutorial_plot == 0:
+			_start_action("dig", PLANT_POSITION, _prepare_tutorial_plot)
+		elif tutorial_plot == 1:
+			_start_action("plant", PLANT_POSITION, _sow_tutorial_plot)
 		else:
-			_toast("Seu primeiro ipê. Este cantinho já começou a mudar!")
+			_start_action("water", PLANT_POSITION, _finish_tutorial_plot)
+
+func _prepare_tutorial_plot() -> void:
+	tutorial_plot = 1
+	_toast("Solo preparado. Use E novamente para plantar o ipê.")
+	_update_hud()
+
+func _sow_tutorial_plot() -> void:
+	tutorial_plot = 2
+	_toast("Muda plantada. Regue com E para firmar a terra nas raízes.")
+	_update_hud()
+
+func _finish_tutorial_plot() -> void:
+	if not task.plant(): return
+	_chime(880.0)
+	world.planted = true
+	_rebuild_props()
+	world.queue_redraw()
+	GameState.exploration_completed = true
+	if persist_progress:
+		GameState.save_game()
+	_update_hud()
+	_begin_dialogue([
+		CharacterArt.page("Primeira tarefa concluída! Você reaproveitou materiais, reconectou o viveiro e não cortou nenhuma árvore.", "carlos", "happy"),
+		CharacterArt.page("Uma nova muda é só o começo. Seu kit vai abrir outras possibilidades nas próximas aventuras de VerdeVale.", "lia", "happy")
+	], _finish)
+
+func _start_action(kind: String, point: Vector2, callback: Callable) -> void:
+	if field_action.active: return
+	field_action.actor = player_position
+	field_action.start(kind, point, callback)
+	action_locked = true
+	facing = Vector2.RIGHT
+	player_visual.queue_redraw()
+
+func _collect_planks(id: String) -> void:
+	if task.collect_pack(id):
+		_pickup_effect(player_position, "+2 tábuas", Color("fff0b0"))
+		_chime(720)
+		_toast(task.objective())
+		_update_hud()
+
+func _inspect_support(id: String) -> void:
+	if task.inspect(id):
+		_toast("Apoio inspecionado: o carrinho carregado exige resistência 3. " + task.objective())
+		_update_hud()
+
+func _repair_workshop() -> void:
+	if task.repair_tools():
+		_toast("Ferramentas recuperadas. 2 tábuas usadas. O projeto da passagem foi liberado.")
+		_update_hud()
 
 func _receive_backpack() -> void:
 	if task.has_backpack or handoff_active:
@@ -339,7 +416,9 @@ func _tick_handoff(delta: float) -> void:
 func _lia_hint() -> String:
 	match task.stage:
 		FirstTask.Stage.COLLECT: return "Tem material perto da praça, ao sul da oficina e na trilha mais abaixo. A mochila guarda tudo que você recolher."
-		FirstTask.Stage.PLAN: return "Use o painel perto do rio. Clique nos trechos e teste o carrinho. O desvio de cima usa cinco tábuas e preserva a mata."
+		FirstTask.Stage.INSPECT: return "Inspecione a cabeceira junto ao painel e o apoio antigo ao norte da praça. O mapa mostra os dois pontos."
+		FirstTask.Stage.REPAIR: return "Na oficina, recupere as ferramentas usando duas tábuas. Depois projetaremos a passagem."
+		FirstTask.Stage.PLAN: return "Use o painel perto do rio. Clique nos trechos e teste o carrinho. Compare resistência e custo: uma passagem barata pode ceder com o carrinho carregado."
 		FirstTask.Stage.REACH_NURSERY: return "Você conseguiu! Atravesse a passagem até o viveiro. Há um kit de mudas esperando no armário."
 		FirstTask.Stage.PLANT: return "Com seu kit, cuide do canteiro ao sul do viveiro. Um pequeno ipê pode começar a recuperação desse lugar."
 		_: return "Ficou bonito, não foi? Uma boa solução cuida da comunidade e da floresta ao mesmo tempo."
@@ -360,7 +439,7 @@ func _construct(indices: Array) -> void:
 		world.queue_redraw()
 		_close_planner()
 		_update_hud()
-		_toast("Passagem construída! 5 tábuas usadas, nenhuma árvore cortada. Atravesse até o viveiro.")
+		_toast("Passagem construída! 9 tábuas usadas, nenhuma árvore cortada. Atravesse até o viveiro.")
 
 func _close_planner() -> void:
 	if is_instance_valid(planner):
@@ -433,7 +512,12 @@ func _advance_dialogue() -> void:
 			callback.call()
 
 func _update_hud() -> void:
+	if persist_progress:
+		GameState.village_progress = {"task": task.snapshot(), "plot": tutorial_plot}
+		GameState.save_game()
 	objective_label.text = task.objective()
+	if task.stage == FirstTask.Stage.PLANT:
+		objective_label.text = ["Prepare a terra no canteiro do viveiro.", "Plante o ipê no solo preparado.", "Regue a muda para concluir o plantio."][mini(tutorial_plot, 2)]
 	backpack_button.visible = task.has_backpack
 	inventory_label.text = "Tábuas: %d" % task.planks if task.has_backpack else ""
 	inventory_label.visible = task.has_backpack
@@ -444,7 +528,7 @@ func _toast(text: String) -> void:
 	toast_label.show()
 
 func _inventory() -> void:
-	if handoff_active:
+	if field_action.active or handoff_active:
 		return
 	if not task.has_backpack:
 		_toast("Converse com a Lia para receber a mochila.")
@@ -512,12 +596,12 @@ func _draw_item_icon(canvas: Control, kind: int, available: bool) -> void:
 		canvas.draw_rect(Rect2(center + Vector2(0, -15), Vector2(18, 10)), ink)
 
 func _pause() -> void:
-	if handoff_active or is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
+	if field_action.active or handoff_active or is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
 		return
 	_show_modal("Uma pausa na trilha", "Ande com WASD ou setas. Use E perto de pessoas e objetos. Sua mochila está em I. Você pode experimentar projetos sem gastar materiais até construir.", [["Continuar", _close_modal], ["Recomeçar exploração", _restart], ["Voltar ao menu", _menu]], "pause")
 
 func _finish() -> void:
-	_show_modal("Um caminho sem cortes", "Tarefa 1 concluída!\n\n3 montinhos reaproveitados\nPassagem testada e construída\n0 árvores cortadas\n1 ipê plantado\n\nLia vai levar você à Clareira das Águas. A próxima missão é recuperar o solo e irrigar três canteiros.", [["Seguir para a clareira", _next_chapter], ["Continuar explorando", _close_modal], ["Voltar ao menu", _menu]], "complete")
+	_show_modal("Um caminho sem cortes", "Tarefa 1 concluída!\n\n6 conjuntos de madeira recuperados\nPassagem testada e construída\n0 árvores cortadas\n1 ipê plantado\n\nLia vai levar você à Clareira das Águas. A próxima missão é recuperar o solo e irrigar quatro canteiros.", [["Seguir para a clareira", _next_chapter], ["Continuar explorando", _close_modal], ["Voltar ao menu", _menu]], "complete")
 
 func _next_chapter() -> void:
 	GameState.enter_chapter(2)
@@ -554,6 +638,8 @@ func _close_modal() -> void:
 	modal_kind = ""
 
 func _restart() -> void:
+	GameState.village_progress = {}
+	if persist_progress: GameState.save_game()
 	get_tree().reload_current_scene()
 
 func _menu() -> void:
@@ -563,27 +649,29 @@ func _draw_actors() -> void:
 	for id in PACK_POSITIONS:
 		if not task.collected.has(id):
 			var pack: Vector2 = PACK_POSITIONS[id]
-			actors.draw_rect(Rect2(pack + Vector2(-17, -6), Vector2(36, 11)), Color("705f45"))
-			for offset in [-7, 0, 7]:
-				actors.draw_rect(Rect2(pack + Vector2(-16, offset - 12), Vector2(30, 5)), Color("c3a16d"))
-				actors.draw_rect(Rect2(pack + Vector2(-13, offset - 11), Vector2(23, 1)), Color("e3c891"))
+			WorldProps.draw_planks(actors, pack)
 			if task.stage == FirstTask.Stage.COLLECT:
 				_marker(pack, "Tábuas")
 	if task.stage == FirstTask.Stage.MEET_LIA:
 		_marker(LIA_POSITION + Vector2(0, -33), "Lia")
+	elif task.stage == FirstTask.Stage.INSPECT:
+		if not task.inspected.has("bank"): _marker(Vector2(900, 570), "Inspecionar")
+		if not task.inspected.has("support"): _marker(Vector2(780, 430), "Inspecionar")
+	elif task.stage == FirstTask.Stage.REPAIR:
+		_marker(Vector2(744, 390), "Oficina")
 	elif task.stage == FirstTask.Stage.PLAN:
 		_marker(BOARD_POSITION + Vector2(0, -28), "Planejar")
 	elif task.stage == FirstTask.Stage.REACH_NURSERY:
 		_marker(NURSERY_POSITION + Vector2(0, -28), "Equipamento")
 	elif task.stage == FirstTask.Stage.PLANT:
-		_marker(PLANT_POSITION + Vector2(0, -16), "Plantar")
+		_marker(PLANT_POSITION + Vector2(0, -16), ["Preparar", "Plantar", "Regar"][mini(tutorial_plot, 2)])
 	var nearby := cached_nearby
 	if not handoff_active and not nearby.is_empty() and dialogue.is_empty() and not is_instance_valid(planner) and not is_instance_valid(modal):
 		actors.draw_style_box(EcoTheme.panel(Color("f4eed2"), 4), Rect2(player_position + Vector2(-25, -67), Vector2(50, 24)))
 		actors.draw_string(EcoTheme.FONT, player_position + Vector2(-20, -50), "E", HORIZONTAL_ALIGNMENT_CENTER, 40, 16, EcoTheme.INK)
 
 func _marker(point: Vector2, text: String) -> void:
-	if handoff_active:
+	if handoff_active or field_action.active:
 		return
 	actors.draw_colored_polygon(PackedVector2Array([point + Vector2(-7, -44), point + Vector2(7, -44), point + Vector2(0, -35)]), Color("fff3b4"))
 	actors.draw_string(EcoTheme.FONT, point + Vector2(-65, -52), text, HORIZONTAL_ALIGNMENT_CENTER, 130, 16, Color("254e3d"))
@@ -654,12 +742,15 @@ func _sync_visuals() -> void:
 	if direction != last_lia_facing:
 		last_lia_facing = direction
 		lia_visual.queue_redraw()
-	var signature := hash([task.stage, task.collected.size(), cached_nearby.get("id", ""), dialogue.is_empty(), is_instance_valid(modal), is_instance_valid(planner), player_position if not cached_nearby.is_empty() else Vector2.ZERO, handoff_active])
+	var signature := hash([task.stage, task.collected.size(), cached_nearby.get("id", ""), dialogue.is_empty(), is_instance_valid(modal), is_instance_valid(planner), player_position if not cached_nearby.is_empty() else Vector2.ZERO, handoff_active, field_action.active, tutorial_plot, task.inspected.size()])
 	if signature != marker_signature:
 		marker_signature = signature
 		actors.queue_redraw()
 
 func _draw_player_visual() -> void:
+	if field_action.active:
+		field_action.draw(player_visual, task.has_backpack)
+		return
 	CharacterArt.draw_player(player_visual, Vector2.ZERO, facing, -1 if not walking else int(walk_time * 8) % 4, task.has_backpack)
 	if handoff_active and handoff_time > 1.0 and handoff_time < 2.25:
 		player_visual.draw_line(Vector2(-8, -22), Vector2(-12, -30), Color("d5a06c"), 3)
@@ -682,3 +773,41 @@ func _pickup_effect(point: Vector2, text: String, color: Color) -> void:
 	tween.tween_property(effect, "position:y", effect.position.y - 28, 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tween.tween_property(effect, "modulate:a", 0.0, 0.35).set_delay(0.5)
 	tween.chain().tween_callback(effect.queue_free)
+
+func _journal_text() -> String:
+	return "Objetivo atual
+" + objective_label.text + "
+
+Materiais: %d/6 conjuntos
+Apoios inspecionados: %d/2
+Ferramentas: %s
+Resistência necessária da passagem: 3
+
+M abre o mapa. Esc cancela uma ação antes de gastar itens." % [task.collected.size(), task.inspected.size(), "recuperadas" if task.repaired_tools else "precisam de reparo"]
+
+func _open_journal() -> void:
+	if is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty(): return
+	_show_modal("Diário de campo", _journal_text(), [["Voltar ao jogo", _close_modal]], "journal")
+
+func _open_map() -> void:
+	if is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty(): return
+	_show_modal("Mapa da região", "Você é o ponto amarelo. Lia e os objetos disponíveis aparecem em verde.", [["Voltar ao jogo", _close_modal]], "map")
+	var drawing := Control.new()
+	EcoTheme.place(drawing, Rect2(350, 235, 580, 260))
+	modal.add_child(drawing)
+	drawing.draw.connect(func() -> void:
+		drawing.draw_rect(Rect2(0, 0, 580, 260), Color("577956"))
+		var scale_map := Vector2(560, 240) / world.bounds().size
+		var water_rects := [RestorationWorld.POND, RestorationWorld.WETLAND] if world is RestorationWorld else [VillageWorld.RIVER]
+		for water_rect in water_rects:
+			drawing.draw_rect(Rect2(Vector2(10, 10) + water_rect.position * scale_map, water_rect.size * scale_map), Color("79b7c6"))
+		for candidate in _interaction_candidates():
+			var point: Vector2 = Vector2(10, 10) + candidate.position * scale_map
+			drawing.draw_circle(point, 4, Color("b9d59b"))
+			if _map_name(candidate.id) != "Material":
+				drawing.draw_string(EcoTheme.FONT, point + Vector2(6, 1), _map_name(candidate.id), HORIZONTAL_ALIGNMENT_LEFT, 100, 11, Color("edf0d6"))
+		drawing.draw_circle(Vector2(10, 10) + player_position * scale_map, 6, Color("f2cf70")))
+
+func _map_name(id: String) -> String:
+	if id.begins_with("garden:"): return "Canteiro " + str(int(id.get_slice(":", 1)) + 1)
+	return {"lia": "Lia", "cistern": "Cisterna", "spring": "Água", "workshop": "Oficina", "bank": "Inspeção", "support": "Inspeção", "return": "Saída", "nursery": "Viveiro", "plant": "Canteiro", "board": "Projeto"}.get(id, "Material")

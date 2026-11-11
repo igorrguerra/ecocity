@@ -14,7 +14,8 @@ const SIGNS := [
 	{"position": Vector2(148, 898), "text": "Associação"},
 	{"position": Vector2(1432, 470), "text": "Viveiro"},
 	{"position": Vector2(520, 688), "text": "Trilha do viveiro  →"},
-	{"position": Vector2(1112, 496), "text": "Viveiro  →"},
+	# Abaixo do caminho, na saída da ponte: não bloqueia a subida até o viveiro.
+	{"position": Vector2(1112, 596), "text": "Viveiro  →"},
 ]
 const BEDS := [Rect2(1168, 640, 80, 40), Rect2(1408, 576, 80, 40), Rect2(1312, 608, 80, 72)]
 var props: Array[Dictionary] = []
@@ -59,7 +60,9 @@ func can_stand(point: Vector2) -> bool:
 	var body := Rect2(point + Vector2(-10, -7), Vector2(20, 14))
 	if not WORLD.grow(-24).encloses(body):
 		return false
-	if RIVER.intersects(body) and not (bridge_built and BRIDGE.encloses(body)):
+	# Só a parte do corpo sobre a água precisa estar na ponte; exigir o corpo inteiro
+	# travava o jogador na cabeceira quando um passo cruzava a borda do rio.
+	if RIVER.intersects(body) and not (bridge_built and BRIDGE.encloses(RIVER.intersection(body))):
 		return false
 	for house in HOUSES:
 		if house.intersects(body):
@@ -133,24 +136,15 @@ func _path(rect: Rect2) -> void:
 		for x in range(int(rect.position.x) + 12, int(rect.end.x), 40):
 			draw_rect(Rect2(x, y, 4, 2), Color("c8b883"))
 
+const HOUSE_ART := [preload("res://assets/world/house_plaza.svg"), preload("res://assets/world/house_workshop.svg"), preload("res://assets/world/house_association.svg"), preload("res://assets/world/house_nursery.svg")]
+
 func _house(rect: Rect2, roof: Color, title: String) -> void:
-	draw_rect(rect.grow(6), Color(0.17, 0.28, 0.19, 0.15))
-	var wall := Rect2(rect.position + Vector2(8, 80), rect.size - Vector2(16, 80))
-	draw_rect(wall, Color("ece0b3"))
-	draw_rect(Rect2(wall.position + Vector2(0, wall.size.y - 12), Vector2(wall.size.x, 12)), Color("a59d75"))
-	for x in range(int(rect.position.x) + 28, int(rect.end.x) - 24, 52):
-		draw_rect(Rect2(x, wall.position.y + 20, 28, 30), Color("6a796c"))
-		draw_rect(Rect2(x + 4, wall.position.y + 24, 20, 20), Color("a8d0c6"))
-		draw_rect(Rect2(x + 13, wall.position.y + 24, 3, 20), Color("e5d8b1"))
-	var door := Rect2(rect.position + Vector2(rect.size.x / 2 - 16, rect.size.y - 50), Vector2(32, 50))
-	draw_rect(door, Color("6e7963"))
-	draw_rect(Rect2(door.position + Vector2(4, 4), door.size - Vector2(8, 4)), Color("947b56"))
-	draw_rect(Rect2(door.position + Vector2(23, 27), Vector2(4, 4)), Color("efd493"))
-	for row in range(0, 80, 12):
-		var inset: float = 16 - row / 6.0
-		draw_rect(Rect2(rect.position + Vector2(inset, row), Vector2(rect.size.x - inset * 2, 12)), roof.darkened(row / 320.0))
-		for x in range(int(rect.position.x + inset) + 12, int(rect.end.x - inset), 24):
-			draw_rect(Rect2(x + (6 if row % 24 else 0), rect.position.y + row, 2, 10), roof.lightened(0.18))
+	var index := 0
+	if title.contains("Oficina"): index = 1
+	elif title.contains("Associação"): index = 2
+	elif title.contains("Viveiro") or title.contains("Abrigo"): index = 3
+	# A arte tem transparência real; nenhum retângulo escuro cobre o terreno.
+	draw_texture_rect(HOUSE_ART[index], rect, false)
 
 func _tree(base: Vector2, small: bool = false, yellow: bool = false, canvas: CanvasItem = null) -> void:
 	if canvas == null:
@@ -189,6 +183,7 @@ func _bench(point: Vector2, canvas: CanvasItem = null) -> void:
 func draw_prop(canvas: CanvasItem, prop: Dictionary) -> void:
 	var point: Vector2 = prop.position
 	match prop.kind:
+		"cistern": WorldProps.draw_cistern(canvas, point, prop.get("repaired", false))
 		"tree": _tree(point, prop.small, prop.yellow, canvas)
 		"sign": _sign(point, prop.text, canvas)
 		"bench": _bench(point, canvas)
@@ -204,3 +199,6 @@ func draw_prop(canvas: CanvasItem, prop: Dictionary) -> void:
 		"bin":
 			canvas.draw_rect(Rect2(point, Vector2(18, 26)), Color("667b65"))
 			canvas.draw_rect(Rect2(point + Vector2(-2, -2), Vector2(22, 5)), Color("456551"))
+
+func bounds() -> Rect2:
+	return WORLD

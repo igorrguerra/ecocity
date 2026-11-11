@@ -69,6 +69,8 @@ func _ready() -> void:
 	play_button.grab_focus()
 
 func _replay_tutorial() -> void:
+	GameState.village_progress = {}
+	GameState.save_game()
 	GameState.enter_chapter(1)
 
 func _menu_button(text: String, action: Callable, primary: bool = false) -> Button:

@@ -1,6 +1,6 @@
 {
   "title": "EcoCity — Catálogo completo de assets",
-  "pages": 20,
+  "pages": 25,
   "grid": {
     "columns": 3,
     "rows": 4,
@@ -151,7 +151,7 @@
       "name": "casas_sustentavel.svg",
       "title": "Casas sustentáveis",
       "kind": "construction",
-      "use": "Arte de casas e bairros para integrar ao mapa. As casas da exploração ainda são desenhadas em código.",
+      "use": "Arte de casas e bairros para integrar ao mapa. Acervo anterior preservado; as casas ativas estão em assets/world/.",
       "format": "svg",
       "width": 1024,
       "height": 1024,
@@ -217,6 +217,54 @@
       "height": 1024,
       "sha256": "82ae9eb4eaca2dbb1ead10dc067b02ec9209394b2dbff91ef21edae047e00f47",
       "bytes": 51687
+    },
+    {
+      "file": "assets/world/house_plaza.svg",
+      "name": "house_plaza.svg",
+      "title": "Casa da praça — ativa",
+      "kind": "construction",
+      "use": "Casa transparente em uso na vila. Colisão preservada no mapa.",
+      "format": "svg",
+      "width": 224,
+      "height": 208,
+      "sha256": "3ab76dd993e6e1dad43e74379e9f4489662ec680cd99e3825134334bc6a938bf",
+      "bytes": 4745
+    },
+    {
+      "file": "assets/world/house_workshop.svg",
+      "name": "house_workshop.svg",
+      "title": "Oficina — ativa",
+      "kind": "construction",
+      "use": "Oficina de reparo das ferramentas.",
+      "format": "svg",
+      "width": 224,
+      "height": 208,
+      "sha256": "c1241ba691d6793ee5a8ba11e8bf4619a47e36d016848874010397b59e96c68f",
+      "bytes": 4745
+    },
+    {
+      "file": "assets/world/house_association.svg",
+      "name": "house_association.svg",
+      "title": "Associação — ativa",
+      "kind": "construction",
+      "use": "Construção em uso no sul da vila.",
+      "format": "svg",
+      "width": 224,
+      "height": 208,
+      "sha256": "e33a250fbee154822f15a6866a6435b10fdabd32a8ca41ae241c48a1384e2740",
+      "bytes": 4745
+    },
+    {
+      "file": "assets/world/house_nursery.svg",
+      "name": "house_nursery.svg",
+      "title": "Viveiro e abrigo — ativos",
+      "kind": "construction",
+      "use": "Viveiro da vila e abrigo de campo na clareira.",
+      "format": "svg",
+      "width": 224,
+      "height": 208,
+      "sha256": "bdd20735f6dc2378e264fe8da3119cddc7aaa9748cffc1a6ef951cece6f3442a",
+      "bytes": 4745
     },
     {
       "file": "assets/praca-tutorial.png",

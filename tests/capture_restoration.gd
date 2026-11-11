@@ -1,5 +1,5 @@
 extends SceneTree
-const SOLUTION := [Vector2i(0, 2), Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3), Vector2i(4, 3), Vector2i(4, 2), Vector2i(4, 1), Vector2i(4, 0)]
+const SOLUTION = preload("res://tests/campaign_solution.gd").IRRIGATION
 func _init() -> void: call_deferred("run")
 func shot(name: String) -> void:
 	await process_frame
@@ -16,20 +16,29 @@ func run() -> void:
 	for id in scene.DEBRIS_POSITIONS:
 		scene.player_position = scene.DEBRIS_POSITIONS[id]
 		scene.interact()
+		scene.field_action.advance(3)
 	scene.player_position = RestorationWorld.CISTERN + Vector2(0, 65)
+	scene.interact()
+	scene.field_action.advance(3)
 	scene.interact()
 	for cell in SOLUTION: scene.planner._toggle_cell(cell)
 	await shot("design")
 	scene.planner._test()
 	scene.planner._process(1.4)
 	await shot("water")
-	scene.planner._process(3)
+	scene.planner._process(6)
 	scene.planner._apply()
-	for i in range(3):
+	for i in range(4):
 		scene.player_position = RestorationWorld.GARDENS[i] + Vector2(0, 54)
 		scene.interact()
-		scene._process(1.3)
-	scene.player_position = Vector2(1210, 710)
+		scene.field_action.advance(3)
+		scene.interact()
+		scene._select_seed(i, RestorationTask.SPECIES[i])
+		scene.field_action.advance(3)
+		if scene.recovery.water == 0: scene.recovery.refill()
+		scene.interact()
+		scene.field_action.advance(3)
+	scene.player_position = Vector2(1710, 1250)
 	scene.moved = true
 	scene.toast_time = 0
 	await create_timer(1.0).timeout

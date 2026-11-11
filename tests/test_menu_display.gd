@@ -18,6 +18,8 @@ func escape() -> void:
 	event.pressed = true
 	Input.parse_input_event(event)
 func run() -> void:
+	node_added.connect(func(node: Node) -> void:
+		if node.has_method("_receive_backpack"): node.persist_progress = false)
 	var gs := root.get_node("GameState")
 	var old_completed: bool = gs.exploration_completed
 	gs.exploration_completed = false

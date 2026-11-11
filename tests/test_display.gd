@@ -73,6 +73,9 @@ func run() -> void:
 	scene.task.meet_lia()
 	for id in FirstTask.PACKS:
 		scene.task.collect_pack(id)
+	scene.task.inspect("bank")
+	scene.task.inspect("support")
+	scene.task.repair_tools()
 	scene._open_planner()
 	await process_frame
 	print("Transformação da janela: ", root.get_final_transform())
