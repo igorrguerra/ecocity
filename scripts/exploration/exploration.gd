@@ -32,13 +32,33 @@ var dialogue_portrait: TextureRect
 var dialogue_speaker: Label
 var dialogue_panel: Control
 var backpack_button: Button
+var player_visual: Node2D
+var lia_visual: Node2D
+var prop_layer: Node2D
+var cached_nearby: Dictionary = {}
+var last_player_frame := -99
+var last_player_facing := Vector2.ZERO
+var last_equipped := false
+var last_lia_facing := Vector2.ZERO
+var marker_signature := 0
+var interaction_revision := -1
+var interaction_options: Array = []
+var action_locked := false
+var handoff_active := false
+var handoff_time := 0.0
+var handoff_start := Vector2.ZERO
+var handoff_target := Vector2.ZERO
+var handoff_bag: Node2D
+var visual_redraws := 0
 var notification: AudioStreamPlayer
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	world = VillageWorld.new()
+	world = _create_world()
+	world.z_index = -2000
 	add_child(world)
 	actors = Node2D.new()
+	actors.z_index = 1800
 	actors.draw.connect(_draw_actors)
 	add_child(actors)
 	camera = Camera2D.new()
@@ -53,7 +73,23 @@ func _ready() -> void:
 	hud = CanvasLayer.new()
 	add_child(hud)
 	_build_hud()
+	if GameState.return_to_village and get_script().resource_path == "res://scripts/exploration/exploration.gd":
+		GameState.return_to_village = false
+		task.has_backpack = true
+		task.has_seed_kit = true
+		task.bridge_built = true
+		task.planks = 1
+		task.collected.assign(FirstTask.PACKS)
+		task.stage = FirstTask.Stage.COMPLETE
+		world.bridge_built = true
+		world.planted = true
+		world.queue_redraw()
+	_build_visuals()
 	_update_hud()
+	_sync_visuals()
+
+func _create_world() -> VillageWorld:
+	return VillageWorld.new()
 
 func _hud_text(text: String, rect: Rect2, size: int, color: Color) -> Label:
 	var label := EcoTheme.label(text, size, color)
@@ -93,10 +129,12 @@ func _build_hud() -> void:
 
 func _process(delta: float) -> void:
 	toast_time = maxf(0, toast_time - delta)
-	toast_label.visible = toast_time > 0 and dialogue.is_empty() and not is_instance_valid(modal) and not is_instance_valid(planner)
+	toast_label.visible = toast_time > 0 and dialogue.is_empty() and not handoff_active and not is_instance_valid(modal) and not is_instance_valid(planner)
 	walking = false
-	context_label.get_parent().visible = dialogue.is_empty() and not is_instance_valid(modal) and not is_instance_valid(planner)
-	if not GameState.transitioning and not is_instance_valid(planner) and not is_instance_valid(modal) and dialogue.is_empty() and get_window().has_focus():
+	if handoff_active:
+		_tick_handoff(delta)
+	context_label.get_parent().visible = dialogue.is_empty() and not handoff_active and not is_instance_valid(modal) and not is_instance_valid(planner)
+	if not action_locked and not handoff_active and not GameState.transitioning and not is_instance_valid(planner) and not is_instance_valid(modal) and dialogue.is_empty() and get_window().has_focus():
 		var direction := Vector2(
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
 			float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
@@ -107,11 +145,17 @@ func _process(delta: float) -> void:
 			var speed := 220.0 if Input.is_physical_key_pressed(KEY_SHIFT) else 148.0
 			_move(direction.normalized() * speed * minf(delta, 0.05))
 			walk_time += delta
-	camera.position = (player_position - Vector2(0, 100)).round()
+	var camera_target := player_position - Vector2(0, 100)
+	var cinematic_weight := minf(smoothstep(0.0, 0.6, handoff_time), 1.0 - smoothstep(2.25, 2.85, handoff_time)) if handoff_active else 0.0
+	camera.zoom = Vector2.ONE * (1.5 + 0.55 * cinematic_weight)
+	camera_target = camera_target.lerp((player_position + LIA_POSITION) * 0.5 - Vector2(0, 28), cinematic_weight)
+	camera.position = camera_target.round()
+	hud.visible = not handoff_active
 	var nearby := nearest_interaction()
+	cached_nearby = nearby
 	if dialogue.is_empty() and not is_instance_valid(planner):
 		context_label.text = "E  " + str(nearby.get("label", "")) if not nearby.is_empty() else "WASD / setas para andar" if not moved else ""
-	actors.queue_redraw()
+	_sync_visuals()
 
 func _move(amount: Vector2) -> void:
 	var next := player_position + Vector2(amount.x, 0)
@@ -125,7 +169,7 @@ func can_stand(point: Vector2) -> bool:
 	return world.can_stand(point) and point.distance_to(LIA_POSITION) > 24
 
 func _input(event: InputEvent) -> void:
-	if GameState.transitioning or not event is InputEventKey or not event.pressed or event.echo:
+	if action_locked or handoff_active or GameState.transitioning or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if event.alt_pressed and event.keycode == KEY_ENTER:
 		return
@@ -152,7 +196,7 @@ func _input(event: InputEvent) -> void:
 			_pause()
 			get_viewport().set_input_as_handled()
 
-func nearest_interaction() -> Dictionary:
+func _interaction_candidates() -> Array:
 	var options: Array = [{"id": "lia", "position": LIA_POSITION, "label": "Conversar com Lia"}, {"id": "board", "position": BOARD_POSITION, "label": "Examinar painel da passagem"}, {"id": "nursery", "position": NURSERY_POSITION, "label": "Abrir armário do viveiro"}, {"id": "plant", "position": PLANT_POSITION, "label": "Cuidar do canteiro"}]
 	for id in PACK_POSITIONS:
 		if not task.collected.has(id):
@@ -160,9 +204,19 @@ func nearest_interaction() -> Dictionary:
 	for prop in world.props:
 		if prop.kind == "sign":
 			options.append({"id": prop.id, "position": prop.position + Vector2(48, 8), "label": "Ler placa", "message": prop.text})
+	return options
+
+func _interaction_revision() -> int:
+	return int(task.stage) * 10 + task.collected.size()
+
+func nearest_interaction() -> Dictionary:
+	var revision := _interaction_revision()
+	if revision != interaction_revision:
+		interaction_revision = revision
+		interaction_options = _interaction_candidates()
 	var nearest: Dictionary = {}
 	var best := 76.0
-	for option in options:
+	for option in interaction_options:
 		var distance: float = player_position.distance_to(option.position)
 		if distance < best:
 			nearest = option
@@ -170,7 +224,7 @@ func nearest_interaction() -> Dictionary:
 	return nearest
 
 func interact() -> void:
-	if is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
+	if handoff_active or is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
 		return
 	var object := nearest_interaction()
 	if object.is_empty():
@@ -180,7 +234,9 @@ func interact() -> void:
 	if id.begins_with("sign:"):
 		_toast(object.message)
 	elif id == "lia":
-		if task.stage == FirstTask.Stage.MEET_LIA:
+		if task.stage == FirstTask.Stage.COMPLETE:
+			_begin_dialogue([CharacterArt.page("Vamos seguir para a clareira? Precisamos recuperar o solo e levar água até as mudas.", "lia", "happy")], _next_chapter)
+		elif task.stage == FirstTask.Stage.MEET_LIA:
 			_begin_dialogue([
 				CharacterArt.page("Aqui é o Carlos, prefeito de VerdeVale, falando pelo rádio da Lia. O viveiro ficou isolado e os moradores precisam dessa passagem para cuidar das mudas.", "carlos", "worried"),
 				CharacterArt.page("Eu sou a Lia. A passagem sobre o rio caiu. Um atalho pela mata custaria árvores... mas podemos reaproveitar materiais e encontrar outro caminho.", "lia", "worried"),
@@ -192,6 +248,7 @@ func interact() -> void:
 		if not task.has_backpack:
 			_toast("Converse com a Lia para receber uma mochila de coleta.")
 		elif task.collect_pack(id):
+			_pickup_effect(player_position, "+2 tábuas", Color("fff0b0"))
 			_chime(720.0)
 			_toast("+2 tábuas reaproveitadas! " + ("Tudo coletado. Vá ao painel perto do rio." if task.stage == FirstTask.Stage.PLAN else "%d/3 montinhos recolhidos." % task.collected.size()))
 			_update_hud()
@@ -213,6 +270,7 @@ func interact() -> void:
 		if task.plant():
 			_chime(880.0)
 			world.planted = true
+			_rebuild_props()
 			world.queue_redraw()
 			GameState.exploration_completed = true
 			if persist_progress:
@@ -228,10 +286,55 @@ func interact() -> void:
 			_toast("Seu primeiro ipê. Este cantinho já começou a mudar!")
 
 func _receive_backpack() -> void:
-	task.meet_lia()
-	_chime(620.0)
-	_update_hud()
-	_toast("Equipamento recebido: Mochila de coleta. Pressione I para ver seus itens.")
+	if task.has_backpack or handoff_active:
+		return
+	handoff_active = true
+	handoff_time = 0
+	handoff_start = player_position
+	# Aproximação curta; a entrega sempre acontece em uma posição caminhável.
+	handoff_target = LIA_POSITION + (player_position - LIA_POSITION).normalized() * 38
+	if not can_stand(handoff_target):
+		handoff_target = player_position
+	handoff_bag = Node2D.new()
+	handoff_bag.z_index = 1900
+	handoff_bag.scale = Vector2(0.62, 0.62)
+	handoff_bag.draw.connect(func() -> void: CharacterArt.draw_backpack(handoff_bag, Vector2.ZERO))
+	add_child(handoff_bag)
+	toast_time = 0
+
+func _tick_handoff(delta: float) -> void:
+	handoff_time += delta
+	var t := handoff_time
+	if t < 0.55:
+		player_position = handoff_start.lerp(handoff_target, smoothstep(0.0, 0.55, t))
+		facing = (LIA_POSITION - player_position).normalized()
+		walking = true
+		walk_time += delta
+	elif t < 1.45:
+		# A bolsa sai da mão de Lia e percorre um arco até as mãos do jogador.
+		var progress := smoothstep(0.55, 1.45, t)
+		handoff_bag.position = (LIA_POSITION + Vector2(0, -23) + (player_position - LIA_POSITION).normalized() * 17).lerp(player_position + Vector2(0, -25), progress) + Vector2(0, -sin(progress * PI) * 15)
+		handoff_bag.rotation = sin(progress * PI) * 0.18
+	elif t < 2.25:
+		facing = Vector2.UP
+		var progress := smoothstep(1.45, 2.25, t)
+		handoff_bag.position = player_position + Vector2(13 * sin(progress * PI), lerpf(-25, -18, progress) - 10 * sin(progress * PI))
+		handoff_bag.scale = Vector2(0.62, 0.62).lerp(Vector2(0.45, 0.45), progress)
+	else:
+		if not task.has_backpack:
+			task.meet_lia()
+			handoff_bag.hide()
+			_update_hud()
+			_chime(620.0)
+		if t >= 2.85:
+			handoff_active = false
+			facing = Vector2.DOWN
+			handoff_bag.queue_free()
+			_toast("Mochila equipada. Use I para abrir; E para recolher materiais.")
+	if t < 0.55:
+		handoff_bag.position = LIA_POSITION + Vector2(0, -23) + (player_position - LIA_POSITION).normalized() * 17
+	lia_visual.queue_redraw()
+	player_visual.queue_redraw()
 
 func _lia_hint() -> String:
 	match task.stage:
@@ -341,6 +444,8 @@ func _toast(text: String) -> void:
 	toast_label.show()
 
 func _inventory() -> void:
+	if handoff_active:
+		return
 	if not task.has_backpack:
 		_toast("Converse com a Lia para receber a mochila.")
 		return
@@ -407,12 +512,15 @@ func _draw_item_icon(canvas: Control, kind: int, available: bool) -> void:
 		canvas.draw_rect(Rect2(center + Vector2(0, -15), Vector2(18, 10)), ink)
 
 func _pause() -> void:
-	if is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
+	if handoff_active or is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
 		return
 	_show_modal("Uma pausa na trilha", "Ande com WASD ou setas. Use E perto de pessoas e objetos. Sua mochila está em I. Você pode experimentar projetos sem gastar materiais até construir.", [["Continuar", _close_modal], ["Recomeçar exploração", _restart], ["Voltar ao menu", _menu]], "pause")
 
 func _finish() -> void:
-	_show_modal("Um caminho sem cortes", "Tarefa 1 concluída!\n\n3 montinhos reaproveitados\nPassagem testada e construída\n0 árvores cortadas\n1 ipê plantado\n\nA vila continua aberta para explorar. Este é o começo da aventura.", [["Continuar explorando", _close_modal], ["Voltar ao menu", _menu]], "complete")
+	_show_modal("Um caminho sem cortes", "Tarefa 1 concluída!\n\n3 montinhos reaproveitados\nPassagem testada e construída\n0 árvores cortadas\n1 ipê plantado\n\nLia vai levar você à Clareira das Águas. A próxima missão é recuperar o solo e irrigar três canteiros.", [["Seguir para a clareira", _next_chapter], ["Continuar explorando", _close_modal], ["Voltar ao menu", _menu]], "complete")
+
+func _next_chapter() -> void:
+	GameState.enter_chapter(2)
 
 func _show_modal(title: String, body: String, actions: Array, kind: String) -> void:
 	modal_kind = kind
@@ -461,21 +569,6 @@ func _draw_actors() -> void:
 				actors.draw_rect(Rect2(pack + Vector2(-13, offset - 11), Vector2(23, 1)), Color("e3c891"))
 			if task.stage == FirstTask.Stage.COLLECT:
 				_marker(pack, "Tábuas")
-	var people: Array[Dictionary] = world.depth_props()
-	people.append({"kind": "lia", "position": LIA_POSITION, "sort_y": LIA_POSITION.y})
-	people.append({"kind": "player", "position": player_position, "sort_y": player_position.y})
-	people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.sort_y < b.sort_y)
-	for person in people:
-		if person.kind == "lia":
-			var direction := Vector2.DOWN
-			var delta: Vector2 = player_position - LIA_POSITION
-			if delta.length() < 160:
-				direction = Vector2(signf(delta.x), 0) if absf(delta.x) > absf(delta.y) else Vector2(0, signf(delta.y))
-			CharacterArt.draw_lia(actors, person.position, direction)
-		elif person.kind == "player":
-			CharacterArt.draw_player(actors, person.position.round(), facing, -1 if not walking else int(walk_time * 8) % 4, task.has_backpack)
-		else:
-			world.draw_prop(actors, person)
 	if task.stage == FirstTask.Stage.MEET_LIA:
 		_marker(LIA_POSITION + Vector2(0, -33), "Lia")
 	elif task.stage == FirstTask.Stage.PLAN:
@@ -484,12 +577,14 @@ func _draw_actors() -> void:
 		_marker(NURSERY_POSITION + Vector2(0, -28), "Equipamento")
 	elif task.stage == FirstTask.Stage.PLANT:
 		_marker(PLANT_POSITION + Vector2(0, -16), "Plantar")
-	var nearby := nearest_interaction()
-	if not nearby.is_empty() and dialogue.is_empty() and not is_instance_valid(planner) and not is_instance_valid(modal):
+	var nearby := cached_nearby
+	if not handoff_active and not nearby.is_empty() and dialogue.is_empty() and not is_instance_valid(planner) and not is_instance_valid(modal):
 		actors.draw_style_box(EcoTheme.panel(Color("f4eed2"), 4), Rect2(player_position + Vector2(-25, -67), Vector2(50, 24)))
 		actors.draw_string(EcoTheme.FONT, player_position + Vector2(-20, -50), "E", HORIZONTAL_ALIGNMENT_CENTER, 40, 16, EcoTheme.INK)
 
 func _marker(point: Vector2, text: String) -> void:
+	if handoff_active:
+		return
 	actors.draw_colored_polygon(PackedVector2Array([point + Vector2(-7, -44), point + Vector2(7, -44), point + Vector2(0, -35)]), Color("fff3b4"))
 	actors.draw_string(EcoTheme.FONT, point + Vector2(-65, -52), text, HORIZONTAL_ALIGNMENT_CENTER, 130, 16, Color("254e3d"))
 
@@ -515,3 +610,75 @@ func _chime(frequency: float) -> void:
 func _exit_tree() -> void:
 	if is_instance_valid(notification):
 		notification.stop()
+
+func _build_visuals() -> void:
+	prop_layer = Node2D.new()
+	add_child(prop_layer)
+	_rebuild_props()
+	player_visual = Node2D.new()
+	player_visual.draw.connect(_draw_player_visual)
+	add_child(player_visual)
+	lia_visual = Node2D.new()
+	lia_visual.position = LIA_POSITION
+	lia_visual.z_index = int(LIA_POSITION.y)
+	lia_visual.draw.connect(_draw_lia_visual)
+	add_child(lia_visual)
+
+func _rebuild_props() -> void:
+	if not is_instance_valid(prop_layer):
+		return
+	for child in prop_layer.get_children():
+		child.queue_free()
+	for prop in world.depth_props():
+		var item := Node2D.new()
+		item.z_index = int(prop.sort_y)
+		item.draw.connect(world.draw_prop.bind(item, prop))
+		prop_layer.add_child(item)
+
+func _sync_visuals() -> void:
+	if not is_instance_valid(player_visual):
+		return
+	player_visual.position = player_position.round()
+	player_visual.z_index = int(player_position.y)
+	var frame := -1 if not walking else int(walk_time * 8) % 4
+	if frame != last_player_frame or facing != last_player_facing or task.has_backpack != last_equipped:
+		player_visual.queue_redraw()
+		visual_redraws += 1
+		last_player_frame = frame
+		last_player_facing = facing
+		last_equipped = task.has_backpack
+	var direction := Vector2.DOWN
+	var difference := player_position - LIA_POSITION
+	if difference.length() < 160:
+		direction = Vector2(signf(difference.x), 0) if absf(difference.x) > absf(difference.y) else Vector2(0, signf(difference.y))
+	if direction != last_lia_facing:
+		last_lia_facing = direction
+		lia_visual.queue_redraw()
+	var signature := hash([task.stage, task.collected.size(), cached_nearby.get("id", ""), dialogue.is_empty(), is_instance_valid(modal), is_instance_valid(planner), player_position if not cached_nearby.is_empty() else Vector2.ZERO, handoff_active])
+	if signature != marker_signature:
+		marker_signature = signature
+		actors.queue_redraw()
+
+func _draw_player_visual() -> void:
+	CharacterArt.draw_player(player_visual, Vector2.ZERO, facing, -1 if not walking else int(walk_time * 8) % 4, task.has_backpack)
+	if handoff_active and handoff_time > 1.0 and handoff_time < 2.25:
+		player_visual.draw_line(Vector2(-8, -22), Vector2(-12, -30), Color("d5a06c"), 3)
+		player_visual.draw_line(Vector2(8, -22), Vector2(12, -30), Color("d5a06c"), 3)
+
+func _draw_lia_visual() -> void:
+	CharacterArt.draw_lia(lia_visual, Vector2.ZERO, last_lia_facing)
+	if handoff_active and handoff_time < 1.45:
+		var toward := (player_position - LIA_POSITION).normalized()
+		lia_visual.draw_line(Vector2(0, -23), Vector2(0, -23) + toward * 19, Color("cda16e"), 4)
+
+func _pickup_effect(point: Vector2, text: String, color: Color) -> void:
+	var effect := Node2D.new()
+	effect.position = point + Vector2(0, -44)
+	effect.z_index = 2000
+	effect.draw.connect(func() -> void:
+		effect.draw_string(EcoTheme.DISPLAY, Vector2(-110, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 220, 15, color))
+	add_child(effect)
+	var tween := effect.create_tween().set_parallel(true)
+	tween.tween_property(effect, "position:y", effect.position.y - 28, 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.tween_property(effect, "modulate:a", 0.0, 0.35).set_delay(0.5)
+	tween.chain().tween_callback(effect.queue_free)

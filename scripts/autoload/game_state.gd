@@ -7,6 +7,9 @@ var current_level := 1
 var stars: Dictionary = {}
 var sound_enabled := true
 var exploration_completed := false
+var restoration_completed := false
+var return_to_village := false
+var restoration_progress: Dictionary = {}
 
 func _ready() -> void:
 	load_game()
@@ -30,7 +33,7 @@ func save_game() -> void:
 	if file == null:
 		push_warning("Não foi possível salvar o progresso: " + error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"stars": stars, "sound_enabled": sound_enabled, "exploration_completed": exploration_completed}))
+	file.store_string(JSON.stringify({"stars": stars, "sound_enabled": sound_enabled, "exploration_completed": exploration_completed, "restoration_completed": restoration_completed, "restoration_progress": restoration_progress}))
 	file.close()
 	var result := DirAccess.rename_absolute(temporary, SAVE_PATH)
 	if result != OK:
@@ -44,6 +47,8 @@ func _apply_save(data: Variant) -> void:
 	stars.clear()
 	sound_enabled = true
 	exploration_completed = false
+	restoration_completed = false
+	restoration_progress = {}
 	if not data is Dictionary:
 		return
 	var raw: Variant = data.get("stars", {})
@@ -57,6 +62,11 @@ func _apply_save(data: Variant) -> void:
 
 	if data.get("exploration_completed") is bool:
 		exploration_completed = data["exploration_completed"]
+
+	if data.get("restoration_completed") is bool:
+		restoration_completed = data.restoration_completed and exploration_completed
+	if data.get("restoration_progress") is Dictionary and exploration_completed:
+		restoration_progress = data.restoration_progress
 
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
@@ -74,6 +84,9 @@ func toggle_fullscreen() -> void:
 var transitioning := false
 
 func enter_village() -> void:
+	enter_chapter(2 if exploration_completed else 1)
+
+func enter_chapter(chapter: int, returning: bool = false) -> void:
 	if transitioning:
 		return
 	transitioning = true
@@ -87,8 +100,10 @@ func enter_village() -> void:
 	var fade := create_tween()
 	fade.tween_property(curtain, "color:a", 1.0, 0.22).set_trans(Tween.TRANS_SINE)
 	await fade.finished
-	current_level = 1
-	var error := get_tree().change_scene_to_file("res://scenes/exploration.tscn")
+	current_level = chapter
+	return_to_village = returning
+	var scene_path := "res://scenes/restoration.tscn" if chapter == 2 else "res://scenes/exploration.tscn"
+	var error := get_tree().change_scene_to_file(scene_path)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	fade = create_tween()

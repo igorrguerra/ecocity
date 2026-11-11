@@ -68,3 +68,11 @@ static func draw_player(canvas: CanvasItem, foot: Vector2, direction: Vector2, s
 static func draw_character(canvas: CanvasItem, sheet: Texture2D, foot: Vector2, direction: Vector2, step: int = -1) -> void:
 	canvas.draw_rect(Rect2(foot + Vector2(-11, 0), Vector2(24, 6)), Color(0.11, 0.25, 0.18, 0.2))
 	canvas.draw_texture_rect_region(sheet, Rect2(foot - FOOT, Vector2(CELL)), frame_region(direction, step))
+
+static func draw_backpack(canvas: CanvasItem, center: Vector2) -> void:
+	canvas.draw_rect(Rect2(center + Vector2(-5, -10), Vector2(10, 5)), Color("493b30"), false, 2)
+	canvas.draw_rect(Rect2(center + Vector2(-9, -6), Vector2(18, 21)), Color("3b3530"))
+	canvas.draw_rect(Rect2(center + Vector2(-7, -5), Vector2(14, 18)), Color("a47746"))
+	canvas.draw_rect(Rect2(center + Vector2(-5, -4), Vector2(10, 7)), Color("c49a62"))
+	canvas.draw_rect(Rect2(center + Vector2(-5, 6), Vector2(10, 5)), Color("795338"))
+	canvas.draw_rect(Rect2(center + Vector2(-1, 0), Vector2(2, 4)), Color("e1cc8d"))

@@ -20,6 +20,9 @@ func run() -> void:
 	await shot("lia")
 	while not scene.dialogue.is_empty():
 		scene._advance_dialogue()
+	scene._tick_handoff(1.0)
+	await shot("handoff")
+	scene._tick_handoff(1.9)
 	scene.facing = Vector2.UP
 	await shot("with-backpack")
 	scene.facing = Vector2.DOWN

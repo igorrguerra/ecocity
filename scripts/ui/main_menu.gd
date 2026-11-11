@@ -34,7 +34,7 @@ func _ready() -> void:
 	add_child(sign)
 	title_label = _text("EcoCity", Rect2(48, 124, 346, 103), 80, Color("fff0bb"))
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_text("Um caminho sem cortes", Rect2(52, 264, 330, 36), 23, Color("e5e4cd"))
+	_text("Água para a clareira" if GameState.exploration_completed else "Um caminho sem cortes", Rect2(52, 264, 330, 36), 23, Color("e5e4cd"))
 	menu_panel = PanelContainer.new()
 	menu_panel.add_theme_stylebox_override("panel", EcoTheme.panel(Color.TRANSPARENT, 0))
 	EcoTheme.place(menu_panel, Rect2(34, 332, 368, 244))
@@ -61,7 +61,15 @@ func _ready() -> void:
 	EcoTheme.place(location, Rect2(932, 36, 312, 54))
 	location.add_child(EcoTheme.label("A praça de VerdeVale", 21, Color("f0edcf")))
 	add_child(location)
+	if GameState.exploration_completed:
+		var replay := _menu_button("Rejogar tutorial", _replay_tutorial)
+		replay.add_theme_font_size_override("font_size", 16)
+		EcoTheme.place(replay, Rect2(52, 566, 330, 44))
+		add_child(replay)
 	play_button.grab_focus()
+
+func _replay_tutorial() -> void:
+	GameState.enter_chapter(1)
 
 func _menu_button(text: String, action: Callable, primary: bool = false) -> Button:
 	var button := EcoTheme.button(text, action, primary)
@@ -82,7 +90,7 @@ func _on_play() -> void:
 	GameState.enter_village()
 
 func _help() -> void:
-	_show_overlay("Seu primeiro dia na vila", "WASD ou setas: caminhar. Shift: correr.\nE: conversar e interagir com objetos próximos.\nI: abrir a mochila. Esc: pausar e retomar.\nF11 ou Alt+Enter: tela cheia e janela.\n\nConverse com a Lia, recolha materiais e teste uma passagem até o viveiro. Você só gasta tábuas quando confirma a construção.")
+	_show_overlay("Seu primeiro dia na vila", "WASD ou setas: caminhar. Shift: correr.\nE: conversar e interagir com objetos próximos.\nI: abrir a mochila. Esc: pausar e retomar.\nF11 ou Alt+Enter: tela cheia e janela.\n\nConverse com Lia e teste uma passagem até o viveiro. Depois, siga para a clareira e projete uma irrigação. Os materiais só são gastos ao confirmar a construção.")
 
 func _story() -> void:
 	_show_overlay("Um caminho sem cortes", "O viveiro de VerdeVale ficou isolado depois que a passagem sobre o rio caiu. Um atalho pela mata parece fácil, mas custaria árvores.\n\nCom a ajuda da Lia, explore a vila, reaproveite materiais e encontre uma solução que cuide da comunidade e da floresta.")

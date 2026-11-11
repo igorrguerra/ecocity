@@ -18,6 +18,9 @@ func escape() -> void:
 	event.pressed = true
 	Input.parse_input_event(event)
 func run() -> void:
+	var gs := root.get_node("GameState")
+	var old_completed: bool = gs.exploration_completed
+	gs.exploration_completed = false
 	var menu = load("res://scenes/main_menu.tscn").instantiate()
 	root.add_child(menu)
 	current_scene = menu
@@ -43,6 +46,7 @@ func run() -> void:
 	current_scene.persist_progress = false
 	current_scene.queue_free()
 	await process_frame
+	gs.exploration_completed = old_completed
 	print("MENU GRÁFICO: %d falha(s)" % failures)
 	quit(failures)
 func check(condition: bool, message: String) -> void:

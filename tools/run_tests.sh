@@ -20,3 +20,7 @@ GODOT="${GODOT:-$(command -v godot || true)}"
 "$GODOT" --headless --path . -s res://tests/test_character_art.gd
 
 "$GODOT" --headless --path . -s res://tests/test_world_collision.gd
+
+"$GODOT" --headless --path . -s res://tests/test_restoration.gd
+
+"$GODOT" --headless --path . -s res://tests/test_campaign.gd
