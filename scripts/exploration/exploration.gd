@@ -3,6 +3,7 @@ extends Node2D
 const LIA_POSITION := Vector2(540, 510)
 const BOARD_POSITION := VillageWorld.BOARD_POSITION
 const NURSERY_POSITION := VillageWorld.NURSERY_POSITION
+const WORKSHOP_TOOLS := Vector2(789, 413)
 const PLANT_POSITION := Vector2(1352, 652)
 const PACK_POSITIONS := {"praca": Vector2(310, 450), "oficina": Vector2(744, 650), "trilha": Vector2(600, 830), "associacao": Vector2(348, 940), "pomar": Vector2(780, 900), "margem": Vector2(920, 760)}
 var task := FirstTask.new()
@@ -181,6 +182,9 @@ func _build_hud() -> void:
 	backpack_button = EcoTheme.button("Mochila  I", _inventory)
 	EcoTheme.place(backpack_button, Rect2(1020, 24, 130, 40))
 	hud.add_child(backpack_button)
+	var hint_button := EcoTheme.button("Dicas  H", _open_hint)
+	EcoTheme.place(hint_button, Rect2(892, 24, 112, 40))
+	hud.add_child(hint_button)
 	var pause_button := EcoTheme.button("Esc", _pause)
 	EcoTheme.place(pause_button, Rect2(1170, 24, 82, 40))
 	hud.add_child(pause_button)
@@ -255,6 +259,8 @@ func _move(amount: Vector2) -> void:
 		player_position.y = next.y
 
 func can_stand(point: Vector2) -> bool:
+	if task.stage == FirstTask.Stage.REPAIR and Rect2(WORKSHOP_TOOLS - Vector2(24, 14), Vector2(48, 24)).has_point(point):
+		return false
 	return world.can_stand(point) and point.distance_to(lia_position) > 24
 
 func _input(event: InputEvent) -> void:
@@ -287,7 +293,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if is_instance_valid(modal):
-		if event.keycode == KEY_ESCAPE or (event.keycode == KEY_I and modal_kind == "inventory") or (event.keycode == KEY_M and modal_kind == "map") or (event.keycode == KEY_J and modal_kind == "journal"):
+		if event.keycode == KEY_ESCAPE or (event.keycode == KEY_I and modal_kind == "inventory") or (event.keycode == KEY_M and modal_kind == "map") or (event.keycode == KEY_J and modal_kind == "journal") or (event.keycode == KEY_H and modal_kind == "hint"):
 			_close_modal()
 			get_viewport().set_input_as_handled()
 		return
@@ -297,6 +303,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		KEY_M:
 			_open_map()
+			get_viewport().set_input_as_handled()
+		KEY_H:
+			_open_hint()
 			get_viewport().set_input_as_handled()
 		KEY_J:
 			_open_journal()
@@ -314,7 +323,7 @@ func _interaction_candidates() -> Array:
 		if not task.inspected.has("bank"): options.append({"id": "bank", "position": Vector2(900, 570), "label": "Inspecionar cabeceira da ponte"})
 		if not task.inspected.has("support"): options.append({"id": "support", "position": Vector2(780, 430), "label": "Inspecionar apoio antigo"})
 	if task.stage == FirstTask.Stage.REPAIR:
-		options.append({"id": "workshop", "position": Vector2(744, 390), "label": "Recuperar ferramentas na oficina"})
+		options.append({"id": "workshop", "position": WORKSHOP_TOOLS, "label": "Recuperar ferramentas na oficina"})
 	for id in PACK_POSITIONS:
 		if not task.collected.has(id):
 			options.append({"id": id, "position": PACK_POSITIONS[id], "label": "Recolher materiais reaproveitáveis"})
@@ -379,6 +388,8 @@ func interact() -> void:
 			_toast("Precisamos das tábuas primeiro. " + task.objective())
 	elif id == "nursery":
 		if task.claim_seed_kit():
+			_rebuild_props()
+			_equipment_effect(NURSERY_POSITION, "plant")
 			_chime(780.0)
 			_begin_dialogue(["O armário do viveiro guarda um kit de mudas, uma pá pequena e um regador. Equipamento recebido: Kit de mudas!", "Agora você pode recuperar canteiros. Experimente plantar um ipê no terreno marcado, aqui ao sul do viveiro."])
 			_update_hud()
@@ -443,11 +454,14 @@ func _collect_planks(id: String) -> void:
 
 func _inspect_support(id: String) -> void:
 	if task.inspect(id):
+		_rebuild_props()
 		_toast("Apoio inspecionado: o carrinho carregado exige resistência 3. " + task.objective())
 		_update_hud()
 
 func _repair_workshop() -> void:
 	if task.repair_tools():
+		_rebuild_props()
+		_equipment_effect(WORKSHOP_TOOLS, "repair")
 		_toast("Ferramentas recuperadas. 2 tábuas usadas. O projeto da passagem foi liberado.")
 		_update_hud()
 
@@ -472,38 +486,59 @@ func _receive_backpack() -> void:
 func _tick_handoff(delta: float) -> void:
 	handoff_time += delta
 	var t := handoff_time
+	var toward := (lia_position - handoff_target).normalized()
+	var side := 1.0 if toward.x >= 0 else -1.0
 	if t < 0.55:
+		var before := player_position
 		player_position = handoff_start.lerp(handoff_target, smoothstep(0.0, 0.55, t))
-		var direction := lia_position - player_position
-		facing = Vector2(signf(direction.x), 0) if absf(direction.x) > absf(direction.y) else Vector2(0, signf(direction.y))
-		walking = true
-		walk_time += delta
-	elif t < 1.45:
-		# A bolsa sai da mão de Lia e percorre um arco até as mãos do jogador.
-		var progress := smoothstep(0.55, 1.45, t)
-		handoff_bag.show()
-		handoff_bag.position = (lia_position + Vector2(0, -23) + (player_position - lia_position).normalized() * 17).lerp(player_position + Vector2(0, -25), progress) + Vector2(0, -sin(progress * PI) * 15)
-		handoff_bag.rotation = sin(progress * PI) * 0.18
-	elif t < 2.25:
-		facing = Vector2.UP
-		var progress := smoothstep(1.45, 2.25, t)
-		handoff_bag.position = player_position + Vector2(13 * sin(progress * PI), lerpf(-25, -18, progress) - 10 * sin(progress * PI))
-		handoff_bag.scale = Vector2(0.62, 0.62).lerp(Vector2(0.45, 0.45), progress)
+		facing = Vector2(signf(toward.x), 0) if absf(toward.x) > absf(toward.y) else Vector2(0, signf(toward.y))
+		var distance := player_position.distance_to(before)
+		walking = distance > 0.05
+		walk_time += distance / 84.0
+		return
+	player_position = handoff_target
+	var offer := lia_position + Vector2(0, -17) - toward * 10
+	var hold := player_position + Vector2(0, -16) + toward * 5
+	handoff_bag.show()
+	if t < 1.42:
+		var amount := smoothstep(0.65, 1.33, t)
+		handoff_bag.position = offer.lerp(hold, amount) - Vector2(0, sin(PI * amount) * 3)
+		handoff_bag.rotation = -side * sin(PI * amount) * 0.18
+	elif t < 2.18:
+		var put_on := smoothstep(1.42, 2.18, t)
+		if put_on > 0.42:
+			facing = Vector2.UP
+		handoff_bag.position = hold.lerp(player_position + Vector2(0, -18), put_on)
+		handoff_bag.position += Vector2(side * sin(PI * put_on) * 9, -sin(PI * put_on) * 7)
+		handoff_bag.rotation = side * sin(PI * put_on) * 0.34
+		handoff_bag.scale = Vector2.ONE * lerpf(0.62, 0.48, put_on)
 	else:
+		handoff_bag.hide()
 		if not task.has_backpack:
 			task.meet_lia()
-			handoff_bag.hide()
+			_equipment_effect(player_position, "backpack")
 			_update_hud()
 			_chime(620.0)
 		if t >= 2.85:
 			handoff_active = false
 			facing = Vector2.DOWN
 			handoff_bag.queue_free()
-			_toast("Mochila equipada. Use I para abrir; E para recolher materiais.")
-	if t < 0.55:
-		handoff_bag.position = lia_position + Vector2(0, -23) + (player_position - lia_position).normalized() * 17
-	lia_visual.queue_redraw()
+			_toast("Mochila equipada. Use I para abrir e E para recolher materiais.")
 	player_visual.queue_redraw()
+
+func _open_hint() -> void:
+	if cutscene_active() or handoff_active or field_action.active or not dialogue.is_empty() or is_instance_valid(planner) or is_instance_valid(modal):
+		return
+	_show_modal("Dicas da fase", _phase_hint(), [["Voltar à história", _close_modal]], "hint")
+
+func _phase_hint() -> String:
+	match task.stage:
+		FirstTask.Stage.MEET_LIA: return "Procure a Lia na praça. Converse até ela entregar a mochila de coleta."
+		FirstTask.Stage.COLLECT: return "Abra o mapa com M e recolha as seis pilhas de tábuas. Atenda aos marcadores perto da praça, da oficina, da associação, da trilha, do pomar e da margem."
+		FirstTask.Stage.PLAN: return "No painel do rio, ligue a vila ao ponto do alto e esse ponto ao viveiro. São os dois trechos de cima. Selecione, teste o carrinho e escolha Construir passagem."
+		FirstTask.Stage.PLANT: return "No canteiro ao sul do viveiro, use E três vezes, aguardando cada gesto terminar. Primeiro prepare a terra, depois plante e regue."
+		FirstTask.Stage.COMPLETE: return "Fale com Lia na praça para seguir à Clareira das Águas."
+		_: return _lia_hint()
 
 func _lia_hint() -> String:
 	match task.stage:
@@ -563,10 +598,7 @@ func _begin_dialogue(pages: Array, callback: Callable = Callable()) -> void:
 	portrait_frame.add_theme_stylebox_override("panel", EcoTheme.frame(Color("d2dcc8")))
 	portrait_frame.custom_minimum_size = Vector2(176, 185)
 	row.add_child(portrait_frame)
-	dialogue_portrait = TextureRect.new()
-	dialogue_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	dialogue_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	dialogue_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	dialogue_portrait = CharacterArt.portrait_view()
 	portrait_frame.add_child(dialogue_portrait)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -764,11 +796,11 @@ func _draw_actors() -> void:
 		if not task.inspected.has("bank"): _marker(Vector2(900, 570), "Inspecionar")
 		if not task.inspected.has("support"): _marker(Vector2(780, 430), "Inspecionar")
 	elif task.stage == FirstTask.Stage.REPAIR:
-		_marker(Vector2(744, 390), "Oficina")
+		_marker(WORKSHOP_TOOLS, "Ferramentas")
 	elif task.stage == FirstTask.Stage.PLAN:
 		_marker(BOARD_POSITION + Vector2(0, -28), "Planejar")
 	elif task.stage == FirstTask.Stage.REACH_NURSERY:
-		_marker(NURSERY_POSITION + Vector2(0, -28), "Equipamento")
+		_marker(NURSERY_POSITION + Vector2(0, -16), "Kit de mudas")
 	elif task.stage == FirstTask.Stage.PLANT:
 		_marker(PLANT_POSITION + Vector2(0, -16), ["Preparar", "Plantar", "Regar"][mini(tutorial_plot, 2)])
 	var nearby := cached_nearby
@@ -778,6 +810,8 @@ func _draw_actors() -> void:
 
 func _marker(point: Vector2, text: String) -> void:
 	if handoff_active or field_action.active or cutscene_active():
+		return
+	if not cached_nearby.is_empty() and point.distance_to(cached_nearby.position) < 24:
 		return
 	actors.draw_colored_polygon(PackedVector2Array([point + Vector2(-7, -44), point + Vector2(7, -44), point + Vector2(0, -35)]), Color("fff3b4"))
 	actors.draw_string(EcoTheme.FONT, point + Vector2(-65, -52), text, HORIZONTAL_ALIGNMENT_CENTER, 130, 16, Color("254e3d"))
@@ -832,7 +866,14 @@ func _rebuild_props() -> void:
 		return
 	for child in prop_layer.get_children():
 		child.queue_free()
-	for prop in world.depth_props():
+	var props := world.depth_props()
+	if not world is RestorationWorld:
+		if task.stage == FirstTask.Stage.REPAIR:
+			props.append({"kind": "toolbox", "position": WORKSHOP_TOOLS, "sort_y": WORKSHOP_TOOLS.y})
+	for prop in props:
+		if prop.kind == "chest" and task.has_seed_kit:
+			prop = prop.duplicate()
+			prop.empty = true
 		var item := Node2D.new()
 		item.z_index = int(prop.sort_y)
 		item.draw.connect(world.draw_prop.bind(item, prop))
@@ -894,6 +935,25 @@ func _pickup_effect(point: Vector2, text: String, color: Color) -> void:
 	tween.tween_property(effect, "modulate:a", 0.0, 0.35).set_delay(0.5)
 	tween.chain().tween_callback(effect.queue_free)
 
+func _equipment_effect(point: Vector2, kind: String) -> void:
+	var effect := Node2D.new()
+	effect.position = point + Vector2(0, -54)
+	effect.z_index = 1790
+	effect.draw.connect(func() -> void:
+		effect.draw_circle(Vector2.ZERO, 14, Color("314d3c"), true, -1, true)
+		effect.draw_arc(Vector2.ZERO, 13, 0, TAU, 25, Color("ecd28a"), 1, true)
+		if kind == "backpack":
+			effect.draw_set_transform(Vector2(0, -2), 0, Vector2.ONE * 0.65)
+			CharacterArt.draw_backpack(effect, Vector2.ZERO)
+		else:
+			effect.draw_set_transform(Vector2(-4, 1), -0.2, Vector2.ONE * 0.8)
+			WorldProps.draw_tool(effect, kind))
+	add_child(effect)
+	var tween := effect.create_tween().set_parallel(true)
+	tween.tween_property(effect, "position:y", effect.position.y - 14, 1.0).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(effect, "modulate:a", 0.0, 0.3).set_delay(0.7)
+	tween.chain().tween_callback(effect.queue_free)
+
 func _journal_text() -> String:
 	return "Objetivo atual
 " + objective_label.text + "
@@ -941,7 +1001,11 @@ func _draw_map(drawing: Control) -> void:
 	var waters: Array = [RestorationWorld.POND, RestorationWorld.WETLAND] + RestorationWorld.STREAMS if clearing else [VillageWorld.RIVER]
 	for water in waters:
 		var river := Rect2(origin + water.position * scale_map, water.size * scale_map)
-		drawing.draw_rect(river, Color("76a8ad"))
+		var color := Color("76a8ad")
+		if clearing and water != RestorationWorld.POND:
+			var clearing_world := world as RestorationWorld
+			color = color.lerp(Color("827555"), clearing_world.pollution_at(water.get_center().y))
+		drawing.draw_rect(river, color)
 		drawing.draw_line(Vector2(river.get_center().x, river.position.y), Vector2(river.get_center().x, river.end.y), Color("a6c8c2"), 1, true)
 	if not clearing:
 		var bridge := VillageWorld.BRIDGE

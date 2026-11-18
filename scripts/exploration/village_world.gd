@@ -222,10 +222,22 @@ func draw_prop(canvas: CanvasItem, prop: Dictionary) -> void:
 			canvas.draw_rect(Rect2(point + Vector2(-24, -38), Vector2(48, 34)), Color("ae9261"))
 			canvas.draw_rect(Rect2(point + Vector2(-20, -34), Vector2(40, 25)), Color("e5dfb5"))
 			canvas.draw_line(point + Vector2(-14, -17), point + Vector2(12, -27), Color("6b8c68"), 3)
+		"toolbox":
+			canvas.draw_style_box(EcoTheme.panel(Color("414d4b"), 4), Rect2(point + Vector2(-17, -15), Vector2(34, 17)))
+			canvas.draw_style_box(EcoTheme.panel(Color("8a553b"), 3), Rect2(point + Vector2(-15, -13), Vector2(30, 12)))
+			canvas.draw_set_transform(point + Vector2(-5, -10), -0.4, Vector2.ONE * 0.75)
+			WorldProps.draw_tool(canvas, "repair")
+			canvas.draw_set_transform(Vector2.ZERO)
 		"chest":
 			canvas.draw_rect(Rect2(point + Vector2(-18, -28), Vector2(36, 30)), Color("b5945f"))
 			canvas.draw_rect(Rect2(point + Vector2(-14, -24), Vector2(28, 8)), Color("e0c78d"))
 			canvas.draw_rect(Rect2(point + Vector2(-2, -10), Vector2(4, 4)), Color("536849"))
+			if prop.get("empty", false):
+				canvas.draw_rect(Rect2(point + Vector2(-14, -25), Vector2(28, 8)), Color("634d36"))
+			else:
+				canvas.draw_set_transform(point + Vector2(-2, -29), 0, Vector2.ONE * 0.8)
+				WorldProps.draw_tool(canvas, "plant")
+				canvas.draw_set_transform(Vector2.ZERO)
 		"bin":
 			canvas.draw_rect(Rect2(point, Vector2(18, 26)), Color("667b65"))
 			canvas.draw_rect(Rect2(point + Vector2(-2, -2), Vector2(22, 5)), Color("456551"))

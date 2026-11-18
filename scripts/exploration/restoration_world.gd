@@ -95,9 +95,6 @@ func _draw() -> void:
 		draw_rect(Rect2(point + Vector2(4, -3), Vector2(10, 3)), Color("91b578"))
 	for x in range(180, 396, 28):
 		draw_line(Vector2(x, 394), Vector2(x + 3, 378), Color("4b754d"), 3)
-	draw_rect(WETLAND.grow(8), Color("9baa78"))
-	draw_rect(WETLAND, Color("5795ab"))
-	for y in range(835, 945, 22): draw_line(Vector2(2180, y), Vector2(2288, y), Color("91c2c5"), 2)
 	for rock in [Vector2(1720, 1280), Vector2(1850, 1320), Vector2(1810, 1260)]:
 		draw_colored_polygon(PackedVector2Array([rock + Vector2(-12, 0), rock + Vector2(-7, -11), rock + Vector2(9, -8), rock + Vector2(14, 3)]), Color("a4a58e"))
 		draw_line(rock + Vector2(-6, -8), rock + Vector2(7, -7), Color("c9c7ad"), 2)
@@ -135,15 +132,25 @@ func _draw() -> void:
 func bounds() -> Rect2:
 	return REGION
 
-func water_color() -> Color:
-	return Color("5795ab").lerp(Color("6c6447"), pollution)
+func pollution_at(y: float) -> float:
+	var outlet: float = RestorationTask.SUSPECTS[RestorationTask.SOURCE_SUSPECT]
+	return pollution * smoothstep(outlet - 10.0, outlet + 85.0, y)
+
+func water_color(y: float) -> Color:
+	return Color("5795ab").lerp(Color("6c6447"), pollution_at(y))
 
 func _draw_stream() -> void:
-	var water := water_color()
-	var bank := Color("9baa78").lerp(Color("8d8a62"), pollution)
-	for stream in STREAMS:
-		draw_rect(stream.grow(8), bank)
-		draw_rect(stream, water)
+	var dirty := pollution_at(WETLAND.get_center().y)
+	draw_rect(WETLAND.grow(8), Color("9baa78").lerp(Color("8d845d"), dirty))
+	for stream: Rect2 in STREAMS:
+		for y in range(int(stream.position.y), int(stream.end.y), 8):
+			var length := minf(8.0, stream.end.y - y)
+			var bank := Color("9baa78").lerp(Color("8d845d"), pollution_at(y))
+			draw_rect(Rect2(stream.position.x - 8, y, stream.size.x + 16, length), bank)
+			draw_rect(Rect2(stream.position.x, y, stream.size.x, length), water_color(y))
+	draw_rect(WETLAND, water_color(WETLAND.get_center().y))
+	draw_rect(Rect2(STREAM_X, WETLAND.position.y - 8, STREAM_WIDTH, 8), water_color(WETLAND.position.y))
+	draw_rect(Rect2(STREAM_X, WETLAND.end.y, STREAM_WIDTH, 8), water_color(WETLAND.end.y))
 	# Cano velho saindo do barranco e o registro.
 	var pipe: Vector2 = SUSPECT_POINTS.cano
 	draw_rect(Rect2(pipe + Vector2(-56, -10), Vector2(86, 12)), Color("5d5b55"))

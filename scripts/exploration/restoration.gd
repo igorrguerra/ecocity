@@ -487,20 +487,21 @@ func _draw_actors() -> void:
 
 func _draw_stream_fx() -> void:
 	var clearing := world as RestorationWorld
-	var dirty := clearing.pollution
-	var ripple := Color("a9dcdd").lerp(Color("8d8462"), dirty)
-	for stream: Rect2 in RestorationWorld.STREAMS:
-		for i in range(int(stream.size.y / 36.0) + 1):
-			var y := stream.position.y + fmod(i * 36.0 + fx_time * 46.0, stream.size.y)
-			var x := stream.position.x + 8 + float((i * 7) % 3) * 9
-			stream_fx.draw_line(Vector2(x, y), Vector2(x + 14, y), ripple, 2)
-		if dirty > 0.2:
-			# Manchas de óleo iridescentes descendo a correnteza.
-			for i in range(int(stream.size.y / 90.0)):
-				var y := stream.position.y + fmod(i * 90.0 + fx_time * 30.0 + 40, stream.size.y)
-				var x := stream.position.x + 12 + float((i * 13) % 4) * 6
-				stream_fx.draw_rect(Rect2(x, y, 12, 5), Color(0.33, 0.27, 0.40, 0.45 * dirty))
-				stream_fx.draw_rect(Rect2(x + 3, y - 2, 7, 2), Color(0.55, 0.62, 0.38, 0.4 * dirty))
+	var reaches: Array = RestorationWorld.STREAMS + [RestorationWorld.WETLAND]
+	for reach: Rect2 in reaches:
+		for i in range(ceili(reach.size.y / 20.0)):
+			var y := reach.position.y + fposmod(i * 22.0 + fx_time * 38.0, reach.size.y - 3.0)
+			var dirty := clearing.pollution_at(y)
+			var x := reach.position.x + 4.0 + fposmod(i * 29.0, reach.size.x - 23.0)
+			var ripple := Color("a9dcdd").lerp(Color("a9a579"), dirty)
+			var length := 15.0 + float(i % 3) * 3.0
+			stream_fx.draw_line(Vector2(x, y), Vector2(x + length, y), ripple, 2)
+			if reach == RestorationWorld.WETLAND and i % 2 == 0:
+				stream_fx.draw_line(Vector2(x + 4, y + 3), Vector2(x + length - 2, y + 3), ripple.darkened(0.22), 1)
+			if dirty > 0.08 and i % 3 == 1:
+				var film := Color(0.22, 0.16, 0.22, 0.64 * dirty)
+				stream_fx.draw_rect(Rect2(x, y, 14, 4), film)
+				stream_fx.draw_rect(Rect2(x + 5, y - 1, 7, 2), Color(0.61, 0.58, 0.37, 0.6 * dirty))
 	if stream_fx.get_meta("leak", false) or (recovery.source_found and not recovery.valve_closed):
 		var mouth: Vector2 = RestorationWorld.SUSPECT_POINTS.cano + Vector2(36, -4)
 		for i in range(10):
@@ -559,6 +560,18 @@ func _draw_item_icon(canvas: Control, kind: int, available: bool) -> void:
 	canvas.draw_arc(center, 24, 0, TAU, 24, color, 5)
 	canvas.draw_arc(center, 15, 0, TAU, 24, color, 4)
 	canvas.draw_line(center + Vector2(24, 0), center + Vector2(31, 20), color, 5)
+
+func _phase_hint() -> String:
+	match recovery.stage:
+		RestorationTask.Stage.BRIEFING: return "Fale com a Lia no abrigo da entrada."
+		RestorationTask.Stage.INVESTIGATE: return "Compare as estacas 4 e 2. A água fica contaminada entre essas duas estacas. Depois examine o registro do cano na margem e indique o cano como origem."
+		RestorationTask.Stage.CONTAIN: return "Feche o registro perto do cano. Depois coloque uma barreira em cada ponto indicado no mapa, ao norte e ao sul do brejo."
+		RestorationTask.Stage.CLEAN: return "Use M para achar os depósitos de resíduos. Recolha os seis para conseguir mangueira."
+		RestorationTask.Stage.REPAIR: return "Vá até a cisterna ao lado do abrigo e conserte o filtro."
+		RestorationTask.Stage.DESIGN: return "Abra a cisterna. Mantenha os ramais diretos para preservar pressão e use Dica da rede no painel para realçar um traçado aprovado."
+		RestorationTask.Stage.PLANT: return "Use ipê no solo seco, ingá no úmido, embaúba no degradado e aroeira no pedregoso. Se o regador esvaziar, encha na cisterna."
+		RestorationTask.Stage.REPORT: return "Volte ao abrigo e fale com Lia antes do temporal."
+		_: return "A clareira está recuperada. Converse com Lia para ver o desfecho."
 
 func _journal_text() -> String:
 	match recovery.stage:

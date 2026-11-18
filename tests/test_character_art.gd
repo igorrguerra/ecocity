@@ -6,7 +6,7 @@ func _init() -> void:
 	for character in ["lia", "carlos"]:
 		for expression in ["happy", "worried", "thinking"]:
 			var texture := CharacterArt.portrait(character, expression)
-			check(texture != null and texture.get_width() == 1024 and texture.get_height() == 1024, "%s / %s: retrato válido" % [character, expression])
+			check(texture != null and texture.get_width() == texture.get_height() and texture.get_width() >= 1024 and texture.get_image().get_pixel(0, 0).a == 0.0, "%s / %s: retrato válido" % [character, expression])
 	check(CharacterArt.portrait("lia", "worried") != CharacterArt.portrait("lia", "thinking"), "expressões usam imagens diferentes")
 	check(CharacterArt.player_texture(true) == CharacterArt.PLAYER_SHEET, "equipar mochila recupera sprite original")
 	check(CharacterArt.player_texture(false).get_image().get_data() != CharacterArt.PLAYER_SHEET.get_image().get_data(), "personagem sem equipamento usa visual sem mochila")

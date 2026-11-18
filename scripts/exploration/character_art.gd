@@ -9,7 +9,7 @@ const CELL := Vector2i(32, 48)
 const FOOT := Vector2(16, 47)
 const PORTRAITS := {
 	"lia": {
-		"happy": preload("res://assets/art/raw/lia_feliz.png"),
+		"happy": preload("res://assets/art/portraits/lia_feliz_transparente.png"),
 		"worried": preload("res://assets/art/raw/lia_preocupada.png"),
 		"thinking": preload("res://assets/art/raw/lia_pensativa.png"),
 	},
@@ -24,6 +24,15 @@ const NAMES := {"lia": "Lia · engenheira ambiental", "carlos": "Carlos · prefe
 static func portrait(character: String, expression: String) -> Texture2D:
 	var portraits: Dictionary = PORTRAITS.get(character, PORTRAITS.lia)
 	return portraits.get(expression, portraits.happy)
+
+static func portrait_view(minimum := Vector2.ZERO) -> TextureRect:
+	var view := TextureRect.new()
+	view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	view.custom_minimum_size = minimum
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return view
 
 static func page(text: String, character: String = "lia", expression: String = "happy") -> Dictionary:
 	return {"text": text, "character": character, "expression": expression}
@@ -46,22 +55,50 @@ static func player_texture(has_backpack: bool) -> Texture2D:
 	if has_backpack:
 		return PLAYER_SHEET
 	if unequipped_player == null:
-		# Troca a área do equipamento pela camisa, sem alterar o asset original.
 		var image: Image = PLAYER_SHEET.get_image().duplicate()
-		for row in range(4):
-			for column in range(3):
-				for y in range(24, 37):
-					for x in range(5, 27):
-						var pixel := Vector2i(column * 32 + x, row * 48 + y)
-						var color := image.get_pixelv(pixel)
-						var equipment_area := (row == 3 and x >= 9 and x <= 22) or (row == 1 and x >= 19) or (row == 2 and x <= 12) or (row == 0 and x >= 10 and x <= 21 and y <= 30)
-						if row == 3 and x >= 11 and x <= 21 and y >= 26 and y <= 35 and color.a > 0:
-							image.set_pixelv(pixel, Color("466d86") if x > 12 and x < 20 else Color("293f53"))
-							continue
-						if equipment_area and color.a > 0 and color.r > color.g * 1.12 and color.g > color.b * 1.15:
-							image.set_pixelv(pixel, Color("466d86") if color.r > 0.45 else Color("293f53"))
+		for column in range(3):
+			for row in range(4):
+				_remove_pack_from_frame(image, Vector2i(column * CELL.x, row * CELL.y), row)
 		unequipped_player = ImageTexture.create_from_image(image)
 	return unequipped_player
+
+static func _remove_pack_from_frame(image: Image, origin: Vector2i, row: int) -> void:
+	var outline := Color("172433")
+	var shadow := Color("36576d")
+	var shirt := Color("557e95")
+	var light := Color("7099a9")
+	if row == 0:
+		for y in range(23, 31):
+			for x in [11, 12, 19, 20]:
+				var point := origin + Vector2i(x, y)
+				var pixel := image.get_pixelv(point)
+				if pixel.a > 0 and pixel.r > pixel.b and pixel.r > pixel.g:
+					image.set_pixelv(point, light if x < 16 else shadow)
+	elif row == 3:
+		for y in range(24, 36):
+			var inset := 1 if y >= 33 else 0
+			for x in range(10, 22):
+				var point := origin + Vector2i(x, y)
+				var pixel := image.get_pixelv(point)
+				if pixel.a <= 0:
+					continue
+				var color := shirt
+				if x <= 10 + inset or x >= 21 - inset or y >= 34:
+					color = shadow
+				elif y == 24 or x == 12:
+					color = light
+				image.set_pixelv(point, color)
+	else:
+		# Os dois perfis usam a mesma borda do tronco espelhada.
+		var edge := [20, 20, 20, 20, 20, 20, 20, 20, 20, 19, 19]
+		for y in range(23, 34):
+			for x in range(edge[y - 23], 28):
+				var point := origin + Vector2i(x if row == 1 else 31 - x, y)
+				if image.get_pixelv(point).a > 0:
+					image.set_pixelv(point, outline if x == edge[y - 23] else Color.TRANSPARENT)
+			var inside := origin + Vector2i(edge[y - 23] - 1 if row == 1 else 32 - edge[y - 23], y)
+			if image.get_pixelv(inside).a > 0:
+				image.set_pixelv(inside, shadow)
 
 static func draw_player(canvas: CanvasItem, foot: Vector2, direction: Vector2, step: int = -1, has_backpack: bool = false) -> void:
 	draw_character(canvas, player_texture(has_backpack), foot, direction, step)

@@ -20,6 +20,7 @@ var path: Array = []
 var cart_position := Vector2.ZERO
 var segment := 0
 var travelled := 0.0
+var show_solution_hint := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -30,46 +31,47 @@ func _ready() -> void:
 	var explanation := EcoTheme.label("Clique nos trechos para colocar ou retirar tábuas. Teste o carrinho antes de construir.", 17)
 	EcoTheme.place(explanation, Rect2(108, 136, 1050, 35))
 	add_child(explanation)
-	materials = EcoTheme.label("", 20)
-	EcoTheme.place(materials, Rect2(900, 198, 260, 65))
-	add_child(materials)
-	var portrait_frame := PanelContainer.new()
-	var portrait_style := EcoTheme.panel(Color.WHITE, 8)
-	portrait_style.content_margin_left = 4
-	portrait_style.content_margin_right = 4
-	portrait_style.content_margin_top = 4
-	portrait_style.content_margin_bottom = 4
-	portrait_frame.add_theme_stylebox_override("panel", portrait_style)
-	EcoTheme.place(portrait_frame, Rect2(900, 274, 88, 100))
-	add_child(portrait_frame)
-	advisor_portrait = TextureRect.new()
-	advisor_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	advisor_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	advisor_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait_frame.add_child(advisor_portrait)
-	advisor_name = EcoTheme.label("", 17)
-	advisor_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	EcoTheme.place(advisor_name, Rect2(1002, 287, 148, 78))
-	add_child(advisor_name)
+	var sidebar := VBoxContainer.new()
+	sidebar.add_theme_constant_override("separation", 8)
+	EcoTheme.place(sidebar, Rect2(900, 190, 250, 439))
+	add_child(sidebar)
+	materials = EcoTheme.label("", 18)
+	sidebar.add_child(materials)
+	var advisor := PanelContainer.new()
+	advisor.add_theme_stylebox_override("panel", EcoTheme.panel(Color("e1e8d5"), 8))
+	sidebar.add_child(advisor)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	advisor.add_child(row)
+	advisor_portrait = CharacterArt.portrait_view(Vector2(60, 62))
+	row.add_child(advisor_portrait)
+	advisor_name = EcoTheme.label("", 16)
+	row.add_child(advisor_name)
 	_advisor("thinking")
-	status = EcoTheme.label("Chegue ao viveiro sem cortar árvores, usando até 10 tábuas e resistência 3. Os números indicam o custo.", 17)
+	status = EcoTheme.label("Chegue ao viveiro sem cortar árvores, usando até 10 tábuas e resistência 3. Os números indicam o custo.", 16)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	EcoTheme.place(status, Rect2(900, 386, 250, 94))
-	add_child(status)
+	status.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sidebar.add_child(status)
 	test_button = EcoTheme.button("Testar carrinho", _test, true)
-	EcoTheme.place(test_button, Rect2(900, 490, 250, 42))
-	add_child(test_button)
+	sidebar.add_child(test_button)
 	apply_button = EcoTheme.button("Construir passagem", _apply, true)
-	EcoTheme.place(apply_button, Rect2(900, 540, 250, 42))
 	apply_button.disabled = true
-	add_child(apply_button)
+	sidebar.add_child(apply_button)
 	reset_button = EcoTheme.button("Limpar projeto", _reset)
 	EcoTheme.place(reset_button, Rect2(108, 587, 220, 42))
 	add_child(reset_button)
+	var hint := EcoTheme.button("Dica da passagem", _toggle_solution_hint)
+	EcoTheme.place(hint, Rect2(344, 587, 200, 42))
+	add_child(hint)
 	var back := EcoTheme.button("Voltar à vila  Esc", _cancel)
-	EcoTheme.place(back, Rect2(900, 587, 250, 42))
-	add_child(back)
+	sidebar.add_child(back)
 	_update_materials()
+
+func _toggle_solution_hint() -> void:
+	if testing or finished:
+		return
+	show_solution_hint = not show_solution_hint
+	queue_redraw()
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -208,6 +210,8 @@ func _draw() -> void:
 		var edge: Dictionary = FirstTask.ROUTES[index]
 		var a: Vector2 = POINTS[edge.a]
 		var b: Vector2 = POINTS[edge.b]
+		if show_solution_hint and index in [0, 1]:
+			draw_line(a, b, Color("f2cf6c"), 21, true)
 		if selected.has(index):
 			draw_line(a, b, Color("826344"), 15, true)
 			draw_dashed_line(a, b, Color("d7b678"), 10, 10)

@@ -3,6 +3,13 @@ extends RoutePlanner
 ## Rede ramificada: uma única cisterna deve alimentar quatro canteiros sob pressão limitada.
 const ORIGIN := Vector2(128, 204)
 const TILE := 64
+const SUGGESTED_NETWORK := [
+	Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 3), Vector2i(0, 4), Vector2i(0, 5),
+	Vector2i(1, 0), Vector2i(1, 5), Vector2i(2, 0), Vector2i(2, 5), Vector2i(3, 0),
+	Vector2i(3, 5), Vector2i(4, 0), Vector2i(4, 5), Vector2i(5, 0), Vector2i(5, 1),
+	Vector2i(5, 2), Vector2i(5, 5), Vector2i(6, 1), Vector2i(6, 4), Vector2i(6, 5),
+	Vector2i(7, 0), Vector2i(7, 1), Vector2i(7, 4),
+]
 var recovery: RestorationTask
 var cursor := Vector2i.ZERO
 var wet_cells: Array = []
@@ -36,11 +43,14 @@ func _ready() -> void:
 	apply_button.disabled = true
 	add_child(apply_button)
 	reset_button = EcoTheme.button("Limpar", _reset)
-	EcoTheme.place(reset_button, Rect2(694, 573, 150, 42))
+	EcoTheme.place(reset_button, Rect2(694, 573, 106, 42))
 	add_child(reset_button)
 	var back := EcoTheme.button("Voltar  Esc", _cancel)
-	EcoTheme.place(back, Rect2(860, 573, 264, 42))
+	EcoTheme.place(back, Rect2(998, 573, 126, 42))
 	add_child(back)
+	var solution_hint := EcoTheme.button("Dica da rede", _toggle_solution_hint)
+	EcoTheme.place(solution_hint, Rect2(814, 573, 170, 42))
+	add_child(solution_hint)
 	var controls := EcoTheme.label("Clique para colocar / retirar. Setas + espaço também funcionam.", 15)
 	EcoTheme.place(controls, Rect2(116, 628, 1040, 30))
 	add_child(controls)
@@ -169,6 +179,8 @@ func _draw() -> void:
 					draw_line(center + Vector2(offset, -26), center + Vector2(offset + 8, 26), Color("6c593f"), 5)
 					draw_line(center + Vector2(offset, 2), center + Vector2(offset - 14, 20), Color("6c593f"), 3)
 				continue
+			if show_solution_hint and (source or SUGGESTED_NETWORK.has(cell)):
+				draw_rect(rect.grow(-4), Color("fae29a"), false, 4)
 			if placed:
 				for direction in RestorationTask.DIRECTIONS:
 					var neighbor: Vector2i = cell + direction

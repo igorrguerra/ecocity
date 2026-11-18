@@ -5,7 +5,6 @@ const NODE_RADIUS := 42.0
 const MAP := Rect2(300, 86, 960, 470)
 const ORANGE := Color("b86d37")
 const BACKDROP = preload("res://assets/praca-tutorial.png")
-const LIA = preload("res://assets/art/raw/lia_feliz.png")
 
 var level: Dictionary
 var graph: CityGraph
@@ -92,11 +91,8 @@ func _make_hud() -> void:
 	var dialogue_row := HBoxContainer.new()
 	dialogue_row.add_theme_constant_override("separation", 20)
 	bottom.add_child(dialogue_row)
-	var portrait := TextureRect.new()
-	portrait.texture = LIA
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait.custom_minimum_size = Vector2(94, 100)
+	var portrait := CharacterArt.portrait_view(Vector2(94, 100))
+	portrait.texture = CharacterArt.portrait("lia", "happy")
 	dialogue_row.add_child(portrait)
 	var speech := VBoxContainer.new()
 	speech.size_flags_horizontal = Control.SIZE_EXPAND_FILL
