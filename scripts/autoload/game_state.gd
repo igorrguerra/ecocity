@@ -9,6 +9,7 @@ var sound_enabled := true
 var exploration_completed := false
 var restoration_completed := false
 var return_to_village := false
+var show_village_intro := false
 var restoration_progress: Dictionary = {}
 var village_progress: Dictionary = {}
 
@@ -87,9 +88,11 @@ func toggle_fullscreen() -> void:
 var transitioning := false
 
 func enter_village() -> void:
-	enter_chapter(2 if exploration_completed else 1)
+	enter_chapter(2 if exploration_completed else 1, false, not exploration_completed and village_progress.is_empty())
 
-func enter_chapter(chapter: int, returning: bool = false) -> void:
+func enter_chapter(chapter: int, returning: bool = false, new_game: bool = false) -> void:
+	if chapter == 2 and not exploration_completed:
+		return
 	if transitioning:
 		return
 	transitioning = true
@@ -105,6 +108,7 @@ func enter_chapter(chapter: int, returning: bool = false) -> void:
 	await fade.finished
 	current_level = chapter
 	return_to_village = returning
+	show_village_intro = chapter == 1 and new_game
 	var scene_path := "res://scenes/restoration.tscn" if chapter == 2 else "res://scenes/exploration.tscn"
 	var error := get_tree().change_scene_to_file(scene_path)
 	await get_tree().process_frame
@@ -115,4 +119,5 @@ func enter_chapter(chapter: int, returning: bool = false) -> void:
 	layer.queue_free()
 	transitioning = false
 	if error != OK:
+		show_village_intro = false
 		push_error("Não foi possível abrir a vila: " + error_string(error))

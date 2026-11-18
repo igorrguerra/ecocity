@@ -1,12 +1,13 @@
 class_name IrrigationPlanner
 extends RoutePlanner
-## Rede ramificada: uma única cisterna deve alimentar quatro canteiros.
-const ORIGIN := Vector2(135, 222)
-const TILE := 68
+## Rede ramificada: uma única cisterna deve alimentar quatro canteiros sob pressão limitada.
+const ORIGIN := Vector2(128, 204)
+const TILE := 64
 var recovery: RestorationTask
 var cursor := Vector2i.ZERO
 var wet_cells: Array = []
 var water_time := 0.0
+var last_distances: Dictionary = {}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -14,13 +15,13 @@ func _ready() -> void:
 	var heading := EcoTheme.label("Água para a clareira", 32)
 	EcoTheme.place(heading, Rect2(116, 98, 950, 44))
 	add_child(heading)
-	var hint := EcoTheme.label("Irrigue quatro áreas sem cortar raízes. Controle distância, pressão e consumo de mangueira.", 18)
+	var hint := EcoTheme.label("Leve água limpa aos quatro canteiros. Raízes e solo contaminado bloqueiam a passagem.", 18)
 	EcoTheme.place(hint, Rect2(116, 151, 1050, 40))
 	add_child(hint)
 	materials = EcoTheme.label("", 22)
 	EcoTheme.place(materials, Rect2(694, 230, 430, 40))
 	add_child(materials)
-	var instructions := EcoTheme.label("Terreno comum: 1 trecho. Pedras: 2.\nÁgua passa entre vizinhos pelos lados.\nPressão máxima: 12 passos até cada destino.", 19)
+	var instructions := EcoTheme.label("Terreno comum: 1 trecho. Pedras: 2.\nÁgua passa entre vizinhos pelos lados.\nPressão: até %d passos até cada canteiro." % RestorationTask.PRESSURE_LIMIT, 19)
 	EcoTheme.place(instructions, Rect2(694, 286, 430, 102))
 	add_child(instructions)
 	status = EcoTheme.label("Comece pela cisterna azul à esquerda.", 19)
@@ -80,11 +81,15 @@ func _toggle_cell(cell: Vector2i) -> void:
 	if RestorationTask.ROOTS.has(cell):
 		status.text = "Raízes protegidas. Procure um caminho ao redor."
 		return
+	if RestorationTask.CONTAMINATED.has(cell):
+		status.text = "Solo contaminado: a água sairia poluída. Desvie."
+		return
 	if selected.has(cell): selected.erase(cell)
 	else: selected.append(cell)
 	approved = false
 	apply_button.disabled = true
 	wet_cells.clear()
+	last_distances.clear()
 	status.text = "Teste para ver quais canteiros recebem água."
 	_update_materials()
 	queue_redraw()
@@ -94,20 +99,22 @@ func _test() -> void:
 		return
 	var result := recovery.evaluate(selected)
 	wet_cells = result.wet
+	last_distances = result.distances
+	recovery.design_tests += 1
 	water_time = 0
 	testing = true
 	approved = false
 	apply_button.disabled = true
 	test_button.disabled = true
 	reset_button.disabled = true
-	status.text = "Abrindo a cisterna...\nTestar não gasta mangueira."
+	status.text = "Abrindo a cisterna... (teste %d)\nTestar não gasta mangueira." % recovery.design_tests
 	set_process(true)
 
 func _process(delta: float) -> void:
 	if not testing:
 		return
 	water_time += delta
-	if water_time >= 0.3 * wet_cells.size() + 0.4:
+	if water_time >= 0.12 * wet_cells.size() + 0.5:
 		testing = false
 		var result := recovery.evaluate(selected)
 		approved = result.ok
@@ -127,6 +134,7 @@ func _reset() -> void:
 		return
 	selected.clear()
 	wet_cells.clear()
+	last_distances.clear()
 	approved = false
 	apply_button.disabled = true
 	status.text = "Rede limpa. Planeje um tronco compartilhado e ramificações curtas."
@@ -142,10 +150,17 @@ func _draw() -> void:
 			var rect := Rect2(ORIGIN + Vector2(cell) * TILE, Vector2.ONE * (TILE - 5))
 			var center := rect.get_center()
 			var root := RestorationTask.ROOTS.has(cell)
+			var dirty := RestorationTask.CONTAMINATED.has(cell)
 			var source := cell == RestorationTask.SOURCE
 			var placed := selected.has(cell) or source
-			var wet := wet_cells.has(cell) and (not testing or wet_cells.find(cell) * 0.3 <= water_time)
-			draw_rect(rect, Color("cbd6b7") if not root else Color("9a9167"))
+			var wet := wet_cells.has(cell) and (not testing or wet_cells.find(cell) * 0.12 <= water_time)
+			draw_rect(rect, Color("9a9167") if root else Color("8e8170") if dirty else Color("cbd6b7"))
+			if dirty:
+				for i in range(3):
+					draw_rect(Rect2(rect.position + Vector2(8 + i * 17, 12 + (i % 2) * 22), Vector2(14, 7)), Color("4a3d4f"))
+					draw_rect(Rect2(rect.position + Vector2(11 + i * 17, 10 + (i % 2) * 22), Vector2(7, 2)), Color("8d9a5a"))
+				draw_string(EcoTheme.FONT, rect.position + Vector2(6, rect.size.y - 6), "óleo", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("f0e6cf"))
+				continue
 			if RestorationTask.ROCKY.has(cell):
 				draw_rect(Rect2(rect.position + Vector2(45, 5), Vector2(13, 14)), Color("a19679"))
 				draw_string(EcoTheme.FONT, rect.position + Vector2(47, 17), "2", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, EcoTheme.INK)
@@ -169,5 +184,10 @@ func _draw() -> void:
 			if goal >= 0:
 				draw_rect(Rect2(rect.position + Vector2(8, 7), Vector2(25, 22)), Color("61824d"))
 				draw_string(EcoTheme.FONT, rect.position + Vector2(13, 24), str(goal + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
+				if not testing and last_distances.has(cell):
+					var steps := int(last_distances[cell])
+					var strong := steps <= RestorationTask.PRESSURE_LIMIT
+					draw_style_box(EcoTheme.panel(Color("cfeac4") if strong else Color("f0b9a4"), 4), Rect2(rect.position + Vector2(rect.size.x - 34, rect.size.y - 22), Vector2(32, 19)))
+					draw_string(EcoTheme.FONT, rect.position + Vector2(rect.size.x - 32, rect.size.y - 8), str(steps), HORIZONTAL_ALIGNMENT_CENTER, 28, 13, EcoTheme.INK)
 	var cursor_rect := Rect2(ORIGIN + Vector2(cursor) * TILE, Vector2.ONE * (TILE - 5))
 	draw_rect(cursor_rect.grow(-2), Color("d6b558"), false, 3)

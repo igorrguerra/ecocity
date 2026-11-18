@@ -1,10 +1,17 @@
-# EcoCity — Vila do Ipê e Clareira das Águas
+# EcoCity — Vila do Ipê
 
-RPG ambiental em Godot 4.5+, com duas missões, exploração, ferramentas e desafios de planejamento. A segunda região mede **2400 × 1600**, tem seis áreas de coleta e quatro canteiros com características diferentes.
+RPG ambiental em Godot 4.5+ com dois capítulos, exploração, ferramentas, cutscenes animadas e desafios de planejamento. No Capítulo 2, *Águas Turvas*, o jogador investiga a poluição de um córrego em uma região de **2400 × 1600**.
 
 ## Jogar
 
-Importe `project.godot` e pressione F5. **Jogar** retoma o progresso; depois da primeira missão, continua na clareira. **Rejogar tutorial** começa a primeira missão novamente.
+Importe `project.godot` e pressione F5. O jogo abre na **tela de título**: a vila ao fundo com câmera em movimento, pétalas de ipê e o logo. Pressione Enter ou clique para abrir o menu:
+
+- **Continuar** aparece quando há progresso salvo e retoma o capítulo atual.
+- **Novo jogo** começa do Capítulo 1 e pede confirmação antes de apagar o progresso.
+- **Capítulos** é uma tela informativa que exibe o progresso da campanha. A progressão é linear, sendo iniciada ou continuada pelo menu principal através de "Novo jogo" ou "Continuar".
+- **Opções** (som e tela cheia), **Como jogar**, **Créditos** e **Sair**.
+
+O menu funciona por teclado (setas, Enter, Esc) e mouse.
 
 | Tecla | Ação |
 | --- | --- |
@@ -14,7 +21,7 @@ Importe `project.godot` e pressione F5. **Jogar** retoma o progresso; depois da 
 | I | Mochila |
 | M | Mapa da região |
 | J | Diário de campo |
-| Esc | Cancelar uma ação, fechar uma tela ou pausar |
+| Esc | Cancelar uma ação, fechar uma tela, pausar ou pular uma cutscene |
 | F11 / Alt+Enter | Tela cheia / janela |
 
 Coletar, cavar, plantar, regar e reparar têm animações com ferramentas. O resultado é aplicado no final do gesto. Cancelar antes do fim mantém os objetos e materiais. Movimento e interações repetidas ficam bloqueados durante a ação.
@@ -33,17 +40,21 @@ Coletar, cavar, plantar, regar e reparar têm animações com ferramentas. O res
 
 A primeira fase salva mochila, materiais, inspeções, reparo, passagem e etapa do plantio. A pausa permite reiniciar a missão atual.
 
-## Missão 2: Água para a clareira
+## Capítulo 2: Águas Turvas
 
-1. Converse com Lia na entrada e explore a região ampliada. M mostra os locais disponíveis e sua posição; J registra o andamento.
-2. Separe os **seis depósitos de resíduos** para recuperar dezenove trechos de mangueira.
-3. Repare o filtro da cisterna com duas peças. O tanque, a torneira e a colisão correspondem ao mesmo objeto; a válvula muda de estado após o reparo.
-4. Monte uma rede de **7 × 5**, ligando a cisterna a **quatro destinos**. Terreno comum custa uma peça, terreno pedregoso custa duas e raízes não podem ser atravessadas.
-5. A pressão atende destinos a até **12 passos** da cisterna. Peças soltas, custo acima de dezessete peças ou ramais longos demais impedem a instalação.
-6. Teste o avanço da água antes de instalar. A simulação não consome peças.
-7. Prepare cada canteiro, escolha uma muda compatível com seu solo e plante. Depois regue para concluir sua recuperação.
-8. O regador comporta **duas regas**. Reabasteça na cisterna ou na margem de água indicada no mapa.
-9. Volte à Lia depois dos quatro canteiros para concluir a missão.
+Os pescadores encontraram peixes mortos no córrego da clareira, e a água desce para o rio da vila. O capítulo combina investigação, contenção e recuperação. É mais difícil que o primeiro e termina com uma nota de uma a três estrelas.
+
+**Abertura (cutscene).** Uma cartela de título aparece e a câmera desce pelo córrego poluído enquanto Carlos chama pelo rádio. Depois, Lia e o protagonista chegam à clareira. Durante as cutscenes surgem barras de cinema e o HUD sai de cena; Esc pula a cena sem perder o progresso.
+
+1. **Investigar.** Há seis estacas numeradas na margem do córrego e três suspeitos: tambores da oficina fechada, um cano de drenagem e uma pilha de pneus. O jogador tem **três tiras de teste**. Acima da fonte a água chega limpa; abaixo dela, contaminada. Com uma leitura no meio e outra acima, a fonte fica cercada, como numa busca binária. O diário (J) mostra o laudo do córrego.
+2. **Registrar a fonte.** A ficha de cada suspeito informa se já há provas: uma amostra limpa acima e uma contaminada abaixo, sem outro suspeito no meio. Registrar o suspeito certo sem provas não conclui a etapa; registrar o errado conta como erro. Sem tiras, o abrigo de campo repõe duas, o que também pesa na nota.
+3. **Descoberta (cutscene).** O cano vem da antiga oficina de motores, onde tambores de óleo usado foram enterrados. Carlos avisa que um temporal chega ao entardecer.
+4. **Conter.** O jogador fecha o registro do cano e instala **duas barreiras absorventes** no córrego. A água clareia em parte.
+5. **Limpar.** Separar os seis depósitos de resíduos rende **31 trechos** de mangueira.
+6. **Reparar.** O filtro da cisterna consome dois trechos, sobrando 29.
+7. **Projetar a irrigação.** A rede tem **8 × 6** células e precisa alimentar quatro canteiros. Raízes e **solo contaminado** bloqueiam a passagem, pedras custam dois trechos e a pressão alcança **11 passos**. A rota mais barata (22 trechos) liga tudo, mas falha por pressão. A solução exige **dois troncos** e custa no mínimo **28**, o que deixa uma peça de folga. Depois de cada teste, os canteiros mostram a distância em passos.
+8. **Plantar.** Em cada canteiro: preparar, escolher a espécie certa para o solo, plantar e regar. O regador comporta duas regas e é reabastecido na cisterna. Um trovão anuncia a tempestade.
+9. **Temporal (cutscene).** O céu escurece, a chuva cai, as barreiras seguram o óleo, o córrego volta a correr limpo e os canteiros florescem. Carlos anuncia a retirada dos tambores e um ecoponto na vila.
 
 | Espécie | Característica do canteiro no jogo |
 | --- | --- |
@@ -52,11 +63,15 @@ A primeira fase salva mochila, materiais, inspeções, reparo, passagem e etapa 
 | Embaúba | Área aberta e degradada |
 | Aroeira | Terreno pedregoso |
 
-As espécies são uma regra simplificada deste desafio. A escolha incorreta mantém a tela aberta e explica a incompatibilidade, sem gastar a muda. O estado de preparo, plantio, rega, filtro e rede é salvo a cada etapa. Saves da versão anterior preservam os resíduos já recolhidos; a rede ampliada precisa de um novo projeto.
+**Nota:** três estrelas exigem nenhuma tira extra, nenhum registro errado e no máximo três testes da rede. Cada falha tira uma estrela, com mínimo de uma.
 
-Uma solução de referência para os testes está em `tests/campaign_solution.gd`. Ela compartilha o tronco central e usa dezessete peças, incluindo um quadrado pedregoso.
+O progresso é salvo a cada etapa (versão 3) e reconstruído repetindo as ações, então valores adulterados não liberam etapas. Saves do capítulo 2 anterior recomeçam o capítulo novo; o Capítulo 1 não é afetado.
 
-![Rede de irrigação ampliada](docs/previews/irrigacao.png)
+`tests/campaign_solution.gd` guarda a solução de 28 trechos, a rota armadilha de 22 e as duas amostras da busca binária. O mínimo foi verificado por um solver exato (Dreyfus–Wagner com busca de pressão).
+
+### Cutscenes
+
+`scripts/exploration/cutscene.gd` executa um roteiro de passos: movimento de câmera, caminhada de Lia ou do jogador, diálogo, cartela de título, luz do mundo, chuva, tremor, som e animação de qualquer valor do cenário. Passos podem rodar em paralelo (`"wait": false`) e ser sincronizados (`sync`). Pular aplica o estado final de cada passo.
 
 ## Arte e animação
 
@@ -74,7 +89,7 @@ Cenário estático e personagens são desenhados separadamente. Árvores e placa
 GODOT=/caminho/do/Godot tools/run_tests.sh
 ```
 
-A suíte verifica grafos, colisões, acesso aos objetivos, conservação de recursos, conectividade e pressão da irrigação, espécies, regador, checkpoints, cancelamento de ações e transparência das casas.
+A suíte verifica grafos, colisões, acesso aos objetivos, conservação de recursos, a investigação (amostras, provas, tiras e erros), contenção, conectividade e pressão da irrigação, a nota, espécies, regador, checkpoints, cancelamento de ações e transparência das casas. Uma partida completa do Capítulo 2 roda as três cutscenes quadro a quadro, e o menu é testado sem gravar o save do jogador.
 
 Testes em sessão gráfica:
 

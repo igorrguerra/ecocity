@@ -3,6 +3,7 @@ extends RefCounted
 ## Assets entregues pelo usuário. A spritesheet normalizada tem 3 colunas e 4 direções.
 const PLAYER_SHEET = preload("res://assets/art/raw/jogador_spritesheet_96x192.png")
 const LIA_SHEET = preload("res://assets/art/raw/lia_spritesheet_96x192.png")
+static var contact_shadow: GradientTexture2D
 static var unequipped_player: Texture2D
 const CELL := Vector2i(32, 48)
 const FOOT := Vector2(16, 47)
@@ -66,8 +67,26 @@ static func draw_player(canvas: CanvasItem, foot: Vector2, direction: Vector2, s
 	draw_character(canvas, player_texture(has_backpack), foot, direction, step)
 
 static func draw_character(canvas: CanvasItem, sheet: Texture2D, foot: Vector2, direction: Vector2, step: int = -1) -> void:
-	canvas.draw_rect(Rect2(foot + Vector2(-11, 0), Vector2(24, 6)), Color(0.11, 0.25, 0.18, 0.2))
+	draw_shadow(canvas, foot)
+	draw_pose(canvas, sheet, foot, direction, step)
+
+static func draw_pose(canvas: CanvasItem, sheet: Texture2D, foot: Vector2, direction: Vector2, step: int = -1) -> void:
 	canvas.draw_texture_rect_region(sheet, Rect2(foot - FOOT, Vector2(CELL)), frame_region(direction, step))
+
+static func draw_shadow(canvas: CanvasItem, foot: Vector2) -> void:
+	if contact_shadow == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(0.08, 0.16, 0.12, 0.37))
+		gradient.set_color(1, Color(0.08, 0.16, 0.12, 0.0))
+		gradient.add_point(0.48, Color(0.08, 0.16, 0.12, 0.23))
+		contact_shadow = GradientTexture2D.new()
+		contact_shadow.width = 32
+		contact_shadow.height = 16
+		contact_shadow.gradient = gradient
+		contact_shadow.fill = GradientTexture2D.FILL_RADIAL
+		contact_shadow.fill_from = Vector2(0.5, 0.5)
+		contact_shadow.fill_to = Vector2(1, 0.5)
+	canvas.draw_texture_rect(contact_shadow, Rect2(foot + Vector2(-13, -4), Vector2(26, 10)), false)
 
 static func draw_backpack(canvas: CanvasItem, center: Vector2) -> void:
 	canvas.draw_rect(Rect2(center + Vector2(-5, -10), Vector2(10, 5)), Color("493b30"), false, 2)

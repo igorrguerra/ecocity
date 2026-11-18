@@ -1,141 +1,443 @@
 extends Control
-## Tela de abertura: o cenário e os personagens do jogo, com ações em um único painel.
-var overlay: Control
-var play_button: Button
-var sound_button: Button
-var menu_panel: PanelContainer
-var help_button: Button
-var story_button: Button
+## Tela de título: a vila ao vivo ao fundo, logo animado e menu de jogo.
+## Primeiro "Pressione Enter"; depois o menu com continuar, capítulos e opções.
+enum Screen { TITLE, MENU }
+const CHAPTERS := [
+	{"title": "Um caminho sem cortes", "summary": "A passagem do rio caiu. Reconstrua com materiais reaproveitados sem derrubar a mata."},
+	{"title": "Águas Turvas", "summary": "Peixes mortos no córrego. Descubra a fonte da poluição, contenha o vazamento e recupere a clareira."},
+]
+var screen := Screen.TITLE
+var time := 0.0
+var backdrop: Node2D
+var village: VillageWorld
+var petals: Node2D
+var shade: Control
+var logo: Control
+var leaf: Control
 var title_label: Label
+var subtitle_label: Label
+var press_label: Label
+var menu_panel: PanelContainer
+var items: VBoxContainer
+var marker: Control
+var info_card: PanelContainer
+var play_button: Button
+var continue_button: Button
+var new_button: Button
+var chapters_button: Button
+var options_button: Button
+var help_button: Button
+var credits_button: Button
+var quit_button: Button
+var sound_button: Button
+var overlay: Control
+var overlay_return: Button
+var blip: AudioStreamPlayer
+var last_focus: Control
 
 func _ready() -> void:
-	# A abertura usa a mesma vila e os mesmos sprites da exploração.
-	var village := VillageWorld.new()
-	village.position = Vector2(370, -180)
-	village.scale = Vector2(1.12, 1.12)
+	_build_backdrop()
+	_build_logo()
+	_build_menu()
+	_show_title()
+
+# --- Cenário ----------------------------------------------------------------------------
+func _build_backdrop() -> void:
+	backdrop = Node2D.new()
+	backdrop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(backdrop)
+	village = VillageWorld.new()
+	village.bridge_built = true
+	village.planted = true
 	village.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	add_child(village)
+	backdrop.add_child(village)
 	var scenery := Node2D.new()
 	scenery.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	scenery.draw.connect(func() -> void:
-		for prop in village.depth_props():
-			village.draw_prop(scenery, prop)
-		CharacterArt.draw_player(scenery, Vector2(440, 500), Vector2.RIGHT)
-		CharacterArt.draw_lia(scenery, Vector2(540, 510), Vector2.LEFT))
+	scenery.draw.connect(_draw_scenery.bind(scenery))
 	village.add_child(scenery)
-	var rail := Panel.new()
-	rail.add_theme_stylebox_override("panel", EcoTheme.frame(Color("253d4e")))
-	EcoTheme.place(rail, Rect2(-8, -8, 444, 736))
-	add_child(rail)
-	_text("Vila do Ipê", Rect2(52, 60, 320, 34), 24, Color("b3cfce"))
-	var sign := Panel.new()
-	sign.add_theme_stylebox_override("panel", EcoTheme.frame(Color("76513c")))
-	EcoTheme.place(sign, Rect2(30, 118, 376, 124))
-	add_child(sign)
-	title_label = _text("EcoCity", Rect2(48, 124, 346, 103), 80, Color("fff0bb"))
-	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_text("Água para a clareira" if GameState.exploration_completed else "Um caminho sem cortes", Rect2(52, 264, 330, 36), 23, Color("e5e4cd"))
-	menu_panel = PanelContainer.new()
-	menu_panel.add_theme_stylebox_override("panel", EcoTheme.panel(Color.TRANSPARENT, 0))
-	EcoTheme.place(menu_panel, Rect2(34, 332, 368, 244))
-	add_child(menu_panel)
-	var actions := VBoxContainer.new()
-	actions.add_theme_constant_override("separation", 14)
-	menu_panel.add_child(actions)
-	play_button = _menu_button("Jogar", _on_play, true)
-	actions.add_child(play_button)
-	help_button = _menu_button("Como jogar", _help)
-	actions.add_child(help_button)
-	story_button = _menu_button("A história", _story)
-	actions.add_child(story_button)
-	_text("WASD  Andar     E  Conversar", Rect2(52, 620, 338, 28), 17, Color("b3cfce"))
-	sound_button = _menu_button("", _toggle_sound)
-	_update_sound()
-	EcoTheme.place(sound_button, Rect2(52, 662, 190, 38))
-	add_child(sound_button)
-	var quit := _menu_button("Sair", get_tree().quit)
-	EcoTheme.place(quit, Rect2(264, 662, 118, 38))
-	add_child(quit)
-	var location := PanelContainer.new()
-	location.add_theme_stylebox_override("panel", EcoTheme.frame(Color("253d4e")))
-	EcoTheme.place(location, Rect2(932, 36, 312, 54))
-	location.add_child(EcoTheme.label("A praça de VerdeVale", 21, Color("f0edcf")))
-	add_child(location)
-	if GameState.exploration_completed:
-		var replay := _menu_button("Rejogar tutorial", _replay_tutorial)
-		replay.add_theme_font_size_override("font_size", 16)
-		EcoTheme.place(replay, Rect2(52, 566, 330, 44))
-		add_child(replay)
-	play_button.grab_focus()
+	backdrop.scale = Vector2(1.35, 1.35)
+	shade = Control.new()
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.draw.connect(_draw_shade)
+	add_child(shade)
+	petals = Node2D.new()
+	petals.draw.connect(_draw_petals)
+	add_child(petals)
 
-func _replay_tutorial() -> void:
-	GameState.village_progress = {}
-	GameState.save_game()
-	GameState.enter_chapter(1)
+func _draw_scenery(scenery: Node2D) -> void:
+	var props := village.depth_props()
+	props.append({"kind": "player", "position": Vector2(1000, 548), "sort_y": 548.0})
+	props.append({"kind": "lia", "position": Vector2(1040, 556), "sort_y": 556.0})
+	props.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.sort_y < b.sort_y)
+	for prop in props:
+		match prop.kind:
+			"player": CharacterArt.draw_player(scenery, prop.position, Vector2.RIGHT, -1, true)
+			"lia": CharacterArt.draw_lia(scenery, prop.position, Vector2.LEFT)
+			_: village.draw_prop(scenery, prop)
 
-func _menu_button(text: String, action: Callable, primary: bool = false) -> Button:
-	var button := EcoTheme.button(text, action, primary)
-	button.custom_minimum_size.y = 54 if primary else 44
-	button.add_theme_font_size_override("font_size", 26 if primary else 21)
-	return button
+func _draw_shade() -> void:
+	# Vinheta e faixa escura para leitura do menu.
+	var menu_weight := 1.0 if screen == Screen.MENU else 0.45
+	for i in range(28):
+		var alpha := (1.0 - i / 28.0) * 0.72 * menu_weight
+		shade.draw_rect(Rect2(i * 22, 0, 22, 720), Color(0.04, 0.09, 0.08, alpha))
+	for i in range(12):
+		var alpha := (1.0 - i / 12.0) * 0.45
+		shade.draw_rect(Rect2(0, i * 8, 1280, 8), Color(0.04, 0.08, 0.07, alpha))
+		shade.draw_rect(Rect2(0, 712 - i * 8, 1280, 8), Color(0.04, 0.08, 0.07, alpha))
 
-func _text(text: String, rect: Rect2, font_size: int, color: Color) -> Label:
+func _draw_petals() -> void:
+	for i in range(46):
+		var seed := float(i) * 7.31
+		var speed := 26.0 + fposmod(seed * 13.7, 30.0)
+		var y := fposmod(seed * 97.0 + time * speed, 780.0) - 30.0
+		var x := fposmod(seed * 211.0 + sin(time * 0.6 + seed) * 40.0 - time * 12.0, 1320.0) - 20.0
+		var size := 3.0 + fposmod(seed, 3.0)
+		var color := Color("f2c84b") if i % 4 else Color("f7e08a")
+		petals.draw_set_transform(Vector2(x, y), sin(time * 2.0 + seed) * 0.8)
+		petals.draw_rect(Rect2(-size, -size * 0.5, size * 2, size), color)
+	petals.draw_set_transform(Vector2.ZERO)
+
+# --- Logo e menu ------------------------------------------------------------------------
+func _build_logo() -> void:
+	logo = Control.new()
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	EcoTheme.place(logo, Rect2(0, 0, 1280, 720))
+	add_child(logo)
+	leaf = Control.new()
+	leaf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	EcoTheme.place(leaf, Rect2(0, 0, 1280, 720))
+	leaf.draw.connect(func() -> void:
+		var center := title_label.position + Vector2(title_label.size.x * 0.5 + 248, 30)
+		leaf.draw_colored_polygon(PackedVector2Array([center + Vector2(0, -26), center + Vector2(22, -6), center + Vector2(14, 18), center + Vector2(-6, 20), center + Vector2(-16, 0)]), Color("7fbf62"))
+		leaf.draw_line(center + Vector2(-10, 16), center + Vector2(12, -14), Color("2f6a43"), 3))
+	logo.add_child(leaf)
+	title_label = _styled_label("EcoCity", 128, Color("fff3c7"), 14)
+	subtitle_label = _styled_label("Vila do Ipê", 40, Color("f2c84b"), 8)
+	for label in [title_label, subtitle_label]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		logo.add_child(label)
+	EcoTheme.place(title_label, Rect2(240, 168, 800, 150))
+	EcoTheme.place(subtitle_label, Rect2(240, 318, 800, 56))
+	press_label = _styled_label("Pressione Enter ou clique para começar", 24, Color("f4f1d8"), 6)
+	press_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	EcoTheme.place(press_label, Rect2(240, 560, 800, 40))
+	add_child(press_label)
+
+func _styled_label(text: String, font_size: int, color: Color, outline: int) -> Label:
 	var label := EcoTheme.label(text, font_size, color)
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_override("font", EcoTheme.DISPLAY)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	EcoTheme.place(label, rect)
-	add_child(label)
+	label.add_theme_color_override("font_outline_color", Color("1d3a2c"))
+	label.add_theme_constant_override("outline_size", outline)
+	label.add_theme_color_override("font_shadow_color", Color(0.02, 0.07, 0.05, 0.85))
+	label.add_theme_constant_override("shadow_offset_x", 0)
+	label.add_theme_constant_override("shadow_offset_y", maxi(3, font_size / 14))
 	return label
 
-func _on_play() -> void:
-	play_button.disabled = true
+func _build_menu() -> void:
+	menu_panel = PanelContainer.new()
+	var style := EcoTheme.panel(Color(0.05, 0.11, 0.10, 0.0), 0)
+	menu_panel.add_theme_stylebox_override("panel", style)
+	EcoTheme.place(menu_panel, Rect2(70, 250, 360, 420))
+	add_child(menu_panel)
+	items = VBoxContainer.new()
+	items.add_theme_constant_override("separation", 4)
+	menu_panel.add_child(items)
+	continue_button = _menu_item("Continuar", _continue)
+	new_button = _menu_item("Novo jogo", _new_game)
+	chapters_button = _menu_item("Capítulos", _chapters)
+	options_button = _menu_item("Opções", _options)
+	help_button = _menu_item("Como jogar", _help)
+	credits_button = _menu_item("Créditos", _credits)
+	quit_button = _menu_item("Sair", _quit)
+	continue_button.visible = _has_progress()
+	play_button = continue_button if continue_button.visible else new_button
+	marker = Control.new()
+	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marker.draw.connect(func() -> void:
+		marker.draw_colored_polygon(PackedVector2Array([Vector2(0, -9), Vector2(14, -2), Vector2(9, 9), Vector2(-3, 8), Vector2(-8, 0)]), Color("f2c84b"))
+		marker.draw_line(Vector2(-5, 6), Vector2(8, -5), Color("6b5a1e"), 2))
+	add_child(marker)
+	info_card = PanelContainer.new()
+	var card := EcoTheme.frame(Color(0.96, 0.95, 0.88, 0.94))
+	card.content_margin_left = 22
+	card.content_margin_right = 22
+	info_card.add_theme_stylebox_override("panel", card)
+	EcoTheme.place(info_card, Rect2(820, 470, 400, 180))
+	add_child(info_card)
+	var info := VBoxContainer.new()
+	info.add_theme_constant_override("separation", 6)
+	info_card.add_child(info)
+	var chapter := _current_chapter()
+	info.add_child(EcoTheme.label("Capítulo %d" % (chapter + 1), 16, EcoTheme.MUTED))
+	info.add_child(EcoTheme.label(CHAPTERS[chapter].title, 26, EcoTheme.INK))
+	var summary := EcoTheme.label(CHAPTERS[chapter].summary, 16)
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(summary)
+
+func _menu_item(text: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.custom_minimum_size = Vector2(320, 50)
+	button.add_theme_font_override("font", EcoTheme.DISPLAY)
+	button.add_theme_font_size_override("font_size", 30)
+	button.add_theme_color_override("font_color", Color("d9dfcb"))
+	button.add_theme_color_override("font_hover_color", Color("fff3c7"))
+	button.add_theme_color_override("font_focus_color", Color("fff3c7"))
+	button.add_theme_color_override("font_pressed_color", Color("f2c84b"))
+	button.add_theme_color_override("font_outline_color", Color("10241b"))
+	button.add_theme_constant_override("outline_size", 6)
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var flat := StyleBoxEmpty.new()
+		flat.content_margin_left = 34
+		button.add_theme_stylebox_override(state, flat)
+	button.pressed.connect(func() -> void:
+		_sound(880)
+		action.call())
+	button.focus_entered.connect(_on_focus.bind(button))
+	button.mouse_entered.connect(_on_hover.bind(button))
+	items.add_child(button)
+	return button
+
+func _on_hover(button: Button) -> void:
+	if screen == Screen.MENU and not is_instance_valid(overlay) and not button.disabled:
+		button.grab_focus()
+
+func _on_focus(button: Control) -> void:
+	if last_focus != null and last_focus != button:
+		_sound(560)
+	last_focus = button
+
+# --- Telas ------------------------------------------------------------------------------
+func _show_title() -> void:
+	screen = Screen.TITLE
+	menu_panel.visible = false
+	marker.visible = false
+	info_card.visible = false
+	press_label.visible = true
+
+func _open_menu() -> void:
+	if screen == Screen.MENU:
+		return
+	screen = Screen.MENU
+	press_label.visible = false
+	_sound(660)
+	var move := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	move.tween_property(title_label, "position", Vector2(-40, 40), 0.55)
+	move.tween_property(title_label, "scale", Vector2(0.62, 0.62), 0.55)
+	move.tween_property(subtitle_label, "position", Vector2(-100, 150), 0.55)
+	move.tween_property(leaf, "modulate:a", 0.0, 0.25)
+	move.tween_property(subtitle_label, "scale", Vector2(0.8, 0.8), 0.55)
+	menu_panel.visible = true
+	info_card.visible = true
+	marker.visible = true
+	menu_panel.modulate.a = 0
+	info_card.modulate.a = 0
+	menu_panel.position.x = 20
+	move.tween_property(menu_panel, "modulate:a", 1.0, 0.45).set_delay(0.15)
+	move.tween_property(menu_panel, "position:x", 70.0, 0.45).set_delay(0.15)
+	move.tween_property(info_card, "modulate:a", 1.0, 0.5).set_delay(0.3)
+	last_focus = play_button
+	play_button.grab_focus()
+
+func _process(delta: float) -> void:
+	time += delta
+	# A câmera passeia devagar pela vila, entre a praça e o rio.
+	backdrop.position = Vector2(-520 + sin(time * 0.045) * 150, -300 + cos(time * 0.06) * 40)
+	if screen == Screen.TITLE:
+		var bob := sin(time * 1.6) * 5
+		title_label.position.y = 168 + bob
+		subtitle_label.position.y = 318 + bob * 0.6
+		press_label.modulate.a = 0.45 + 0.55 * absf(sin(time * 2.2))
+	var focused := get_viewport().gui_get_focus_owner()
+	if screen == Screen.MENU and focused is Button and focused.get_parent() == items and not is_instance_valid(overlay):
+		marker.visible = true
+		var target := focused.global_position + Vector2(10 + sin(time * 4) * 2, focused.size.y * 0.5)
+		marker.position = marker.position.lerp(target, minf(1.0, delta * 18)) if marker.position != Vector2.ZERO else target
+		marker.queue_redraw()
+	else:
+		marker.visible = false
+	shade.queue_redraw()
+	petals.queue_redraw()
+
+func _input(event: InputEvent) -> void:
+	if screen == Screen.TITLE:
+		var pressed_key: bool = event is InputEventKey and event.pressed and not event.echo and not [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_F11].has(event.keycode) and not event.alt_pressed
+		var clicked: bool = event is InputEventMouseButton and event.pressed
+		if pressed_key or clicked:
+			_open_menu()
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and is_instance_valid(overlay):
+		_close_overlay()
+		get_viewport().set_input_as_handled()
+
+# --- Progresso --------------------------------------------------------------------------
+func _has_progress() -> bool:
+	return GameState.exploration_completed or not GameState.village_progress.is_empty() or not GameState.restoration_progress.is_empty()
+
+func _current_chapter() -> int:
+	return 1 if GameState.exploration_completed else 0
+
+func _continue() -> void:
+	_lock_menu()
 	GameState.enter_village()
 
+func _new_game() -> void:
+	if _has_progress():
+		_show_overlay("Começar do zero?", "O progresso salvo dos dois capítulos será apagado. Suas preferências de som continuam.", [["Apagar e começar", _start_new_game, true], ["Voltar", _close_overlay, false]])
+	else:
+		_start_new_game()
+
+func _start_new_game() -> void:
+	GameState.village_progress = {}
+	GameState.restoration_progress = {}
+	GameState.exploration_completed = false
+	GameState.restoration_completed = false
+	GameState.save_game()
+	_lock_menu()
+	GameState.enter_chapter(1, false, true)
+
+func _lock_menu() -> void:
+	for button in items.get_children():
+		if button is Button: button.disabled = true
+	if is_instance_valid(overlay):
+		overlay.queue_free()
+
+# --- Sobreposições ----------------------------------------------------------------------
+func _chapters() -> void:
+	_show_overlay("Capítulos", "", [["Voltar", _close_overlay, false]], Vector2(900, 520))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 22)
+	var column: VBoxContainer = overlay.get_meta("column")
+	column.add_child(row)
+	column.move_child(row, 1)
+	var states := [
+		{"done": GameState.exploration_completed, "open": true, "started": not GameState.village_progress.is_empty()},
+		{"done": GameState.restoration_completed, "open": GameState.exploration_completed, "started": not GameState.restoration_progress.is_empty()},
+	]
+	for i in CHAPTERS.size():
+		row.add_child(_chapter_card(i, states[i]))
+
+func _chapter_card(index: int, state: Dictionary) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(400, 330)
+	card.add_theme_stylebox_override("panel", EcoTheme.frame(Color("e7ebd9") if state.open else Color("cfd3c6")))
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	card.add_child(column)
+	var art := Control.new()
+	art.custom_minimum_size = Vector2(360, 120)
+	art.draw.connect(_draw_chapter_art.bind(art, index, state.open))
+	column.add_child(art)
+	column.add_child(EcoTheme.label("Capítulo %d · %s" % [index + 1, CHAPTERS[index].title], 21))
+	var summary := EcoTheme.label(CHAPTERS[index].summary if state.open else "Conclua o capítulo anterior para liberar.", 15)
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary.custom_minimum_size.x = 356
+	column.add_child(summary)
+	var status := "Concluído" if state.done else "Em andamento" if state.started else "Novo" if state.open else "Bloqueado"
+	column.add_child(EcoTheme.label(status, 15, Color("3f7a52") if state.done else EcoTheme.MUTED))
+	return card
+
+func _draw_chapter_art(canvas: Control, index: int, open: bool) -> void:
+	var size := canvas.size
+	canvas.draw_rect(Rect2(Vector2.ZERO, size), Color("8abc68") if open else Color("9da896"))
+	if index == 0:
+		canvas.draw_rect(Rect2(size.x * 0.55, 0, 46, size.y), Color("65a9bf"))
+		for x in range(int(size.x * 0.55) - 6, int(size.x * 0.55) + 52, 8):
+			canvas.draw_rect(Rect2(x, size.y * 0.45, 6, 24), Color("a87e4e"))
+		for point in [Vector2(40, 30), Vector2(90, 80), Vector2(150, 34), Vector2(300, 40), Vector2(320, 90)]:
+			canvas.draw_circle(point, 20, Color("4f8a55"))
+			canvas.draw_rect(Rect2(point + Vector2(-3, 14), Vector2(6, 12)), Color("6d4f35"))
+		CharacterArt.draw_player(canvas, Vector2(120, size.y * 0.5 + 30), Vector2.RIGHT, -1, true)
+	else:
+		canvas.draw_rect(Rect2(size.x * 0.68, 0, 40, size.y), Color("6c6447") if open else Color("7a7c72"))
+		for i in range(4):
+			canvas.draw_rect(Rect2(size.x * 0.68 + 8, 14 + i * 28, 12, 5), Color(0.33, 0.27, 0.4, 0.6))
+		for i in range(3):
+			canvas.draw_rect(Rect2(170 + i * 18, 40 + (i % 2) * 5, 15, 20), Color("7f4f3a"))
+		canvas.draw_rect(Rect2(40, 70, 70, 36), Color("967653"))
+		canvas.draw_rect(Rect2(46, 76, 58, 24), Color("806447"))
+		CharacterArt.draw_lia(canvas, Vector2(150, size.y * 0.5 + 34), Vector2.RIGHT)
+	if not open:
+		canvas.draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0.12, 0.1, 0.35))
+
+func _options() -> void:
+	_show_overlay("Opções", "", [["Voltar", _close_overlay, false]])
+	var column: VBoxContainer = overlay.get_meta("column")
+	sound_button = EcoTheme.button("", _toggle_sound, true)
+	sound_button.custom_minimum_size.y = 50
+	column.add_child(sound_button)
+	column.move_child(sound_button, 1)
+	var screen_button := EcoTheme.button("Alternar tela cheia (F11)", GameState.toggle_fullscreen)
+	screen_button.custom_minimum_size.y = 50
+	column.add_child(screen_button)
+	column.move_child(screen_button, 2)
+	_update_sound()
+	sound_button.grab_focus()
+
 func _help() -> void:
-	_show_overlay("Seu primeiro dia na vila", "WASD ou setas: caminhar. Shift: correr.\nE: conversar e interagir com objetos próximos.\nI: abrir a mochila. Esc: pausar e retomar.\nF11 ou Alt+Enter: tela cheia e janela.\n\nConverse com Lia e teste uma passagem até o viveiro. Depois, siga para a clareira e projete uma irrigação. Os materiais só são gastos ao confirmar a construção.")
+	_show_overlay("Como jogar", "WASD ou setas: caminhar. Shift: correr.\nE: conversar e interagir. I: mochila. J: diário. M: mapa.\nEsc: pausar, cancelar uma ação ou pular uma cena.\nF11 ou Alt+Enter: tela cheia.\n\nTeste seus projetos antes de construir: testar nunca gasta materiais. No Capítulo 2, cada tira de teste conta. Investigue com cuidado.", [["Voltar ao menu", _close_overlay, true]])
+
+func _credits() -> void:
+	_show_overlay("Créditos", "EcoCity — Vila do Ipê\nUma aventura sobre caminhos, água e cuidado com a mata.\n\nFeito com Godot Engine.\nFonte Outfit, licença SIL Open Font.\nPersonagens: Lia, engenheira ambiental, e Carlos, prefeito de VerdeVale.\n\nObrigado por jogar!", [["Voltar ao menu", _close_overlay, true]])
 
 func _story() -> void:
-	_show_overlay("Um caminho sem cortes", "O viveiro de VerdeVale ficou isolado depois que a passagem sobre o rio caiu. Um atalho pela mata parece fácil, mas custaria árvores.\n\nCom a ajuda da Lia, explore a vila, reaproveite materiais e encontre uma solução que cuide da comunidade e da floresta.")
+	_show_overlay("A história", CHAPTERS[0].summary + "\n\n" + CHAPTERS[1].summary, [["Voltar ao menu", _close_overlay, true]])
 
-func _show_overlay(title: String, body: String) -> void:
+func _quit() -> void:
+	get_tree().quit()
+
+func _show_overlay(title: String, body: String, actions: Array, panel_size: Vector2 = Vector2(640, 460)) -> void:
 	if is_instance_valid(overlay):
-		return
+		_close_overlay()
 	overlay = Control.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(overlay)
-	var shade := ColorRect.new()
-	shade.color = Color(0.03, 0.12, 0.09, 0.88)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.add_child(shade)
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.08, 0.06, 0.78)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(dim)
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", EcoTheme.frame())
-	EcoTheme.place(panel, Rect2(310, 110, 660, 500))
+	EcoTheme.place(panel, Rect2((Vector2(1280, 720) - panel_size) * 0.5, panel_size))
 	overlay.add_child(panel)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 18)
+	column.add_theme_constant_override("separation", 16)
 	panel.add_child(column)
-	var heading := EcoTheme.label(title, 31)
-	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(heading)
-	var description := EcoTheme.label(body, 21)
-	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	description.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(description)
-	var close := _menu_button("Voltar ao menu", _close_overlay, true)
-	column.add_child(close)
-	close.grab_focus()
+	overlay.set_meta("column", column)
+	column.add_child(EcoTheme.label(title, 32))
+	if body != "":
+		var description := EcoTheme.label(body, 20)
+		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		description.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		column.add_child(description)
+	else:
+		var spacer := Control.new()
+		spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		column.add_child(spacer)
+	var first: Button
+	for action in actions:
+		var button := EcoTheme.button(action[0], action[1], action[2])
+		button.custom_minimum_size.y = 46
+		button.add_theme_font_size_override("font_size", 20)
+		column.add_child(button)
+		if first == null: first = button
+	overlay_return = first
+	if first != null: first.grab_focus()
+	overlay.modulate.a = 0
+	create_tween().tween_property(overlay, "modulate:a", 1.0, 0.18)
 
 func _close_overlay() -> void:
 	if is_instance_valid(overlay):
 		overlay.get_parent().remove_child(overlay)
 		overlay.queue_free()
-		overlay = null
-	play_button.grab_focus()
-
-func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and is_instance_valid(overlay):
-		_close_overlay()
-		get_viewport().set_input_as_handled()
+	overlay = null
+	if screen == Screen.MENU and is_instance_valid(play_button):
+		play_button.grab_focus()
 
 func _toggle_sound() -> void:
 	GameState.sound_enabled = not GameState.sound_enabled
@@ -143,4 +445,27 @@ func _toggle_sound() -> void:
 	_update_sound()
 
 func _update_sound() -> void:
-	sound_button.text = "Som ligado" if GameState.sound_enabled else "Som desligado"
+	if is_instance_valid(sound_button):
+		sound_button.text = "Som: ligado" if GameState.sound_enabled else "Som: desligado"
+
+func _sound(frequency: float) -> void:
+	if not GameState.sound_enabled or DisplayServer.get_name() == "headless":
+		return
+	if blip == null:
+		blip = AudioStreamPlayer.new()
+		blip.volume_db = -14
+		add_child(blip)
+	var wave := AudioStreamWAV.new()
+	wave.format = AudioStreamWAV.FORMAT_16_BITS
+	wave.mix_rate = 22050
+	var samples := PackedByteArray()
+	var count := 1800
+	samples.resize(count * 2)
+	for i in count:
+		var envelope := (1.0 - float(i) / count) * minf(1.0, i / 60.0)
+		var sample := int((sin(TAU * frequency * i / 22050.0) + 0.3 * sin(TAU * frequency * 2.0 * i / 22050.0)) * 1800 * envelope)
+		samples[i * 2] = sample & 255
+		samples[i * 2 + 1] = (sample >> 8) & 255
+	wave.data = samples
+	blip.stream = wave
+	blip.play()

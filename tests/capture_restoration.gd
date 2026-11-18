@@ -9,10 +9,16 @@ func run() -> void:
 	var scene = load("res://scenes/restoration.tscn").instantiate()
 	scene.persist_progress = false
 	root.add_child(scene)
+	for i in 30: scene._process(0.1)
 	await shot("arrival")
-	scene.player_position = Vector2(540, 560)
-	scene.interact()
-	while not scene.dialogue.is_empty(): scene._advance_dialogue()
+	scene.cutscene.skip()
+	await shot("investigation")
+	for index in preload("res://tests/campaign_solution.gd").SAMPLES: scene.recovery.sample(index)
+	scene.recovery.accuse("cano")
+	scene.recovery.close_valve()
+	scene.recovery.place_barrier(0)
+	scene.recovery.place_barrier(1)
+	scene._sync_world()
 	for id in scene.DEBRIS_POSITIONS:
 		scene.player_position = scene.DEBRIS_POSITIONS[id]
 		scene.interact()

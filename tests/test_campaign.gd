@@ -7,6 +7,9 @@ func run() -> void:
 	# SceneTree avisa antes de _ready: transições reais sem escrever no save do jogador.
 	node_added.connect(func(node: Node) -> void:
 		if node.has_method("_receive_backpack"): node.persist_progress = false)
+	gs.exploration_completed = false
+	gs.enter_chapter(2)
+	assert(not gs.transitioning, "Should not transition to chapter 2 before completing exploration")
 	gs.exploration_completed = true
 	gs.restoration_progress = {}
 	var village = load("res://scenes/exploration.tscn").instantiate()

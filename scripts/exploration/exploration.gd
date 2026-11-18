@@ -4,7 +4,7 @@ const LIA_POSITION := Vector2(540, 510)
 const BOARD_POSITION := VillageWorld.BOARD_POSITION
 const NURSERY_POSITION := VillageWorld.NURSERY_POSITION
 const PLANT_POSITION := Vector2(1352, 652)
-const PACK_POSITIONS := {"praca": Vector2(310, 450), "oficina": Vector2(744, 650), "trilha": Vector2(600, 830), "associacao": Vector2(380, 930), "pomar": Vector2(780, 900), "margem": Vector2(920, 760)}
+const PACK_POSITIONS := {"praca": Vector2(310, 450), "oficina": Vector2(744, 650), "trilha": Vector2(600, 830), "associacao": Vector2(348, 940), "pomar": Vector2(780, 900), "margem": Vector2(920, 760)}
 var task := FirstTask.new()
 var persist_progress := true
 var player_position := Vector2(440, 500)
@@ -35,6 +35,7 @@ var backpack_button: Button
 var player_visual: Node2D
 var lia_visual: Node2D
 var prop_layer: Node2D
+var pack_visuals: Dictionary = {}
 var cached_nearby: Dictionary = {}
 var last_player_frame := -99
 var last_player_facing := Vector2.ZERO
@@ -53,6 +54,30 @@ var handoff_target := Vector2.ZERO
 var handoff_bag: Node2D
 var visual_redraws := 0
 var notification: AudioStreamPlayer
+# Cutscenes: Lia pode se mover, a câmera segue um roteiro e o HUD sai de cena.
+var lia_position := LIA_POSITION
+var lia_walking := false
+var lia_walk_time := 0.0
+var lia_facing_override := Vector2.ZERO
+var last_lia_step := -2
+var cutscene: Cutscene
+var cine_cam := Vector2.ZERO
+var cine_zoom := 1.5
+var cine_shake := 0.0
+var cinema: CanvasLayer
+var cinema_bars: Array[ColorRect] = []
+var cinema_title: Label
+var cinema_sub: Label
+var cinema_title_time := 0.0
+var cinema_title_duration := 0.0
+var cinema_skip: Label
+var hud_chrome: Array[CanvasItem] = []
+var hud_chrome_state: Array[bool] = []
+var weather: Node2D
+var rain_on := false
+var rain_alpha := 0.0
+var rain_time := 0.0
+var tint: CanvasModulate
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -73,8 +98,12 @@ func _ready() -> void:
 	camera.position_smoothing_enabled = false
 	add_child(camera)
 	hud = CanvasLayer.new()
+	hud.layer = 3
 	add_child(hud)
 	_build_hud()
+	for child in hud.get_children():
+		if child is CanvasItem: hud_chrome.append(child)
+	_build_cinema()
 	if persist_progress and not GameState.return_to_village and get_script().resource_path == "res://scripts/exploration/exploration.gd":
 		var saved: Dictionary = GameState.village_progress
 		if saved.get("task") is Dictionary: task.restore(saved.task)
@@ -99,6 +128,35 @@ func _ready() -> void:
 	_build_visuals()
 	_update_hud()
 	_sync_visuals()
+	if get_script().resource_path == "res://scripts/exploration/exploration.gd" and GameState.show_village_intro:
+		GameState.show_village_intro = false
+		_opening_scene()
+
+func _opening_scene() -> void:
+	var landing := Vector2(452, 510)
+	cine_cam = Vector2(1040, 485)
+	camera.position = cine_cam
+	camera.zoom = Vector2.ONE * 1.42
+	play_cutscene([
+		{"do": "tint", "color": Color("f5e4ca"), "t": 0.05},
+		{"do": "title", "text": "Vila do Ipê", "sub": "A manhã depois da cheia", "t": 2.8},
+		{"do": "say", "pages": [
+			CharacterArt.page("Lia, aqui é o Carlos. A cheia levou a passagem. O viveiro ficou do outro lado, e sem ele a vila perde as mudas destinadas às margens do rio.", "carlos", "worried"),
+			CharacterArt.page("Estou vendo os apoios da ponte daqui. Se a gente medir o que resistiu e recuperar as peças espalhadas pela vila, dá para abrir uma passagem sem derrubar a mata.", "lia", "thinking")
+		]},
+		{"do": "cam", "to": Vector2(515, 436), "zoom": 1.68, "t": 2.1, "wait": false},
+		{"do": "tint", "color": Color.WHITE, "t": 2.1},
+		{"do": "walk", "who": "player", "to": landing, "t": 1.2, "wait": false},
+		{"do": "sync"},
+		{"do": "face", "who": "player", "dir": Vector2.RIGHT},
+		{"do": "face", "who": "lia", "dir": Vector2.LEFT},
+		{"do": "say", "pages": [
+			CharacterArt.page("Que bom que você chegou. Junte as tábuas que os moradores separaram, examine os dois apoios e passe na oficina. No painel do rio podemos traçar um caminho resistente para o carrinho de mudas.", "lia", "happy"),
+			CharacterArt.page("Quando chegarmos ao viveiro, você vai encontrar terra, sementes e ferramentas para preparar o canteiro, plantar e regar. O primeiro ipê vai marcar a reabertura da passagem.", "lia", "happy"),
+			CharacterArt.page("Uma coisa de cada vez. Venha até mim quando estiver pronto. Separei uma mochila para você levar as tábuas.", "lia", "happy")
+		]},
+		{"do": "cam", "to": landing - Vector2(0, 100), "zoom": 1.5, "t": 0.6}
+	])
 
 func _create_world() -> VillageWorld:
 	return VillageWorld.new()
@@ -140,9 +198,21 @@ func _build_hud() -> void:
 	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func _process(delta: float) -> void:
+	_update_cinema(delta)
+	if cutscene != null and cutscene.active:
+		walking = false
+		lia_walking = false
+		cutscene.advance(delta)
+		var shake := Vector2(sin(rain_time * 53.0), cos(rain_time * 47.0)) * cine_shake
+		camera.zoom = Vector2.ONE * cine_zoom
+		camera.position = (cine_cam + shake).round()
+		_sync_visuals()
+		return
 	var had_action := field_action.active
 	if had_action:
 		field_action.advance(delta)
+	if had_action or action_locked:
+		_sync_pack_visibility()
 		player_visual.queue_redraw()
 	action_locked = field_action.active
 	toast_time = maxf(0, toast_time - delta)
@@ -156,16 +226,18 @@ func _process(delta: float) -> void:
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
 			float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
 		if direction != Vector2.ZERO:
-			walking = true
-			moved = true
+			var before := player_position
 			facing = Vector2(signf(direction.x), 0) if absf(direction.x) > 0 else Vector2(0, signf(direction.y))
 			var speed := 220.0 if Input.is_physical_key_pressed(KEY_SHIFT) else 148.0
 			_move(direction.normalized() * speed * minf(delta, 0.05))
-			walk_time += delta
+			var distance := player_position.distance_to(before)
+			walking = distance > 0.05
+			moved = moved or walking
+			walk_time += distance / 148.0
 	var camera_target := player_position - Vector2(0, 100)
 	var cinematic_weight := minf(smoothstep(0.0, 0.6, handoff_time), 1.0 - smoothstep(2.25, 2.85, handoff_time)) if handoff_active else 0.0
 	camera.zoom = Vector2.ONE * (1.5 + 0.55 * cinematic_weight)
-	camera_target = camera_target.lerp((player_position + LIA_POSITION) * 0.5 - Vector2(0, 28), cinematic_weight)
+	camera_target = camera_target.lerp((player_position + lia_position) * 0.5 - Vector2(0, 28), cinematic_weight)
 	camera.position = camera_target.round()
 	hud.visible = not handoff_active
 	var nearby := nearest_interaction()
@@ -183,11 +255,21 @@ func _move(amount: Vector2) -> void:
 		player_position.y = next.y
 
 func can_stand(point: Vector2) -> bool:
-	return world.can_stand(point) and point.distance_to(LIA_POSITION) > 24
+	return world.can_stand(point) and point.distance_to(lia_position) > 24
 
 func _input(event: InputEvent) -> void:
+	if cutscene != null and cutscene.active:
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode == KEY_ESCAPE:
+				cutscene.skip()
+				get_viewport().set_input_as_handled()
+			elif not dialogue.is_empty() and event.keycode in [KEY_E, KEY_ENTER, KEY_SPACE]:
+				_advance_dialogue()
+				get_viewport().set_input_as_handled()
+		return
 	if field_action.active and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		field_action.cancel()
+		_sync_pack_visibility()
 		action_locked = false
 		player_visual.queue_redraw()
 		_toast("Ação cancelada. Nenhum item foi gasto.")
@@ -227,7 +309,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func _interaction_candidates() -> Array:
-	var options: Array = [{"id": "lia", "position": LIA_POSITION, "label": "Conversar com Lia"}, {"id": "board", "position": BOARD_POSITION, "label": "Examinar painel da passagem"}, {"id": "nursery", "position": NURSERY_POSITION, "label": "Abrir armário do viveiro"}, {"id": "plant", "position": PLANT_POSITION, "label": ["Preparar terra", "Plantar ipê", "Regar muda"][mini(tutorial_plot, 2)] if task.stage == FirstTask.Stage.PLANT else "Examinar canteiro"}]
+	var options: Array = [{"id": "lia", "position": lia_position, "label": "Conversar com Lia"}, {"id": "board", "position": BOARD_POSITION, "label": "Examinar painel da passagem"}, {"id": "nursery", "position": NURSERY_POSITION, "label": "Abrir armário do viveiro"}, {"id": "plant", "position": PLANT_POSITION, "label": ["Preparar terra", "Plantar ipê", "Regar muda"][mini(tutorial_plot, 2)] if task.stage == FirstTask.Stage.PLANT else "Examinar canteiro"}]
 	if task.stage == FirstTask.Stage.INSPECT:
 		if not task.inspected.has("bank"): options.append({"id": "bank", "position": Vector2(900, 570), "label": "Inspecionar cabeceira da ponte"})
 		if not task.inspected.has("support"): options.append({"id": "support", "position": Vector2(780, 430), "label": "Inspecionar apoio antigo"})
@@ -259,7 +341,7 @@ func nearest_interaction() -> Dictionary:
 	return nearest
 
 func interact() -> void:
-	if field_action.active or handoff_active or is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
+	if cutscene_active() or field_action.active or handoff_active or is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
 		return
 	var object := nearest_interaction()
 	if object.is_empty():
@@ -342,11 +424,18 @@ func _start_action(kind: String, point: Vector2, callback: Callable) -> void:
 	field_action.actor = player_position
 	field_action.start(kind, point, callback)
 	action_locked = true
-	facing = Vector2.RIGHT
+	var toward := point - player_position
+	if absf(toward.x) > 4.0:
+		facing = Vector2(signf(toward.x), 0)
+	elif kind == "pickup":
+		facing = Vector2.DOWN
+	elif not is_zero_approx(toward.y):
+		facing = Vector2(0, signf(toward.y))
 	player_visual.queue_redraw()
 
 func _collect_planks(id: String) -> void:
 	if task.collect_pack(id):
+		_sync_pack_visibility()
 		_pickup_effect(player_position, "+2 tábuas", Color("fff0b0"))
 		_chime(720)
 		_toast(task.objective())
@@ -369,11 +458,12 @@ func _receive_backpack() -> void:
 	handoff_time = 0
 	handoff_start = player_position
 	# Aproximação curta; a entrega sempre acontece em uma posição caminhável.
-	handoff_target = LIA_POSITION + (player_position - LIA_POSITION).normalized() * 38
+	handoff_target = lia_position + (player_position - lia_position).normalized() * 38
 	if not can_stand(handoff_target):
 		handoff_target = player_position
 	handoff_bag = Node2D.new()
-	handoff_bag.z_index = 1900
+	handoff_bag.z_index = int(maxf(lia_position.y, handoff_target.y)) + 1
+	handoff_bag.hide()
 	handoff_bag.scale = Vector2(0.62, 0.62)
 	handoff_bag.draw.connect(func() -> void: CharacterArt.draw_backpack(handoff_bag, Vector2.ZERO))
 	add_child(handoff_bag)
@@ -384,13 +474,15 @@ func _tick_handoff(delta: float) -> void:
 	var t := handoff_time
 	if t < 0.55:
 		player_position = handoff_start.lerp(handoff_target, smoothstep(0.0, 0.55, t))
-		facing = (LIA_POSITION - player_position).normalized()
+		var direction := lia_position - player_position
+		facing = Vector2(signf(direction.x), 0) if absf(direction.x) > absf(direction.y) else Vector2(0, signf(direction.y))
 		walking = true
 		walk_time += delta
 	elif t < 1.45:
 		# A bolsa sai da mão de Lia e percorre um arco até as mãos do jogador.
 		var progress := smoothstep(0.55, 1.45, t)
-		handoff_bag.position = (LIA_POSITION + Vector2(0, -23) + (player_position - LIA_POSITION).normalized() * 17).lerp(player_position + Vector2(0, -25), progress) + Vector2(0, -sin(progress * PI) * 15)
+		handoff_bag.show()
+		handoff_bag.position = (lia_position + Vector2(0, -23) + (player_position - lia_position).normalized() * 17).lerp(player_position + Vector2(0, -25), progress) + Vector2(0, -sin(progress * PI) * 15)
 		handoff_bag.rotation = sin(progress * PI) * 0.18
 	elif t < 2.25:
 		facing = Vector2.UP
@@ -409,7 +501,7 @@ func _tick_handoff(delta: float) -> void:
 			handoff_bag.queue_free()
 			_toast("Mochila equipada. Use I para abrir; E para recolher materiais.")
 	if t < 0.55:
-		handoff_bag.position = LIA_POSITION + Vector2(0, -23) + (player_position - LIA_POSITION).normalized() * 17
+		handoff_bag.position = lia_position + Vector2(0, -23) + (player_position - lia_position).normalized() * 17
 	lia_visual.queue_redraw()
 	player_visual.queue_redraw()
 
@@ -545,7 +637,7 @@ func _inventory() -> void:
 	modal.add_child(shade)
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", EcoTheme.frame())
-	EcoTheme.place(panel, Rect2(270, 130, 740, 460))
+	EcoTheme.place(panel, Rect2(160, 130, 960, 460))
 	modal.add_child(panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 22)
@@ -558,7 +650,8 @@ func _inventory() -> void:
 	var entries := [
 		["Mochila de coleta", "Equipada" if task.has_backpack else "Fale com a Lia", "Recolhe materiais pela vila.", 0, task.has_backpack],
 		["Tábuas", str(task.planks) + " disponíveis", "Madeira para a passagem.", 1, task.planks > 0],
-		["Kit de mudas", "Na mochila" if task.has_seed_kit else "No viveiro", "Recupera os canteiros.", 2, task.has_seed_kit]]
+		["Kit de mudas", "Na mochila" if task.has_seed_kit else "No viveiro", "Recupera os canteiros.", 2, task.has_seed_kit],
+		_tool_inventory_entry()]
 	for entry in entries:
 		var slot := PanelContainer.new()
 		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -568,7 +661,7 @@ func _inventory() -> void:
 		content.add_theme_constant_override("separation", 10)
 		slot.add_child(content)
 		var icon := Control.new()
-		icon.custom_minimum_size = Vector2(150, 72)
+		icon.custom_minimum_size = Vector2(112, 72)
 		icon.draw.connect(_draw_item_icon.bind(icon, int(entry[3]), bool(entry[4])))
 		content.add_child(icon)
 		content.add_child(EcoTheme.label(entry[0], 20))
@@ -578,9 +671,17 @@ func _inventory() -> void:
 		content.add_child(note)
 	column.add_child(EcoTheme.button("Voltar ao jogo  I / Esc", _close_modal, true))
 
+func _tool_inventory_entry() -> Array:
+	return ["Ferramentas", "Recuperadas" if task.repaired_tools else "Na oficina", "Para o trabalho na vila.", 3, task.repaired_tools]
+
 func _draw_item_icon(canvas: Control, kind: int, available: bool) -> void:
 	var ink := Color("354f60") if available else Color("909c91")
 	var center := Vector2(canvas.size.x / 2, 36)
+	if kind == 3:
+		canvas.draw_set_transform(center + Vector2(-6, 6), -0.65, Vector2.ONE * 1.7)
+		WorldProps.draw_tool(canvas, "repair" if available else "inspect")
+		canvas.draw_set_transform(Vector2.ZERO)
+		return
 	if kind == 0:
 		canvas.draw_rect(Rect2(center + Vector2(-17, -24), Vector2(34, 48)), ink)
 		canvas.draw_rect(Rect2(center + Vector2(-11, 1), Vector2(22, 16)), Color("c9a05f"))
@@ -598,7 +699,11 @@ func _draw_item_icon(canvas: Control, kind: int, available: bool) -> void:
 func _pause() -> void:
 	if field_action.active or handoff_active or is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
 		return
-	_show_modal("Uma pausa na trilha", "Ande com WASD ou setas. Use E perto de pessoas e objetos. Sua mochila está em I. Você pode experimentar projetos sem gastar materiais até construir.", [["Continuar", _close_modal], ["Recomeçar exploração", _restart], ["Voltar ao menu", _menu]], "pause")
+	var actions = [["Continuar", _close_modal]]
+	if task.stage != FirstTask.Stage.COMPLETE:
+		actions.append(["Recomeçar exploração", _restart])
+	actions.append(["Voltar ao menu", _menu])
+	_show_modal("Uma pausa na trilha", "Ande com WASD ou setas. Use E perto de pessoas e objetos. Sua mochila está em I. Você pode experimentar projetos sem gastar materiais até construir.", actions, "pause")
 
 func _finish() -> void:
 	_show_modal("Um caminho sem cortes", "Tarefa 1 concluída!\n\n6 conjuntos de madeira recuperados\nPassagem testada e construída\n0 árvores cortadas\n1 ipê plantado\n\nLia vai levar você à Clareira das Águas. A próxima missão é recuperar o solo e irrigar quatro canteiros.", [["Seguir para a clareira", _next_chapter], ["Continuar explorando", _close_modal], ["Voltar ao menu", _menu]], "complete")
@@ -638,6 +743,8 @@ func _close_modal() -> void:
 	modal_kind = ""
 
 func _restart() -> void:
+	if task.stage == FirstTask.Stage.COMPLETE:
+		return
 	GameState.village_progress = {}
 	if persist_progress: GameState.save_game()
 	get_tree().reload_current_scene()
@@ -649,11 +756,10 @@ func _draw_actors() -> void:
 	for id in PACK_POSITIONS:
 		if not task.collected.has(id):
 			var pack: Vector2 = PACK_POSITIONS[id]
-			WorldProps.draw_planks(actors, pack)
 			if task.stage == FirstTask.Stage.COLLECT:
 				_marker(pack, "Tábuas")
 	if task.stage == FirstTask.Stage.MEET_LIA:
-		_marker(LIA_POSITION + Vector2(0, -33), "Lia")
+		_marker(lia_position + Vector2(0, -33), "Lia")
 	elif task.stage == FirstTask.Stage.INSPECT:
 		if not task.inspected.has("bank"): _marker(Vector2(900, 570), "Inspecionar")
 		if not task.inspected.has("support"): _marker(Vector2(780, 430), "Inspecionar")
@@ -666,12 +772,12 @@ func _draw_actors() -> void:
 	elif task.stage == FirstTask.Stage.PLANT:
 		_marker(PLANT_POSITION + Vector2(0, -16), ["Preparar", "Plantar", "Regar"][mini(tutorial_plot, 2)])
 	var nearby := cached_nearby
-	if not handoff_active and not nearby.is_empty() and dialogue.is_empty() and not is_instance_valid(planner) and not is_instance_valid(modal):
+	if not handoff_active and not field_action.active and not cutscene_active() and not nearby.is_empty() and dialogue.is_empty() and not is_instance_valid(planner) and not is_instance_valid(modal):
 		actors.draw_style_box(EcoTheme.panel(Color("f4eed2"), 4), Rect2(player_position + Vector2(-25, -67), Vector2(50, 24)))
 		actors.draw_string(EcoTheme.FONT, player_position + Vector2(-20, -50), "E", HORIZONTAL_ALIGNMENT_CENTER, 40, 16, EcoTheme.INK)
 
 func _marker(point: Vector2, text: String) -> void:
-	if handoff_active or field_action.active:
+	if handoff_active or field_action.active or cutscene_active():
 		return
 	actors.draw_colored_polygon(PackedVector2Array([point + Vector2(-7, -44), point + Vector2(7, -44), point + Vector2(0, -35)]), Color("fff3b4"))
 	actors.draw_string(EcoTheme.FONT, point + Vector2(-65, -52), text, HORIZONTAL_ALIGNMENT_CENTER, 130, 16, Color("254e3d"))
@@ -703,12 +809,21 @@ func _build_visuals() -> void:
 	prop_layer = Node2D.new()
 	add_child(prop_layer)
 	_rebuild_props()
+	if not world is RestorationWorld:
+		for id in PACK_POSITIONS:
+			var item := Node2D.new()
+			item.position = PACK_POSITIONS[id]
+			item.z_index = int(item.position.y)
+			item.draw.connect(WorldProps.draw_planks.bind(item, Vector2.ZERO))
+			pack_visuals[id] = item
+			add_child(item)
+		_sync_pack_visibility()
 	player_visual = Node2D.new()
 	player_visual.draw.connect(_draw_player_visual)
 	add_child(player_visual)
 	lia_visual = Node2D.new()
-	lia_visual.position = LIA_POSITION
-	lia_visual.z_index = int(LIA_POSITION.y)
+	lia_visual.position = lia_position
+	lia_visual.z_index = int(lia_position.y)
 	lia_visual.draw.connect(_draw_lia_visual)
 	add_child(lia_visual)
 
@@ -723,6 +838,11 @@ func _rebuild_props() -> void:
 		item.draw.connect(world.draw_prop.bind(item, prop))
 		prop_layer.add_child(item)
 
+func _sync_pack_visibility() -> void:
+	for id in pack_visuals:
+		var lifting: bool = field_action.active and field_action.kind == "pickup" and field_action.target == PACK_POSITIONS[id] and field_action.progress() >= 0.28
+		pack_visuals[id].visible = not task.collected.has(id) and not lifting
+
 func _sync_visuals() -> void:
 	if not is_instance_valid(player_visual):
 		return
@@ -735,12 +855,18 @@ func _sync_visuals() -> void:
 		last_player_frame = frame
 		last_player_facing = facing
 		last_equipped = task.has_backpack
+	lia_visual.position = lia_position.round()
+	lia_visual.z_index = int(lia_position.y)
 	var direction := Vector2.DOWN
-	var difference := player_position - LIA_POSITION
-	if difference.length() < 160:
+	var difference := player_position - lia_position
+	if lia_facing_override != Vector2.ZERO:
+		direction = lia_facing_override
+	elif difference.length() < 160:
 		direction = Vector2(signf(difference.x), 0) if absf(difference.x) > absf(difference.y) else Vector2(0, signf(difference.y))
-	if direction != last_lia_facing:
+	var lia_step := int(lia_walk_time * 8) % 4 if lia_walking else -1
+	if direction != last_lia_facing or lia_step != last_lia_step:
 		last_lia_facing = direction
+		last_lia_step = lia_step
 		lia_visual.queue_redraw()
 	var signature := hash([task.stage, task.collected.size(), cached_nearby.get("id", ""), dialogue.is_empty(), is_instance_valid(modal), is_instance_valid(planner), player_position if not cached_nearby.is_empty() else Vector2.ZERO, handoff_active, field_action.active, tutorial_plot, task.inspected.size()])
 	if signature != marker_signature:
@@ -749,18 +875,12 @@ func _sync_visuals() -> void:
 
 func _draw_player_visual() -> void:
 	if field_action.active:
-		field_action.draw(player_visual, task.has_backpack)
+		field_action.draw(player_visual, task.has_backpack, facing)
 		return
 	CharacterArt.draw_player(player_visual, Vector2.ZERO, facing, -1 if not walking else int(walk_time * 8) % 4, task.has_backpack)
-	if handoff_active and handoff_time > 1.0 and handoff_time < 2.25:
-		player_visual.draw_line(Vector2(-8, -22), Vector2(-12, -30), Color("d5a06c"), 3)
-		player_visual.draw_line(Vector2(8, -22), Vector2(12, -30), Color("d5a06c"), 3)
 
 func _draw_lia_visual() -> void:
-	CharacterArt.draw_lia(lia_visual, Vector2.ZERO, last_lia_facing)
-	if handoff_active and handoff_time < 1.45:
-		var toward := (player_position - LIA_POSITION).normalized()
-		lia_visual.draw_line(Vector2(0, -23), Vector2(0, -23) + toward * 19, Color("cda16e"), 4)
+	CharacterArt.draw_lia(lia_visual, Vector2.ZERO, last_lia_facing, last_lia_step)
 
 func _pickup_effect(point: Vector2, text: String, color: Color) -> void:
 	var effect := Node2D.new()
@@ -790,24 +910,228 @@ func _open_journal() -> void:
 	_show_modal("Diário de campo", _journal_text(), [["Voltar ao jogo", _close_modal]], "journal")
 
 func _open_map() -> void:
-	if is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty(): return
-	_show_modal("Mapa da região", "Você é o ponto amarelo. Lia e os objetos disponíveis aparecem em verde.", [["Voltar ao jogo", _close_modal]], "map")
+	if is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
+		return
+	var title := "Clareira das Águas" if world is RestorationWorld else "Vila do Ipê"
+	_show_modal(title, "", [["Fechar mapa", _close_modal]], "map")
 	var drawing := Control.new()
-	EcoTheme.place(drawing, Rect2(350, 235, 580, 260))
+	drawing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	EcoTheme.place(drawing, Rect2(341, 151, 598, 408))
 	modal.add_child(drawing)
-	drawing.draw.connect(func() -> void:
-		drawing.draw_rect(Rect2(0, 0, 580, 260), Color("577956"))
-		var scale_map := Vector2(560, 240) / world.bounds().size
-		var water_rects := [RestorationWorld.POND, RestorationWorld.WETLAND] if world is RestorationWorld else [VillageWorld.RIVER]
-		for water_rect in water_rects:
-			drawing.draw_rect(Rect2(Vector2(10, 10) + water_rect.position * scale_map, water_rect.size * scale_map), Color("79b7c6"))
-		for candidate in _interaction_candidates():
-			var point: Vector2 = Vector2(10, 10) + candidate.position * scale_map
-			drawing.draw_circle(point, 4, Color("b9d59b"))
-			if _map_name(candidate.id) != "Material":
-				drawing.draw_string(EcoTheme.FONT, point + Vector2(6, 1), _map_name(candidate.id), HORIZONTAL_ALIGNMENT_LEFT, 100, 11, Color("edf0d6"))
-		drawing.draw_circle(Vector2(10, 10) + player_position * scale_map, 6, Color("f2cf70")))
+	drawing.draw.connect(_draw_map.bind(drawing))
+
+func _draw_map(drawing: Control) -> void:
+	var clearing := world is RestorationWorld
+	var map_size := Vector2(598, 375)
+	var area := world.bounds().size
+	var scale_map := minf((map_size.x - 34) / area.x, (map_size.y - 20) / area.y)
+	var origin := (map_size - area * scale_map) * 0.5
+	var soil := Rect2(origin, area * scale_map)
+	var paper := Color("eee5cd")
+	var ink := Color("294a40")
+	drawing.draw_style_box(EcoTheme.panel(paper, 8), Rect2(Vector2.ZERO, map_size))
+	drawing.draw_rect(soil, Color("c7d4a8"))
+	for prop in world.props:
+		if prop.kind == "tree":
+			var tree: Vector2 = origin + prop.position * scale_map
+			drawing.draw_circle(tree, 5.0 if clearing else 6.0, Color("91ad83"), true, -1, true)
+	var trails: Array = RestorationWorld.CLEARING_TRAILS if clearing else VillageWorld.TRAILS
+	for trail in trails:
+		drawing.draw_style_box(EcoTheme.panel(Color("e0caa0"), 4), Rect2(origin + trail.position * scale_map, trail.size * scale_map))
+	var waters: Array = [RestorationWorld.POND, RestorationWorld.WETLAND] + RestorationWorld.STREAMS if clearing else [VillageWorld.RIVER]
+	for water in waters:
+		var river := Rect2(origin + water.position * scale_map, water.size * scale_map)
+		drawing.draw_rect(river, Color("76a8ad"))
+		drawing.draw_line(Vector2(river.get_center().x, river.position.y), Vector2(river.get_center().x, river.end.y), Color("a6c8c2"), 1, true)
+	if not clearing:
+		var bridge := VillageWorld.BRIDGE
+		var fill := Color("b08759") if task.bridge_built else Color("507681")
+		drawing.draw_rect(Rect2(origin + bridge.position * scale_map, bridge.size * scale_map), fill, task.bridge_built, 2)
+	var buildings: Array = [RestorationWorld.SHED, RestorationWorld.WORKSHOP] if clearing else VillageWorld.HOUSES
+	for house in buildings:
+		var roof := Rect2(origin + house.position * scale_map, house.size * scale_map)
+		drawing.draw_style_box(EcoTheme.panel(Color("9c6a56"), 4), roof)
+		drawing.draw_line(roof.position + Vector2(5, 5), roof.position + Vector2(roof.size.x - 5, 5), Color("b78569"), 2, true)
+	var locations: Array = [
+		["Abrigo", Vector2(724, 246)], ["Cisterna", Vector2(934, 340)],
+		["Oficina", Vector2(1950, 241)], ["Brejo", Vector2(2230, 882)],
+		["Saída", Vector2(435, 664)]
+	] if clearing else [
+		["Casa da praça", VillageWorld.HOUSES[0].get_center()],
+		["Oficina", VillageWorld.HOUSES[1].get_center()],
+		["Associação", VillageWorld.HOUSES[2].get_center()],
+		["Viveiro", VillageWorld.HOUSES[3].get_center()]
+	]
+	for location in locations:
+		_map_label(drawing, location[0], origin + location[1] * scale_map, ink)
+	for candidate in _interaction_candidates():
+		var id: String = candidate.id
+		if id.begins_with("sign:") or id == "lia":
+			continue
+		var point: Vector2 = origin + candidate.position * scale_map
+		drawing.draw_circle(point, 3, Color("577c5c"), true, -1, true)
+		var name := _map_name(id)
+		if not name.is_empty():
+			var label_x := -40.0 if clearing and point.x > 480 else 0.0
+			_map_label(drawing, name, point + Vector2(label_x, -13), ink)
+	var lia_dot := origin + lia_position * scale_map
+	drawing.draw_circle(lia_dot, 5, paper, true, -1, true)
+	drawing.draw_circle(lia_dot, 3, ink, true, -1, true)
+	var player_dot := origin + player_position * scale_map
+	drawing.draw_circle(player_dot, 8, ink, true, -1, true)
+	drawing.draw_circle(player_dot, 5, Color("ffdb79"), true, -1, true)
+	drawing.draw_rect(soil, Color("8fa88a"), false, 1)
+	drawing.draw_circle(Vector2(24, 394), 6, Color("d8a847"), true, -1, true)
+	drawing.draw_string(EcoTheme.FONT, Vector2(36, 399), "Você", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
+	drawing.draw_circle(Vector2(108, 394), 4, ink, true, -1, true)
+	drawing.draw_string(EcoTheme.FONT, Vector2(118, 399), "Lia", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
+	drawing.draw_circle(Vector2(184, 394), 4, Color("577c5c"), true, -1, true)
+	drawing.draw_string(EcoTheme.FONT, Vector2(195, 399), "Ponto de interesse", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
 
 func _map_name(id: String) -> String:
-	if id.begins_with("garden:"): return "Canteiro " + str(int(id.get_slice(":", 1)) + 1)
-	return {"lia": "Lia", "cistern": "Cisterna", "spring": "Água", "workshop": "Oficina", "bank": "Inspeção", "support": "Inspeção", "return": "Saída", "nursery": "Viveiro", "plant": "Canteiro", "board": "Projeto"}.get(id, "Material")
+	if id.begins_with("garden:"):
+		return "Muda " + str(int(id.get_slice(":", 1)) + 1)
+	return {"board": "Passagem", "plant": "Canteiro", "bank": "Cabeceira", "support": "Apoio"}.get(id, "")
+
+func _map_label(canvas: Control, text: String, center: Vector2, ink: Color) -> void:
+	var width := EcoTheme.DISPLAY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 12
+	var left := center - Vector2(width * 0.5, 9)
+	canvas.draw_style_box(EcoTheme.panel(Color("f7edd4"), 4), Rect2(left, Vector2(width, 18)))
+	canvas.draw_string(EcoTheme.DISPLAY, left + Vector2(6, 13), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
+
+# --- Cinema: cutscenes, título, chuva e luz do mundo ---------------------------------
+func _build_cinema() -> void:
+	tint = CanvasModulate.new()
+	tint.color = Color.WHITE
+	add_child(tint)
+	var sky := CanvasLayer.new()
+	sky.layer = 1
+	add_child(sky)
+	weather = Node2D.new()
+	weather.draw.connect(_draw_weather)
+	sky.add_child(weather)
+	cinema = CanvasLayer.new()
+	cinema.layer = 2
+	add_child(cinema)
+	for top in [true, false]:
+		var bar := ColorRect.new()
+		bar.color = Color("0b1410")
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.size = Vector2(1280, 0)
+		bar.position = Vector2(0, 0 if top else 720)
+		cinema.add_child(bar)
+		cinema_bars.append(bar)
+	cinema_title = EcoTheme.label("", 54, Color("fff5d8"))
+	cinema_sub = EcoTheme.label("", 24, Color("f2d38a"))
+	for title_label in [cinema_title, cinema_sub]:
+		title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_label.add_theme_color_override("font_shadow_color", Color(0.02, 0.06, 0.04, 0.9))
+		title_label.add_theme_constant_override("shadow_offset_y", 3)
+		title_label.add_theme_color_override("font_outline_color", Color(0.03, 0.08, 0.06, 0.8))
+		title_label.add_theme_constant_override("outline_size", 8)
+		title_label.modulate.a = 0
+		cinema.add_child(title_label)
+	EcoTheme.place(cinema_title, Rect2(0, 270, 1280, 70))
+	EcoTheme.place(cinema_sub, Rect2(0, 346, 1280, 36))
+	cinema_skip = EcoTheme.label("Esc  pular cena", 15, Color("cfd8c2"))
+	cinema_skip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	EcoTheme.place(cinema_skip, Rect2(980, 680, 280, 26))
+	cinema_skip.visible = false
+	cinema.add_child(cinema_skip)
+
+func play_cutscene(script: Array, done: Callable = Callable()) -> void:
+	if cutscene != null and cutscene.active:
+		return
+	_close_modal()
+	field_action.cancel()
+	_sync_pack_visibility()
+	toast_time = 0
+	cine_cam = camera.position
+	cine_zoom = camera.zoom.x
+	cutscene = Cutscene.new()
+	cutscene.start(self, script, done)
+
+func cutscene_active() -> bool:
+	return cutscene != null and cutscene.active
+
+func _cinema_enter() -> void:
+	hud_chrome_state.clear()
+	for node in hud_chrome:
+		hud_chrome_state.append(node.visible)
+		node.visible = false
+	toast_label.visible = false
+	cinema_skip.visible = true
+
+func _cinema_exit() -> void:
+	for i in hud_chrome.size():
+		if is_instance_valid(hud_chrome[i]): hud_chrome[i].visible = hud_chrome_state[i] if i < hud_chrome_state.size() else true
+	lia_walking = false
+	lia_facing_override = Vector2.ZERO
+	walking = false
+	cinema_skip.visible = false
+	cinema_title_time = cinema_title_duration
+	interaction_revision = -1
+	_update_hud()
+
+func _cinema_title(text: String, sub: String, duration: float) -> void:
+	cinema_title.text = text
+	cinema_sub.text = sub
+	cinema_title_time = 0
+	cinema_title_duration = duration
+
+func _update_cinema(delta: float) -> void:
+	var target := 64.0 if cutscene_active() else 0.0
+	for i in cinema_bars.size():
+		var bar := cinema_bars[i]
+		bar.size.y = move_toward(bar.size.y, target, delta * 220)
+		bar.position.y = 0 if i == 0 else 720 - bar.size.y
+	cinema_title_time = minf(cinema_title_time + delta, cinema_title_duration)
+	var fade := 0.0
+	if cinema_title_duration > 0:
+		fade = minf(smoothstep(0.0, 0.7, cinema_title_time), 1.0 - smoothstep(cinema_title_duration - 0.7, cinema_title_duration, cinema_title_time))
+	cinema_title.modulate.a = fade
+	cinema_sub.modulate.a = fade
+	rain_time += delta
+	rain_alpha = move_toward(rain_alpha, 1.0 if rain_on else 0.0, delta * 0.8)
+	weather.queue_redraw()
+
+func _abort_dialogue() -> void:
+	dialogue.clear()
+	dialogue_callback = Callable()
+	if is_instance_valid(dialogue_panel):
+		dialogue_panel.queue_free()
+
+func cine_actor(who: String, point: Vector2, direction: Vector2, moving: bool) -> void:
+	if who == "lia":
+		lia_position = point
+		lia_walking = moving
+		if moving: lia_walk_time += get_process_delta_time()
+		if direction != Vector2.ZERO: lia_facing_override = direction
+	else:
+		player_position = point
+		walking = moving
+		if moving: walk_time += get_process_delta_time()
+		if direction != Vector2.ZERO: facing = direction
+
+func cine_actor_position(who: String) -> Vector2:
+	return lia_position if who == "lia" else player_position
+
+func set_world_tint(color: Color) -> void:
+	tint.color = color
+
+func world_tint() -> Color:
+	return tint.color
+
+func set_rain(on: bool) -> void:
+	rain_on = on
+
+func _draw_weather() -> void:
+	if rain_alpha <= 0:
+		return
+	weather.draw_rect(Rect2(0, 0, 1280, 720), Color(0.12, 0.18, 0.24, 0.18 * rain_alpha))
+	for i in range(170):
+		var seed := float(i) * 12.9898
+		var x := fposmod(fposmod(sin(seed) * 43758.5, 1.0) * 1400.0 - rain_time * 140.0, 1400.0) - 60.0
+		var y := fmod(fposmod(cos(seed * 1.7) * 24634.6, 1.0) * 760.0 + rain_time * (620.0 + float(i % 5) * 60.0), 760.0) - 20.0
+		weather.draw_line(Vector2(x, y), Vector2(x - 6, y + 18), Color(0.80, 0.88, 0.95, 0.45 * rain_alpha), 1.5)

@@ -18,6 +18,7 @@ const SIGNS := [
 	{"position": Vector2(1112, 596), "text": "Viveiro  →"},
 ]
 const BEDS := [Rect2(1168, 640, 80, 40), Rect2(1408, 576, 80, 40), Rect2(1312, 608, 80, 72)]
+const TRAILS := [Rect2(64, 496, 928, 80), Rect2(400, 512, 80, 330), Rect2(242, 360, 61, 170), Rect2(688, 336, 80, 528), Rect2(288, 784, 624, 64), Rect2(1088, 512, 336, 64), Rect2(1216, 448, 96, 128), Rect2(1280, 560, 96, 152)]
 var props: Array[Dictionary] = []
 var bridge_built := false
 var planted := false
@@ -82,7 +83,9 @@ func can_stand(point: Vector2) -> bool:
 	return true
 
 func _draw() -> void:
-	draw_rect(WORLD, Color("8abc68"))
+	draw_rect(WORLD, Color("91b977"))
+	for patch in [Rect2(24, 32, 930, 260), Rect2(12, 890, 870, 230), Rect2(1120, 24, 480, 240), Rect2(1110, 730, 490, 370)]:
+		draw_style_box(EcoTheme.panel(Color("85ad6c"), 96), patch)
 	for y in range(0, 1088, 32):
 		for x in range(0, 1600, 32):
 			var noise := (x * 13 + y * 7) % 101
@@ -91,15 +94,19 @@ func _draw() -> void:
 				draw_rect(Rect2(x + 20, y + 22, 2, 4), Color("9bca79"))
 			if noise > 91 and x < 960:
 				_flower(Vector2(x + 12, y + 14), Color("f2dc91") if noise % 2 else Color("e4a196"))
-	for road in [Rect2(64, 496, 928, 80), Rect2(400, 352, 80, 512), Rect2(688, 336, 80, 528), Rect2(288, 784, 624, 64), Rect2(1088, 512, 336, 64), Rect2(1216, 448, 96, 128), Rect2(1280, 560, 96, 152)]:
-		_path(road)
-	for y in range(0, 1088, 32):
-		draw_rect(Rect2(976, y, 16, 32), Color("b3c783"))
-		draw_rect(Rect2(1088, y, 16, 32), Color("b3c783"))
-	draw_rect(RIVER, Color("65a9bf"))
-	for y in range(8, 1088, 32):
-		draw_rect(Rect2(1000 + y % 3 * 10, y, 28, 3), Color("a1d4ce"))
-		draw_rect(Rect2(1040, y + 16, 30, 2), Color("4a98b4"))
+	_paths(TRAILS)
+	for i in range(68):
+		var y := i * 16
+		var edge := (y * 17 + i * 3) % 7
+		draw_rect(Rect2(978 - edge, y, 14 + edge, 16), Color("a8b782"))
+		draw_rect(Rect2(1088, y, 14 + edge, 16), Color("a8b782"))
+	draw_rect(RIVER, Color("67a5b1"))
+	draw_rect(Rect2(992, 0, 8, 1088), Color("82b6b2"))
+	draw_rect(Rect2(1082, 0, 6, 1088), Color("558e9e"))
+	for i in range(54):
+		var y := float(i * 20) + 9
+		var x := float(1004 + (i * 47) % 57)
+		draw_rect(Rect2(x, y, float(10 + (i * 13) % 16), 2), Color("9bc9bf") if i % 3 else Color("5798a8"))
 	if bridge_built:
 		for x in range(976, 1104, 8):
 			draw_rect(Rect2(x, 512, 6, 64), Color("a87e4e"))
@@ -129,12 +136,18 @@ func _draw() -> void:
 		draw_rect(Rect2(1348, 638, 8, 20), Color("66523c"))
 		draw_rect(Rect2(1338, 644, 28, 5), Color("c1b383"))
 
-func _path(rect: Rect2) -> void:
-	draw_rect(rect.grow(4), Color("a9b57a"))
-	draw_rect(rect, Color("ddce99"))
-	for y in range(int(rect.position.y) + 12, int(rect.end.y), 24):
-		for x in range(int(rect.position.x) + 12, int(rect.end.x), 40):
-			draw_rect(Rect2(x, y, 4, 2), Color("c8b883"))
+func _paths(trails: Array) -> void:
+	for trail in trails:
+		draw_style_box(EcoTheme.panel(Color("a9ac77"), 16), trail.grow(5))
+	for trail in trails:
+		draw_style_box(EcoTheme.panel(Color("d9c89a"), 14), trail)
+	for trail in trails:
+		var along_x: bool = trail.size.x > trail.size.y
+		var length: float = trail.size.x if along_x else trail.size.y
+		for i in range(12, int(length) - 8, 21):
+			var offset := float((i * 13) % 21 - 10)
+			var point: Vector2 = trail.position + (Vector2(i, trail.size.y * 0.5 + offset) if along_x else Vector2(trail.size.x * 0.5 + offset, i))
+			draw_rect(Rect2(point, Vector2(3 + i % 3, 2)), Color("c4b386"))
 
 const HOUSE_ART := [preload("res://assets/world/house_plaza.svg"), preload("res://assets/world/house_workshop.svg"), preload("res://assets/world/house_association.svg"), preload("res://assets/world/house_nursery.svg")]
 
@@ -151,14 +164,15 @@ func _tree(base: Vector2, small: bool = false, yellow: bool = false, canvas: Can
 		canvas = self
 	var scale_factor := 0.75 if small else 1.0
 	canvas.draw_set_transform(base, 0, Vector2.ONE * scale_factor)
-	canvas.draw_rect(Rect2(-25, -8, 50, 16), Color(0.17, 0.3, 0.18, 0.15))
-	canvas.draw_rect(Rect2(-6, -34, 12, 38), Color("846a45"))
-	canvas.draw_rect(Rect2(-3, -26, 4, 28), Color("ae8e58"))
-	var crown := Color("c6b357") if yellow else Color("3e7950")
-	for leaf in [Rect2(-20, -78, 40, 15), Rect2(-32, -65, 64, 25), Rect2(-38, -45, 76, 24), Rect2(-28, -22, 56, 12)]:
-		canvas.draw_rect(leaf, crown)
-		canvas.draw_rect(Rect2(leaf.position + Vector2(5, 2), Vector2(leaf.size.x - 14, 5)), crown.lightened(0.18))
-	canvas.draw_rect(Rect2(-24, -54, 12, 7), Color("9bb26c") if not yellow else Color("eee19b"))
+	CharacterArt.draw_shadow(canvas, Vector2.ZERO)
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(-11, 4), Vector2(-5, -7), Vector2(-7, -38), Vector2(4, -42), Vector2(7, -8), Vector2(13, 3), Vector2(4, 1), Vector2(0, 5)]), Color("725635"))
+	canvas.draw_line(Vector2(-3, -30), Vector2(-2, 0), Color("a18150"), 3)
+	var crown := Color("bba44d") if yellow else Color("457851")
+	var outline := PackedVector2Array([Vector2(-35, -39), Vector2(-38, -50), Vector2(-30, -60), Vector2(-22, -62), Vector2(-17, -74), Vector2(-6, -79), Vector2(9, -78), Vector2(20, -72), Vector2(22, -64), Vector2(33, -60), Vector2(39, -49), Vector2(36, -36), Vector2(31, -32), Vector2(27, -22), Vector2(14, -17), Vector2(3, -20), Vector2(-8, -15), Vector2(-23, -18), Vector2(-30, -26), Vector2(-36, -30)])
+	canvas.draw_colored_polygon(outline, crown.darkened(0.27))
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(-32, -48), Vector2(-25, -57), Vector2(-15, -60), Vector2(-12, -71), Vector2(1, -75), Vector2(15, -71), Vector2(18, -62), Vector2(31, -55), Vector2(35, -44), Vector2(26, -35), Vector2(16, -36), Vector2(8, -30), Vector2(-5, -33), Vector2(-15, -29), Vector2(-26, -34)]), crown)
+	for patch in [Rect2(-20, -52, 11, 4), Rect2(-6, -66, 13, 5), Rect2(14, -51, 12, 4), Rect2(-6, -43, 9, 3), Rect2(-23, -44, 5, 3)]:
+		canvas.draw_rect(patch, crown.lightened(0.18))
 	canvas.draw_set_transform(Vector2.ZERO)
 
 func _flower(point: Vector2, color: Color) -> void:
@@ -168,9 +182,25 @@ func _flower(point: Vector2, color: Color) -> void:
 func _sign(point: Vector2, title: String, canvas: CanvasItem = null) -> void:
 	if canvas == null:
 		canvas = self
-	canvas.draw_rect(Rect2(point + Vector2(10, 0), Vector2(5, 22)), Color("8e744f"))
-	canvas.draw_rect(Rect2(point + Vector2(-4, -8), Vector2(110, 20)), Color("e4d6a0"))
-	canvas.draw_string(EcoTheme.FONT, point + Vector2(0, 6), title, HORIZONTAL_ALIGNMENT_LEFT, 110, 11, Color("405d45"))
+	var font_size := 12
+	var text_width := EcoTheme.DISPLAY.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	while text_width > 94 and font_size > 8:
+		font_size -= 1
+		text_width = EcoTheme.DISPLAY.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var width := clampf(text_width + 16, 60, 110)
+	var left := point + Vector2((104.0 - width) * 0.5, -10)
+	CharacterArt.draw_shadow(canvas, point + Vector2(52, 16))
+	for x in [15.0, 89.0]:
+		var post := left + Vector2(width * x / 104.0, 15)
+		canvas.draw_rect(Rect2(post, Vector2(5, 15)), Color("755438"))
+		canvas.draw_rect(Rect2(post, Vector2(2, 14)), Color("9e754a"))
+	canvas.draw_style_box(EcoTheme.panel(Color("554237"), 4), Rect2(left + Vector2(0, 2), Vector2(width, 23)))
+	canvas.draw_style_box(EcoTheme.panel(Color("35594a"), 4), Rect2(left, Vector2(width, 22)))
+	canvas.draw_line(left + Vector2(5, 2), left + Vector2(width - 5, 2), Color("79927a"), 1)
+	for x in [5.0, width - 5.0]:
+		canvas.draw_rect(Rect2(left + Vector2(x, 10), Vector2(2, 2)), Color("d2aa6e"))
+	var baseline := (22.0 - EcoTheme.DISPLAY.get_height(font_size)) * 0.5 + EcoTheme.DISPLAY.get_ascent(font_size)
+	canvas.draw_string(EcoTheme.DISPLAY, left + Vector2((width - text_width) * 0.5, baseline), title, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("f7ebcb"))
 
 func _bench(point: Vector2, canvas: CanvasItem = null) -> void:
 	if canvas == null:
@@ -199,6 +229,18 @@ func draw_prop(canvas: CanvasItem, prop: Dictionary) -> void:
 		"bin":
 			canvas.draw_rect(Rect2(point, Vector2(18, 26)), Color("667b65"))
 			canvas.draw_rect(Rect2(point + Vector2(-2, -2), Vector2(22, 5)), Color("456551"))
+		"drums":
+			for i in range(3):
+				var drum := point + Vector2(-22 + i * 17, -18 + (i % 2) * 4)
+				canvas.draw_rect(Rect2(drum, Vector2(15, 20)), Color("7f4f3a") if i != 1 else Color("5d6b70"))
+				canvas.draw_rect(Rect2(drum + Vector2(0, 5), Vector2(15, 2)), Color("a0715a"))
+				canvas.draw_rect(Rect2(drum + Vector2(0, 13), Vector2(15, 2)), Color("a0715a"))
+				canvas.draw_rect(Rect2(drum + Vector2(3, 2), Vector2(3, 3)), Color("b88b4c"))
+		"tires":
+			for i in range(4):
+				var tire := point + Vector2(-18 + (i % 2) * 20, -4 - (i / 2) * 9)
+				canvas.draw_circle(tire, 9, Color("2e3230"))
+				canvas.draw_circle(tire, 4, Color("6d7b5e"))
 
 func bounds() -> Rect2:
 	return WORLD

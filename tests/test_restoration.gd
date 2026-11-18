@@ -1,134 +1,237 @@
 extends SceneTree
+## Capítulo 2 — Águas Turvas: regras, save e uma partida completa com as cutscenes.
 var failures := 0
-const SOLUTION = preload("res://tests/campaign_solution.gd").IRRIGATION
+const SOLUTION = preload("res://tests/campaign_solution.gd")
 func _init() -> void:
 	call_deferred("run")
+
 func run() -> void:
+	logic()
+	await scene_playthrough()
+	print("FASE 2: %d falha(s)" % failures)
+	quit(failures)
+
+func logic() -> void:
 	var task := RestorationTask.new()
-	check(not task.collect("lata") and not task.plant(0), "fase 2 exige orientação antes de coletar e água antes de plantar")
+	check(task.sample(0) == -1 and not task.collect("lata"), "nada acontece antes da orientação")
 	task.begin()
+	check(task.stage == RestorationTask.Stage.INVESTIGATE and task.strips == 3, "investigação começa com três tiras")
+	check(RestorationTask.is_clean(RestorationTask.reading(2)) and not RestorationTask.is_clean(RestorationTask.reading(3)), "leituras mudam entre as estacas 3 e 4 (cano)")
+	check(not RestorationTask.is_clean(RestorationTask.reading(5)), "contaminação segue até a última estaca")
+	check(task.accuse("cano") == "no_evidence" and task.wrong_accusations == 0, "suspeito certo sem provas não conclui nem penaliza")
+	check(task.sample(SOLUTION.SAMPLES[0]) == RestorationTask.reading(3) and task.strips == 2, "amostra gasta uma tira e devolve leitura")
+	check(task.sample(SOLUTION.SAMPLES[0]) == -1 and task.strips == 2, "repetir amostra não gasta tira")
+	check(not task.has_evidence("cano"), "uma leitura suja só não prova a fonte")
+	task.sample(SOLUTION.SAMPLES[1])
+	check(task.has_evidence("cano") and not task.has_evidence("tambores") and not task.has_evidence("pneus"), "limpa acima e suja abaixo cercam apenas o cano")
+	check(task.accuse("pneus") == "wrong" and task.wrong_accusations == 1 and task.stage == RestorationTask.Stage.INVESTIGATE, "acusar o suspeito errado penaliza")
+	check(task.accuse("cano") == "confirmed" and task.stage == RestorationTask.Stage.CONTAIN, "fonte provada abre a contenção")
+	check(task.sample(0) == -1, "amostras encerram depois da descoberta")
+	var wide := RestorationTask.new()
+	wide.begin()
+	wide.sample(0)
+	wide.sample(5)
+	check(not wide.has_evidence("cano"), "intervalo que cerca dois suspeitos não é prova")
+	wide.sample(4)
+	check(wide.strips == 0 and wide.sample(2) == -1, "sem tiras não há amostra")
+	check(wide.refill_strips() and wide.strips == 2 and wide.strip_refills == 1 and not wide.refill_strips(), "abrigo repõe tiras uma vez por falta")
+	check(not task.collect("lata"), "limpeza só depois da contenção")
+	check(task.close_valve() and not task.close_valve(), "registro fecha uma vez")
+	check(task.place_barrier(0) and not task.place_barrier(0) and not task.place_barrier(7), "barreiras não duplicam nem aceitam índice inválido")
+	check(task.stage == RestorationTask.Stage.CONTAIN and task.place_barrier(1) and task.stage == RestorationTask.Stage.CLEAN, "registro e duas barreiras contêm o vazamento")
 	for id in RestorationTask.DEBRIS:
-		check(task.collect(id), "resíduo recolhido: " + id)
-	check(task.hose == 19 and not task.collect("lata"), "resíduos não duplicam mangueira")
-	check(task.repair_cistern() and task.hose == 17, "filtro reparado consome duas peças")
-	check(not task.repair_cistern(), "reparo não duplica benefícios")
-	check(not task.evaluate([]).ok, "rede vazia não irriga")
-	check(not task.evaluate([Vector2i(2, 1)]).ok, "raízes protegidas reprovam projeto")
-	check(not task.evaluate([Vector2i(-1, 0)]).ok and not task.evaluate(["errado"]).ok, "coordenadas inválidas rejeitadas")
-	check(not task.evaluate(SOLUTION + [SOLUTION[0]]).ok, "peças duplicadas rejeitadas")
-	check(not task.evaluate(SOLUTION.slice(0, 7)).ok, "precisa irrigar os quatro destinos")
-	check(task.evaluate(SOLUTION).ok and task.hose == 17, "teste não gasta mangueira")
-	check(not task.evaluate(SOLUTION + [Vector2i(0, 4)]).ok, "peças desconectadas reprovam projeto")
-	check(not task.evaluate(SOLUTION + [Vector2i(1, 1)]).ok, "rede acima do orçamento rejeitada")
-	var pressure := RestorationTask.new()
-	pressure.hose = 99
-	var long_route := [Vector2i(0,1),Vector2i(0,0),Vector2i(1,0),Vector2i(2,0),Vector2i(3,0),Vector2i(3,1),Vector2i(3,2),Vector2i(3,3),Vector2i(3,4),Vector2i(4,4),Vector2i(5,4),Vector2i(6,4),Vector2i(6,3),Vector2i(6,2),Vector2i(6,1),Vector2i(6,0),Vector2i(5,3),Vector2i(5,2)]
-	check(not pressure.evaluate(long_route).ok and pressure.evaluate(long_route).reached.size() < 4, "distância excessiva perde pressão mesmo com peças suficientes")
-	check(task.install(SOLUTION) and task.hose == 0, "rede instalada usa os dezessete trechos disponíveis")
-	check(not task.install(SOLUTION) and task.hose == 0, "não instala duas vezes")
-	check(not task.plant(0), "não rega canteiro sem muda")
-	check(task.prepare(0) and not task.sow(0, "Ingá"), "espécie deve combinar com solo")
-	check(task.sow(0, RestorationTask.SPECIES[0]), "espécie correta permite plantio")
-	check(task.plant(0) and not task.plant(0), "não planta duas vezes no mesmo canteiro")
+		task.collect(id)
+	check(task.hose == 31 and task.stage == RestorationTask.Stage.REPAIR, "resíduos rendem 31 trechos")
+	check(task.repair_cistern() and task.hose == 29, "filtro consome dois trechos")
+	var weak := task.evaluate(SOLUTION.CHEAPEST_WEAK)
+	check(not weak.ok and weak.cost == 22 and weak.message.begins_with("Pressão insuficiente"), "rota mais barata falha por pressão")
+	check(not task.evaluate([Vector2i(1, 4)]).ok and task.evaluate([Vector2i(1, 4)]).message.begins_with("Solo contaminado"), "solo contaminado bloqueia")
+	check(not task.evaluate([Vector2i(2, 2)]).ok, "raízes bloqueiam")
+	check(not task.evaluate(SOLUTION.IRRIGATION + [SOLUTION.IRRIGATION[0]]).ok and not task.evaluate(["x"]).ok, "peças inválidas rejeitadas")
+	var good := task.evaluate(SOLUTION.IRRIGATION)
+	check(good.ok and good.cost == 28 and task.hose == 29, "solução de dois troncos custa 28 e testar não gasta")
+	check(not task.evaluate(SOLUTION.IRRIGATION + [Vector2i(3, 3)]).ok, "peça solta reprova")
+	check(task.install(SOLUTION.IRRIGATION) and task.hose == 1 and not task.install(SOLUTION.IRRIGATION), "instalação usa 28 trechos uma vez")
 	var resumed := RestorationTask.new()
 	resumed.restore(task.snapshot())
-	check(resumed.hose == 0 and resumed.planted == [0] and resumed.stage == RestorationTask.Stage.PLANT, "checkpoint recupera rede, itens e plantio")
-	var corrupt := RestorationTask.new()
-	corrupt.restore({"version": 2, "started": true, "cleared": ["inventado", null], "installed": [[999, 0], [0, "erro"]], "planted": [999], "completed": true})
-	check(corrupt.stage == RestorationTask.Stage.CLEAN and corrupt.hose == 0, "save adulterado não libera progresso")
-	for i in range(1, 4):
+	check(resumed.stage == RestorationTask.Stage.PLANT and resumed.hose == 1 and resumed.wrong_accusations == 1 and resumed.barriers.size() == 2, "save v3 recupera investigação, contenção e rede")
+	var legacy := RestorationTask.new()
+	legacy.restore({"version": 2, "started": true, "cleared": ["lata"]})
+	check(legacy.stage == RestorationTask.Stage.BRIEFING, "save da versão anterior recomeça o capítulo novo")
+	var forged := RestorationTask.new()
+	forged.restore({"version": 3, "started": true, "sampled": [99, "x"], "source_found": true, "valve": true, "barriers": [0, 1], "cleared": RestorationTask.DEBRIS.keys(), "completed": true})
+	check(forged.stage == RestorationTask.Stage.INVESTIGATE, "save adulterado sem provas não libera etapas")
+	for i in range(4):
 		task.prepare(i)
 		task.sow(i, RestorationTask.SPECIES[i])
-		if task.water == 0:
-			check(not task.plant(i), "regador vazio impede rega")
-			task.refill()
+		if task.water == 0: task.refill()
 		task.plant(i)
-	check(task.finish() and not task.finish(), "conclusão exige os quatro canteiros e só ocorre uma vez")
+	check(task.stage == RestorationTask.Stage.REPORT and task.finish() and not task.finish(), "quatro canteiros levam ao relatório final")
+	check(task.rating() == 2, "erro de registro custa uma estrela")
+	var perfect := RestorationTask.new()
+	check(perfect.rating() == 3, "sem penalidades vale três estrelas")
+	perfect.strip_refills = 1
+	perfect.wrong_accusations = 2
+	perfect.design_tests = 9
+	check(perfect.rating() == 1, "nota mínima é uma estrela")
+
+func run_cutscene(scene, limit := 900) -> bool:
+	var frames := 0
+	while scene.cutscene_active() and frames < limit:
+		if not scene.dialogue.is_empty():
+			scene._advance_dialogue()
+		scene._process(0.1)
+		frames += 1
+	return not scene.cutscene_active()
+
+func scene_playthrough() -> void:
 	var scene = load("res://scenes/restoration.tscn").instantiate()
 	scene.persist_progress = false
 	root.add_child(scene)
 	await process_frame
-	check(scene.task.has_backpack and scene.task.has_seed_kit, "segunda fase preserva equipamentos da primeira")
-	var reachable := flood(scene)
-	var targets: Array = [Vector2(540, 560), RestorationWorld.CISTERN + Vector2(0, 65)]
-	targets.append_array(scene.DEBRIS_POSITIONS.values())
-	for garden in RestorationWorld.GARDENS:
-		targets.append(garden + Vector2(0, 65))
-	for target in targets:
-		check(near(reachable, target), "objetivo acessível na clareira: " + str(target))
-	check(not scene.world.can_stand(RestorationWorld.POND.get_center()), "lago impede atravessar água")
-	check(not scene.world.can_stand(RestorationWorld.SHED.get_center()), "abrigo tem colisão")
-	scene.player_position = Vector2(540, 560)
+	check(scene.cutscene_active() and scene.recovery.stage == RestorationTask.Stage.BRIEFING, "capítulo abre com cutscene")
+	check(not scene.objective_label.visible and not scene.backpack_button.visible, "HUD sai de cena durante a cutscene")
 	scene.interact()
-	while not scene.dialogue.is_empty(): scene._advance_dialogue()
-	check(scene.recovery.stage == RestorationTask.Stage.CLEAN, "Lia explica a segunda missão")
+	check(scene.modal == null and scene.field_action.active == false, "interações ficam bloqueadas na cutscene")
+	check(run_cutscene(scene), "abertura termina avançando diálogos")
+	check(scene.recovery.stage == RestorationTask.Stage.INVESTIGATE and scene.lia_position == scene.CAMP, "Lia chega ao acampamento e a investigação começa")
+	check(scene.objective_label.visible and scene.player_position.distance_to(Vector2(440, 560)) < 1, "HUD volta e o jogador termina na entrada")
+	check(scene.cinema_bars[0].size.y > 0, "barras de cinema recolhem aos poucos")
+	for i in range(20): scene._process(0.05)
+	check(scene.cinema_bars[0].size.y == 0, "barras somem depois da cena")
+	scene.queue_free()
+	await process_frame
+	scene = load("res://scenes/restoration.tscn").instantiate()
+	scene.persist_progress = false
+	root.add_child(scene)
+	await process_frame
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	scene._input(escape)
+	check(not scene.cutscene_active() and scene.recovery.stage == RestorationTask.Stage.INVESTIGATE and scene.dialogue.is_empty(), "Esc pula a abertura sem perder o progresso")
+	var reachable := flood(scene)
+	var targets: Array = [scene.CAMP + Vector2(0, 50), RestorationWorld.CISTERN + Vector2(0, 65), RestorationWorld.STRIP_POINT]
+	targets.append_array(scene.DEBRIS_POSITIONS.values())
+	targets.append_array(RestorationWorld.SUSPECT_POINTS.values())
+	targets.append_array(RestorationWorld.BARRIER_POINTS)
+	for i in RestorationTask.SAMPLE_Y.size(): targets.append(scene._sample_point(i))
+	for garden in RestorationWorld.GARDENS: targets.append(garden + Vector2(0, 65))
+	for target in targets:
+		check(near(reachable, target), "objetivo acessível: " + str(target))
+	for stream in RestorationWorld.STREAMS:
+		check(not scene.world.can_stand(stream.get_center()), "córrego bloqueia a passagem")
+	check(not scene.world.can_stand(RestorationWorld.WORKSHOP.get_center()), "oficina tem colisão")
+	for index in SOLUTION.SAMPLES:
+		scene.player_position = scene._sample_point(index)
+		scene.interact()
+		check(scene.field_action.kind == "inspect", "coleta anima a amostra %d" % (index + 1))
+		scene.field_action.advance(3)
+	check(scene.recovery.sampled.size() == 2 and scene.recovery.strips == 1, "duas amostras registradas")
+	scene._open_journal()
+	check(scene.modal_kind == "journal" and scene.modal.get_child_count() == 3, "diário mostra o laudo do córrego")
+	scene._close_modal()
+	scene.player_position = RestorationWorld.SUSPECT_POINTS.tambores + Vector2(0, 30)
+	scene.interact()
+	check(scene.modal_kind == "suspect", "examinar suspeito abre a ficha")
+	scene._close_modal()
+	scene.player_position = RestorationWorld.SUSPECT_POINTS.cano + Vector2(-30, 30)
+	scene.interact()
+	scene._accuse("cano")
+	check(scene.cutscene_active() and scene.recovery.stage == RestorationTask.Stage.CONTAIN, "registrar o cano dispara a descoberta")
+	check(run_cutscene(scene), "cena da descoberta termina")
+	check(scene.recovery.wrong_accusations == 0, "investigação limpa sem penalidade")
+	scene.player_position = RestorationWorld.SUSPECT_POINTS.cano + Vector2(-30, 30)
+	scene.interact()
+	check(scene.field_action.kind == "repair", "fechar registro é uma ação física")
+	scene.field_action.advance(3)
+	for i in RestorationTask.BARRIER_COUNT:
+		scene.player_position = RestorationWorld.BARRIER_POINTS[i] + Vector2(-20, 0)
+		scene.interact()
+		scene.field_action.advance(3)
+	check(scene.recovery.stage == RestorationTask.Stage.CLEAN and scene.cutscene_active(), "contenção completa anima a água clareando")
+	check(run_cutscene(scene) and is_equal_approx(scene.world.pollution, 0.45), "córrego fica menos poluído após a contenção")
 	for id in scene.DEBRIS_POSITIONS:
 		scene.player_position = scene.DEBRIS_POSITIONS[id]
 		scene.interact()
 		scene.field_action.advance(3)
 	scene.player_position = RestorationWorld.CISTERN + Vector2(0, 65)
 	scene.interact()
-	check(scene.field_action.kind == "repair", "cisterna exige reparo físico")
 	scene.field_action.advance(3)
 	scene.interact()
-	check(scene.planner is IrrigationPlanner, "cisterna abre planejador de irrigação")
-	for cell in SOLUTION: scene.planner._toggle_cell(cell)
+	check(scene.planner is IrrigationPlanner, "cisterna abre o planejador")
+	for cell in SOLUTION.CHEAPEST_WEAK: scene.planner._toggle_cell(cell)
 	scene.planner._test()
-	check(scene.recovery.hose == 17 and scene.planner.testing, "água simulada antes de gastar materiais")
-	for i in range(65): scene.planner._process(0.1)
-	check(scene.planner.approved, "água alcança os quatro canteiros na simulação")
+	for i in range(80): scene.planner._process(0.1)
+	check(not scene.planner.approved and scene.planner.last_distances.has(Vector2i(5, 2)), "teste mostra a pressão fraca")
+	scene.planner._reset()
+	for cell in SOLUTION.IRRIGATION: scene.planner._toggle_cell(cell)
+	scene.planner._toggle_cell(Vector2i(1, 4))
+	check(not scene.planner.selected.has(Vector2i(1, 4)), "planejador recusa solo contaminado")
+	scene.planner._test()
+	for i in range(80): scene.planner._process(0.1)
+	check(scene.planner.approved and scene.recovery.design_tests == 2, "solução aprovada no segundo teste")
 	scene.planner._apply()
-	check(scene.world.irrigated and scene.recovery.hose == 0, "instalação muda o mundo")
+	check(scene.world.irrigated and scene.recovery.hose == 1, "rede instalada")
 	for i in range(4):
 		scene.player_position = RestorationWorld.GARDENS[i] + Vector2(0, 54)
 		scene.interact()
-		check(scene.field_action.active and scene.field_action.kind == "dig", "preparo anima canteiro " + str(i))
 		scene.field_action.advance(3)
 		scene.interact()
-		check(scene.modal_kind == "seeds", "plantio exige escolha de espécie")
 		scene._select_seed(i, RestorationTask.SPECIES[i])
 		scene.field_action.advance(3)
 		if scene.recovery.water == 0:
 			scene.player_position = RestorationWorld.CISTERN + Vector2(0, 65)
 			scene.interact()
 			scene.field_action.advance(3)
-		scene.player_position = RestorationWorld.GARDENS[i] + Vector2(0, 54)
+			scene.player_position = RestorationWorld.GARDENS[i] + Vector2(0, 54)
 		scene.interact()
 		scene.field_action.advance(3)
-	check(scene.world.recovered.size() == 4 and scene.recovery.stage == RestorationTask.Stage.REPORT, "quatro canteiros preparados, plantados e regados")
+	check(scene.recovery.stage == RestorationTask.Stage.REPORT, "quatro canteiros recuperados")
+	check(run_cutscene(scene), "trovão anuncia o temporal")
 	var gs := root.get_node("GameState")
 	var old_completed: bool = gs.restoration_completed
-	scene.player_position = Vector2(540, 560)
+	scene.player_position = scene.lia_position + Vector2(-40, 30)
 	scene.interact()
-	while not scene.dialogue.is_empty(): scene._advance_dialogue()
-	check(scene.recovery.stage == RestorationTask.Stage.COMPLETE and scene.modal_kind == "complete", "segunda missão termina com diálogo e resultado")
+	check(scene.cutscene_active(), "Lia dispara a cena do temporal")
+	var saw_rain := false
+	var frames := 0
+	while scene.cutscene_active() and frames < 900:
+		if not scene.dialogue.is_empty(): scene._advance_dialogue()
+		scene._process(0.1)
+		saw_rain = saw_rain or scene.rain_on
+		frames += 1
+	check(saw_rain and not scene.rain_on, "chuva começa e para durante a cena")
+	check(is_zero_approx(scene.world.pollution) and is_equal_approx(scene.world.bloom, 1.0), "córrego limpo e canteiros floridos")
+	check(scene.recovery.stage == RestorationTask.Stage.COMPLETE and scene.modal_kind == "complete", "capítulo termina com a avaliação")
+	check(scene.recovery.rating() == 3, "partida eficiente ganha três estrelas")
 	gs.restoration_completed = old_completed
 	scene._close_modal()
-	scene.field_action.active = false
 	scene._process(0.016)
 	var redraws: int = scene.visual_redraws
 	for i in range(600): scene._process(0.016)
 	check(scene.visual_redraws == redraws, "600 quadros parado não redesenham o personagem")
 	scene.queue_free()
 	await process_frame
-	print("FASE 2: %d falha(s)" % failures)
-	quit(failures)
+
 func flood(scene: Node) -> Dictionary:
-	var start := Vector2i(11, 14)
+	var start := Vector2i(22, 28)
 	var queue: Array[Vector2i] = [start]
 	var found := {start: true}
 	while not queue.is_empty():
 		var current: Vector2i = queue.pop_front()
 		for direction in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			var next: Vector2i = current + direction
-			if not found.has(next) and scene.can_stand(Vector2(next) * 40):
+			if not found.has(next) and scene.can_stand(Vector2(next) * 20):
 				found[next] = true
 				queue.append(next)
 	return found
+
 func near(points: Dictionary, target: Vector2) -> bool:
 	for point in points:
-		if (Vector2(point) * 40).distance_to(target) < 65: return true
+		if (Vector2(point) * 20).distance_to(target) < 65: return true
 	return false
+
 func check(condition: bool, message: String) -> void:
 	if condition: print("  ✓ " + message)
 	else:
