@@ -154,7 +154,7 @@ Fonte Outfit: licença SIL OFL em `assets/fonts/OFL.txt`.
 
 Equipe: Igor Romero Guerra, João Gabriel Leite Borges, Pedro Maia Araujo Costa e Vinni Lorenzo Gomes.
 
-## Música de fundo
+## Áudio
 
 O menu, a Vila do Ipê e a Clareira das Águas têm trilhas em loop com transições suaves. Em Opções, use o interruptor **Música** e o slider **Volume da música**; as preferências são salvas separadamente do progresso. Na vila, diálogos e modais usam um arranjo sem melodia; na clareira, a música fica mais baixa durante os diálogos.
 
@@ -162,3 +162,23 @@ O menu, a Vila do Ipê e a Clareira das Águas têm trilhas em loop com transiç
 - Pelican Breeze — An Evening at the Bar, por Agavius (CC0)
 
 Licenças, durações, preparação do loop do menu e validação: [créditos musicais](docs/CREDITOS.md). Testes adicionais: `godot --headless --path . -s res://tests/test_audio.gd`.
+
+### Clima e ambiência (também para a Fase 3)
+
+A chuva é sintetizada continuamente pelo jogo, sem gravações ou downloads: ruído colorido estéreo, respingos e pingos graves, com variação lenta aleatória. Não há um loop curto que se repete. **Volume do ambiente** nas Opções ajusta o bus Ambience e fica salvo em `user://settings.cfg`; o controle geral **Som** também silencia a ambiência. Música e ambiente têm volumes independentes.
+
+Uma cena futura pode manter chuva durante a fase inteira:
+
+```gdscript
+func _ready() -> void:
+    AudioManager.play_music("clareira_firefly_night")
+    # clima, intensidade, fade em segundos, cutoff em Hz, redução em dB, trovões
+    AudioManager.set_weather("rain", 0.7, 2.0, 4000.0, -3.0, false)
+    tree_exiting.connect(AudioManager.set_weather.bind("clear"))
+```
+
+`set_weather(kind, intensity=-1, fade_s=1.25, cutoff_hz=3600, music_db=-4, thunder=false)` aceita `clear`, `drizzle`, `rain` e `storm`. Sem intensidade explícita, os três presets chuvosos usam 0,3 / 0,65 / 1; um valor explícito entre 0 e 1 substitui o preset. Cutoff e redução são os valores na intensidade máxima e entram gradualmente com a chuva. Para chuva longa, prefira cutoff entre 3600–6000 Hz e redução entre −2 e −4 dB; a vila usa o arranjo calmo preservando sua posição. Trovões são opcionais, baixos, com envelope de seis segundos e intervalos aleatórios de 35–95 segundos.
+
+`set_weather("clear")` encerra suavemente e desliga o player/gerador; a limpeza deve acontecer ao sair de qualquer cena que ativar clima. A exploração já conecta essa limpeza, e subclasses podem ativar o clima depois de `super._ready()`. Trocar apenas a música não cancela o clima. Para a cutscene atual, `set_rain(true/false)` usa intensidade máxima, a mesma velocidade de `rain_alpha` (0,8/s), cutoff de 1200 Hz e redução de 8 dB; pular a cena aplica o passo final de chuva desligada.
+
+[Amostra original de oito segundos](docs/previews/audio/chuva-amostra.wav). Para regenerar: `godot --headless --path . -s res://tests/test_audio.gd -- --rain-sample-only`. O runner `tools/run_tests.sh` inclui os testes de clima no grupo ÁUDIO.
