@@ -34,7 +34,7 @@ func logic() -> void:
 	check(not wide.has_evidence("cano"), "intervalo que cerca dois suspeitos não é prova")
 	wide.sample(4)
 	check(wide.strips == 0 and wide.sample(2) == -1, "sem tiras não há amostra")
-	check(wide.refill_strips() and wide.strips == 2 and wide.strip_refills == 1 and not wide.refill_strips(), "abrigo repõe tiras uma vez por falta")
+	check(wide.refill_strips() and wide.strips == RestorationTask.REFILL_STRIPS and wide.strips == 3 and wide.strip_refills == 1 and not wide.refill_strips(), "abrigo repõe 3 tiras uma vez por falta")
 	check(not task.collect("lata"), "limpeza só depois da contenção")
 	check(task.close_valve() and not task.close_valve(), "registro fecha uma vez")
 	check(task.place_barrier(0) and not task.place_barrier(0) and not task.place_barrier(7), "barreiras não duplicam nem aceitam índice inválido")

@@ -13,7 +13,7 @@ const SUSPECTS := {"tambores": 330, "cano": 640, "pneus": 1230}
 const SUSPECT_NAMES := {"tambores": "Tambores da oficina", "cano": "Cano de drenagem", "pneus": "Pilha de pneus"}
 const SOURCE_SUSPECT := "cano"
 const START_STRIPS := 3
-const REFILL_STRIPS := 2
+const REFILL_STRIPS := 3
 const CLEAN_LIMIT := 20
 
 # --- Rede de irrigação: 8×6, pressão e orçamento verificados por solver ----------------
