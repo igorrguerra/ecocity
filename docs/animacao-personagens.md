@@ -55,9 +55,9 @@ coluna `0` (passo < 0) ou `1 + passo % 4`. Correr (Shift) usa o mesmo ciclo mais
 
 ## Ações do jogador
 
-`assets/art/player_actions.png` e `assets/art/player_actions_sem_mochila.png` — 352 × 192 px,
-11 colunas × 4 linhas (baixo, esquerda, direita, cima). Diagonais usam o eixo dominante
-(`CharacterArt.cardinal`).
+`assets/art/player_actions.png` e `assets/art/player_actions_sem_mochila.png` — 672 × 192 px,
+21 colunas × 4 linhas (baixo, esquerda, direita, cima). Diagonais usam o eixo dominante
+(`CharacterArt.cardinal`). As colunas 0–10 são as mesmas, pixel a pixel, da versão anterior.
 
 | Coluna | Nome | Pose |
 |---|---|---|
@@ -71,35 +71,78 @@ coluna `0` (passo < 0) ou `1 + passo % 4`. Correr (Shift) usa o mesmo ciclo mais
 | 7 | `water_0` | segura o regador à frente |
 | 8 | `water_1` | regador inclinado, despejando |
 | 9 | `kneel_0` | ajoelhado, mãos à frente |
-| 10 | `kneel_1` | ajoelhado, mãos no chão (plantar/colocar barreira) |
+| 10 | `kneel_1` | ajoelhado, mãos no chão |
+| 11 | `squat_0` | agachado, mãos à altura do peito (prancheta, frasco, regador no chão) |
+| 12 | `squat_1` | agachado, mão da frente desce (anotar, abrir tampa) |
+| 13 | `reel_0` | agachado, mão no alto do círculo (enrolar mangueira, girar chave) |
+| 14 | `reel_1` | agachado, mão embaixo do círculo |
+| 15 | `turn_0` | em pé, mãos no volante: uma em cima, outra embaixo |
+| 16 | `turn_1` | idem, mãos trocadas e corpo 1 px abaixo (girando) |
+| 17 | `saw_0` | serrote empurrado, braço estendido |
+| 18 | `saw_1` | serrote puxado, braço recolhido |
+| 19 | `reach_0` | ajoelhado na margem, braços estendidos à frente (barreira, frasco) |
+| 20 | `dig_foot` | pé da frente sobre a lâmina da pá, mãos no cabo |
 
 `CharacterArt.ACTION_HANDS[linha][coluna]` guarda o ponto da mão de cada quadro, relativo ao pé
-(o gerador também grava `assets/art/player_actions_hands.json`). `FieldAction` desenha pá, martelo,
-regador, muda, barreira, prancheta, tábuas e mangueira (`WorldProps`) presos a esse ponto; de
-costas o item é desenhado atrás do corpo, nas demais direções na frente.
+(o gerador também grava `assets/art/player_actions_hands.json`; de frente/costas é o ponto médio
+das duas mãos). `FieldAction` desenha os itens (`WorldProps`) presos a esse ponto; de costas o item
+e os efeitos são desenhados atrás do corpo, nas demais direções na frente.
 
 ## Ações no jogo (`scripts/exploration/field_action.gd`)
 
-| Ação | Quadros |
-|---|---|
-| pegar tábuas / recolher resíduo | `pickup_0 → 1 → 2 → 3`; o item sai do chão em `GRAB_AT` (45 % do gesto) |
-| cavar / reparar | `tool_0 → 1 → 2` repetido 3× (cavar) ou 4× (reparar) |
-| inspecionar | `tool_1` com a prancheta |
-| regar | `water_0`, `water_1` despejando, `water_0` |
-| plantar / barreira | `pickup_0 → kneel_0 → kneel_1` |
+Cada kind tem a própria sequência de quadros (`frame()`), o item na mão em cada fase
+(`held_item()`) e efeitos no chão/água. O resultado é aplicado só no fim; Esc cancela sem gastar nada.
+
+| Kind | Onde | Duração | O que mostra |
+|---|---|---|---|
+| `pickup` | tábuas (M1) | 1,1 s | `pickup_0 → 1 → 2 → 3`; as tábuas saem do chão em `GRAB_AT` (45 %) e vão junto ao corpo |
+| `salvage` | depósitos de resíduos (M2) | 1,4 s | agacha, mãos no monte; em 35 % o saco desliza para o lado e a mangueira solta vai sendo enrolada (`reel_0/1` 4×, rolo girando e crescendo); levanta com o rolo |
+| `barrier` | estacas do córrego (M2) | 1,5 s | feixe da barreira junto ao quadril (também durante os passos), ajoelha na margem, `reach_0` estende a barreira que sai das mãos e assenta na água (respingo e ondas), `kneel_1` firma a corda |
+| `inspect` | apoios da ponte (M1) | 1,5 s | agacha com a prancheta; o lápis corre pelas linhas e as anotações vão se enchendo (`squat_0/1` 5×) |
+| `repair` | bancada da oficina (M1) | 2,2 s | três marteladas na tábua (`tool_0 → tool_1`, lascas) e três passadas de serrote (`saw_0/1`, serragem caindo) |
+| `valve` | registro do cano (M2) | 2,0 s | segura o volante com as duas mãos e gira (`turn_0/1` 4×, raios girando, corpo balança 1 px, risquinhos de rangido) |
+| `filter` | filtro da cisterna (M2) | 2,2 s | abre a tampa, ergue o refil sujo e o deixa ao lado, encaixa o refil limpo e aperta com a chave (`reel_0/1`) |
+| `dig` | preparar solo | 1,8 s | ergue a pá, pisa na lâmina (`dig_foot`) e alavanca (`tool_2`) 3×; terra voando e cova crescendo |
+| `plant` | plantar | 2,0 s | ajoelha, cava a cova com a mão (terra espirrando), segura a muda da espécie escolhida (`WorldProps.draw_seedling`, lida do callback; ipê no tutorial), põe na cova e aperta a terra |
+| `water` | regar canteiros | 1,6 s | regador inclina aos poucos e balança, fio de gotas, respingos e terra escurecendo |
+| `fill` | torneira da cisterna (M2) | 1,6 s | agacha com o regador sob a torneira, a água sobe dentro dele, segura pela alça e levanta pesado (corpo desce 1 px, pingos) |
+| `sample` | estacas de coleta (M2) | 1,4 s | ajoelha na margem, mergulha o frasco (ondas), ergue o frasco cheio de água turva e o observa |
 
 Antes do gesto o jogador dá alguns passos (até 0,45 s, com colisão) para o alvo ficar ao alcance
-das mãos. O resultado continua sendo aplicado só no fim; Esc cancela em qualquer momento sem gastar
-nem recolher nada, e a barra de progresso é a mesma.
+das mãos. A barra de progresso é discreta, acima da cabeça (22 × 3 px), para não cobrir mãos,
+itens nem o chão à frente.
+
+### Manter a pose enquanto uma janela está aberta (`hold` / `release`)
+
+```gdscript
+# restoration.gd: o gesto "sample" termina em _open_sampler, que abre o minijogo de coleta
+# e chama _hold_sample_pose(true); fechar/cancelar/terminar chama _hold_sample_pose(false).
+field_action.hold("sample")   # ou hold() para repetir o último kind; hold(kind, ponto) troca o alvo
+# ... minigame aberto: o jogador continua ajoelhado com o frasco à frente ...
+field_action.release()        # ao fechar a janela
+```
+
+`hold()` deixa a ação ativa sem prazo nem callback, congelada em `FieldAction.HOLD_AT[kind]`
+(amostra: 80 %, frasco cheio erguido) com um balanço leve; a barra some. Como `active` fica
+verdadeiro, o jogador não anda nem interage, e Esc no mundo chama `cancel()`, que também solta a
+pose. `holding` informa se a pose está mantida.
 
 ## Prévias
 
-`docs/previews/animacao/` — tiras ampliadas 4× (nearest) e GIFs, antes e depois:
-`pegar-do-chao`, `cavar`, `regar`, `plantar`, `reparar`, `barreira`, `recolher-residuo`
-(linhas: direita, baixo, cima) e `andar-8-direcoes-jogador` / `-lia` (linhas na ordem da planilha: baixo, esquerda, direita, cima, baixo-esquerda, baixo-direita, cima-esquerda, cima-direita; colunas parado + 4 passos). Regerar com sessão gráfica:
+`docs/previews/animacao/` — tiras ampliadas 4× (nearest) e GIFs, antes e depois.
+
+Interações (`interacoes-<nome>-antes.png`, `-depois.png`, `-antes-depois.png` e `interacoes-<nome>.gif`)
+para `pickup`, `salvage`, `barrier`, `inspect`, `repair-bancada`, `valve`, `filter`, `dig`, `plant`,
+`water`, `fill` e `sample`. "Depois" tem as linhas direita, esquerda, baixo e cima; "antes" e
+"antes-depois" mostram direita e baixo, com 10 instantes do gesto. O "antes" usa
+`tests/preview_previous_action.gd` (cópia do desenho anterior) com o kind que era usado
+(`repair` para registro e filtro, `water` para encher o regador, `inspect` para a amostra).
+Regerar fora da tela (não abre janela visível) e montar os GIFs:
 
 ```sh
-Godot --path . -s res://tests/capture_animation_strips.gd
+Godot --path . --position -10000,-10000 --resolution 1280x720 -s res://tests/capture_interactions.gd
+py tests/make_interaction_gifs.py
 ```
 
-O "antes" usa `tests/preview_legacy_action.gd`, cópia do desenho anterior de `field_action.gd`.
+Versão anterior: `pegar-do-chao`, `cavar`, `regar`, `plantar`, `reparar`, `barreira`, `recolher-residuo`
+(linhas: direita, baixo, cima) e `andar-8-direcoes-jogador` / `-lia` (linhas na ordem da planilha: baixo, esquerda, direita, cima, baixo-esquerda, baixo-direita, cima-esquerda, cima-direita; colunas parado + 4 passos), com `tests/capture_animation_strips.gd` e `tests/preview_legacy_action.gd`.

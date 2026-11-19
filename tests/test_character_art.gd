@@ -11,7 +11,7 @@ func _init() -> void:
 	for sheet in [CharacterArt.PLAYER_WALK, CharacterArt.PLAYER_WALK_BARE, CharacterArt.LIA_WALK]:
 		check(sheet.get_size() == Vector2(160, 384), "caminhada 5 × 8 quadros de 32×48: " + sheet.resource_path.get_file())
 	for sheet in [CharacterArt.PLAYER_ACTIONS, CharacterArt.PLAYER_ACTIONS_BARE]:
-		check(sheet.get_size() == Vector2(32 * CharacterArt.ACTION_COLUMNS.size(), 192), "ações 11 × 4 quadros: " + sheet.resource_path.get_file())
+		check(sheet.get_size() == Vector2(32 * CharacterArt.ACTION_COLUMNS.size(), 192), "ações %d × 4 quadros: %s" % [CharacterArt.ACTION_COLUMNS.size(), sheet.resource_path.get_file()])
 	check(CharacterArt.player_texture(true) == CharacterArt.PLAYER_WALK, "equipar mochila usa a caminhada com mochila")
 	check(CharacterArt.player_texture(false) == CharacterArt.PLAYER_WALK_BARE, "sem equipamento usa a caminhada sem mochila")
 	check(CharacterArt.player_texture(false).get_image().get_data() != CharacterArt.PLAYER_WALK.get_image().get_data(), "versão sem mochila tem pixels diferentes")
