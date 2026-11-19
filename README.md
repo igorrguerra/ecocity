@@ -79,17 +79,19 @@ As quatro casas ativas estão em `assets/world/house_*.svg`, com fundo transpare
 
 Jogador e Lia usam as spritesheets 96 × 192, com células de 32 × 48 e quatro direções. Os retratos de Lia e Carlos participam das conversas. `field_action.gd` anima tronco e braços separadamente e desenha pá, muda, regador, madeira e ferramenta de reparo, sem comprimir o personagem inteiro.
 
+A água é animada por shaders em pixel art, compatíveis com GL Compatibility. No rio da vila, ondinhas e brilhos descem com a correnteza, as margens vão e voltam, e há espuma junto aos apoios antigos ou às pilastras sob a ponte construída. Na clareira, o córrego segue a mesma regra de poluição de `water_color()`, o brejo abre anéis junto ao ponto de reabastecimento e a cisterna fica parada e turva até ser reparada; depois do conserto, a água ondula e a torneira corre. No teste da irrigação, a água avança célula a célula pelos canos, com a frente clara e brilhos correndo, mantendo os 0,12 s por célula. Ao regar, as gotas espirram e molham a terra. Capturas em [docs/previews/agua/](docs/previews/agua/).
+
 O catálogo [EcoCity-Sprites.pdf](docs/EcoCity-Sprites.pdf) reúne os personagens, as construções antigas e as quatro casas novas; `docs/sprites-manifest.json` registra dimensões e hashes. A geração fica em `tools/build_sprite_catalog.mjs`.
 
 ## Desempenho e testes
 
-Cenário estático e personagens são desenhados separadamente. Árvores e placas mantêm seus comandos no Godot; os personagens só são redesenhados quando mudam pose ou equipamento. O cenário é atualizado por mudanças da missão. A comparação anterior está em [docs/desempenho.md](docs/desempenho.md); os números documentados se referem à versão e à cena indicadas naquele teste.
+Cenário estático e personagens são desenhados separadamente. A água anima em nós próprios (`WaterSurface`, shader), sem tirar o cenário do cache. Árvores e placas mantêm seus comandos no Godot; os personagens só são redesenhados quando mudam pose ou equipamento. O cenário é atualizado por mudanças da missão. A comparação anterior está em [docs/desempenho.md](docs/desempenho.md); os números documentados se referem à versão e à cena indicadas naquele teste.
 
 ```sh
 GODOT=/caminho/do/Godot tools/run_tests.sh
 ```
 
-A suíte verifica grafos, colisões, acesso aos objetivos, conservação de recursos, a investigação (amostras, provas, tiras e erros), contenção, conectividade e pressão da irrigação, a nota, espécies, regador, checkpoints, cancelamento de ações e transparência das casas. Uma partida completa do Capítulo 2 roda as três cutscenes quadro a quadro, e o menu é testado sem gravar o save do jogador.
+A suíte verifica grafos, colisões, acesso aos objetivos, conservação de recursos, a investigação (amostras, provas, tiras e erros), contenção, conectividade e pressão da irrigação, a nota, espécies, regador, checkpoints, cancelamento de ações, transparência das casas e a camada de água animada (sem redesenhar o cenário). Uma partida completa do Capítulo 2 roda as três cutscenes quadro a quadro, e o menu é testado sem gravar o save do jogador.
 
 Testes em sessão gráfica:
 
