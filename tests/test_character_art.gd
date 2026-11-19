@@ -46,6 +46,19 @@ func _init() -> void:
 			var b := image.get_region(Rect2i(CharacterArt.frame_region(direction, 3)))
 			check(a.get_used_rect().position.y == b.get_used_rect().position.y and a.get_used_rect().position.y + 1 == image.get_region(Rect2i(CharacterArt.frame_region(direction, 0))).get_used_rect().position.y, "passagens sobem 1 px em relação ao contato: %s / %s" % [sheet.resource_path.get_file(), direction])
 
+	# Diagonais na linha certa: baixo-* mostra o rosto (como baixo), cima-* mostra as costas (como cima).
+	for sheet in [CharacterArt.PLAYER_WALK, CharacterArt.PLAYER_WALK_BARE, CharacterArt.LIA_WALK]:
+		var image: Image = sheet.get_image()
+		var face_down := _face_pixels(image, Vector2.DOWN)
+		var face_up := _face_pixels(image, Vector2.UP)
+		check(face_down > face_up * 3, "%s: vista de baixo mostra o rosto (%d px de pele) e de cima não (%d)" % [sheet.resource_path.get_file(), face_down, face_up])
+		for diagonal in [Vector2(-1, 1), Vector2(1, 1)]:
+			check(_face_pixels(image, diagonal) > face_down * 0.6, "%s: %s mostra o rosto" % [sheet.resource_path.get_file(), diagonal])
+		for diagonal in [Vector2(-1, -1), Vector2(1, -1)]:
+			check(_face_pixels(image, diagonal) < face_down * 0.35, "%s: %s mostra as costas" % [sheet.resource_path.get_file(), diagonal])
+	check(CharacterArt.facing8_sticky(Vector2(1, 0.5), Vector2(1, 0)) == Vector2(1, 0) and CharacterArt.facing8_sticky(Vector2(1, 0.5), Vector2(1, 1)) == Vector2(1, 1), "histerese: perto da fronteira mantém o setor atual")
+	check(CharacterArt.facing8_sticky(Vector2(0, 1), Vector2(1, 0)) == Vector2.DOWN, "histerese não impede virar de verdade")
+
 	# Ações: quadros desenhados (sem 'mão' extra) e mãos dentro da célula.
 	var actions: Image = CharacterArt.PLAYER_ACTIONS.get_image()
 	for direction in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2.UP]:
@@ -60,6 +73,17 @@ func _init() -> void:
 	check(CharacterArt.action_hand(Vector2.RIGHT, "pickup_1").y > CharacterArt.action_hand(Vector2.RIGHT, "pickup_3").y + 8, "no agachamento a mão chega ao chão; ao levantar sobe junto ao corpo")
 	print("ASSETS DOS PERSONAGENS: %d falha(s)" % failures)
 	quit(failures)
+## Pixels de pele (rosto/mãos) na cabeça do quadro parado de uma direção.
+func _face_pixels(image: Image, direction: Vector2) -> int:
+	var region := Rect2i(CharacterArt.frame_region(direction))
+	var count := 0
+	for y in range(8, 24):
+		for x in range(region.size.x):
+			var c := image.get_pixel(region.position.x + x, region.position.y + y)
+			if c.a > 0.5 and c.r8 > 200 and c.g8 > 120 and c.g8 < 190 and c.b8 > 60 and c.b8 < 130:
+				count += 1
+	return count
+
 func check(condition: bool, text: String) -> void:
 	if condition:
 		print("  ✓ " + text)
