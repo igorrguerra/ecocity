@@ -30,6 +30,7 @@ var confirm_box: VBoxContainer
 var confirm_yes: Button
 var confirm_no: Button
 var fullscreen_button: Button
+var options: OptionsPanel
 var on_close: Callable
 var on_menu: Callable
 
@@ -52,21 +53,23 @@ func setup(info: Dictionary) -> void:
 	page.custom_minimum_size = PAGE_SIZE
 	add_child(page)
 	pages.append(_game_page(info))
-	pages.append(_controls_page(str(info.get("tip", ""))))
-	pages.append(_options_page())
+	pages.append(controls_table(CONTROLS, str(info.get("tip", ""))))
+	options = OptionsPanel.new()
+	pages.append(options)
 	for node in pages:
 		page.add_child(node)
+	fullscreen_button = options.fullscreen_switch
 	var footer := HBoxContainer.new()
 	footer.alignment = BoxContainer.ALIGNMENT_CENTER
 	footer.add_theme_constant_override("separation", 6)
 	add_child(footer)
 	footer.custom_minimum_size.y = 44
-	_hint(footer, ["Q", "E"], "trocar aba")
-	_hint(footer, ["Enter"], "escolher")
-	_hint(footer, ["Esc"], "voltar")
+	key_hint(footer, ["Q", "E"], "trocar aba")
+	key_hint(footer, ["Enter"], "escolher")
+	key_hint(footer, ["Esc"], "voltar")
 	select_tab(0)
 
-func _hint(row: HBoxContainer, keys: Array, text: String) -> void:
+static func key_hint(row: HBoxContainer, keys: Array, text: String) -> void:
 	if row.get_child_count() > 0:
 		var gap := Control.new()
 		gap.custom_minimum_size.x = 18
@@ -136,7 +139,8 @@ func _game_page(info: Dictionary) -> Control:
 	confirm_box.add_child(confirm_no)
 	return row
 
-func _controls_page(tip: String) -> Control:
+## Tabela de teclas em tampas desenhadas (também usada no "Como jogar" do menu).
+static func controls_table(rows: Array = CONTROLS, tip: String = "") -> VBoxContainer:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 12)
 	var grid := GridContainer.new()
@@ -144,7 +148,7 @@ func _controls_page(tip: String) -> Control:
 	grid.add_theme_constant_override("h_separation", 34)
 	grid.add_theme_constant_override("v_separation", 8)
 	column.add_child(grid)
-	for entry in CONTROLS:
+	for entry in rows:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 4)
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -162,40 +166,6 @@ func _controls_page(tip: String) -> Control:
 		column.add_child(note)
 	return column
 
-func _options_page() -> Control:
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	column.add_child(row)
-	var text := VBoxContainer.new()
-	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(text)
-	text.add_child(EcoTheme.label("Tela cheia", 21, EcoTheme.BROWN_INK))
-	var shortcut := HBoxContainer.new()
-	shortcut.add_theme_constant_override("separation", 6)
-	shortcut.add_child(EcoTheme.label("Atalho", 15, EcoTheme.BROWN_MUTED))
-	shortcut.add_child(EcoTheme.keycap("F11", 13))
-	text.add_child(shortcut)
-	fullscreen_button = EcoTheme.wood_button("", _toggle_fullscreen)
-	fullscreen_button.custom_minimum_size.x = 200
-	fullscreen_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(fullscreen_button)
-	_refresh_fullscreen()
-	column.add_child(EcoTheme.music_controls(get_node("/root/AudioManager")))
-	return column
-
-func _is_fullscreen() -> bool:
-	return is_inside_tree() and get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
-
-func _refresh_fullscreen() -> void:
-	fullscreen_button.text = "Ativada" if _is_fullscreen() else "Desativada"
-
-func _toggle_fullscreen() -> void:
-	var game_state := get_node_or_null("/root/GameState")
-	if game_state != null:
-		game_state.toggle_fullscreen()
-	_refresh_fullscreen.call_deferred()
 
 func select_tab(index: int) -> void:
 	current = posmod(index, TABS.size())
@@ -205,8 +175,8 @@ func select_tab(index: int) -> void:
 		pages[i].visible = i == current
 	if current != 0 and confirming:
 		cancel_confirm()
-	if current == 2:
-		_refresh_fullscreen()
+	if current == 2 and options.is_inside_tree():
+		options.refresh()
 	_focus_default()
 
 func _focus_default() -> void:
@@ -214,7 +184,7 @@ func _focus_default() -> void:
 		return
 	match current:
 		0: (confirm_no if confirming else continue_button).grab_focus()
-		2: fullscreen_button.grab_focus()
+		2: options.first_control().grab_focus()
 		_: tabs[current].grab_focus()
 
 func request_menu() -> void:
@@ -236,9 +206,7 @@ func _confirm_menu() -> void:
 
 ## Teclas do menu. Devolve true quando a tecla foi usada.
 func handle_key(event: InputEventKey) -> bool:
-	var slider := find_child("MusicVolume", true, false) as HSlider
-	if current == 2 and slider != null and slider.has_focus() and event.keycode in [KEY_LEFT, KEY_RIGHT]:
-		slider.value += -slider.step if event.keycode == KEY_LEFT else slider.step
+	if current == 2 and options.handle_key(event):
 		return true
 	match event.keycode:
 		KEY_ESCAPE:
