@@ -11,6 +11,41 @@ static func _make_font(weight: float) -> FontVariation:
 	variation.variation_opentype = {2003265652: weight} # OpenType wght; Godot usa o identificador numérico.
 	return variation
 
+## Controles compartilhados pela pausa e pelo menu; setas ajustam o slider em 5%.
+static func music_controls(manager: Node) -> VBoxContainer:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	column.add_child(row)
+	var caption := label("Volume da música", 21, BROWN_INK)
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(caption)
+	var percent := label("%d%%" % roundi(manager.music_volume * 100), 21, BROWN_INK)
+	percent.custom_minimum_size.x = 54
+	row.add_child(percent)
+	var slider := HSlider.new()
+	slider.name = "MusicVolume"
+	slider.max_value = 100
+	slider.step = 5
+	slider.value = manager.music_volume * 100
+	slider.custom_minimum_size = Vector2(280, 30)
+	slider.focus_mode = Control.FOCUS_ALL
+	slider.add_theme_stylebox_override("slider", panel(BROWN_MUTED, 4))
+	slider.add_theme_stylebox_override("grabber_area", panel(GREEN, 4))
+	slider.add_theme_stylebox_override("grabber_area_highlight", panel(GREEN.lightened(0.2), 4))
+	slider.value_changed.connect(func(value: float) -> void:
+		manager.set_music_volume(value / 100.0)
+		percent.text = "%d%%" % roundi(value))
+	column.add_child(slider)
+	var toggle := wood_button("Música: ligada" if manager.music_enabled else "Música: desligada", Callable())
+	toggle.name = "MusicEnabled"
+	toggle.pressed.connect(func() -> void:
+		manager.set_music_enabled(not manager.music_enabled)
+		toggle.text = "Música: ligada" if manager.music_enabled else "Música: desligada")
+	column.add_child(toggle)
+	return column
+
 const INK := Color("234434")
 const PAPER := Color("f5f5e9")
 const GREEN := Color("315c43")

@@ -30,6 +30,8 @@ var pending: Array = []
 var audio_player: AudioStreamPlayer
 
 func _ready() -> void:
+	AudioManager.play_music("vila_spring_morning")
+	AudioManager.set_calm(false)
 	level = LevelLoader.load_level(1)
 	graph = CityGraph.from_level(level)
 	ideal = Scoring.ideal_solution(graph, level)
