@@ -9,6 +9,21 @@ Comparação local em 11/11/2026: Apple M2, macOS, Godot 4.7.2, OpenGL Compatibi
 
 Nessa execução, a média caiu aproximadamente **43%**. Uma execução anterior mediu 5,17 → 2,10 ms. A variação entre execuções é esperada; o teste mede esta cena nesta máquina, sem representar todos os dispositivos nem todas as situações do jogo. O benchmark não fornece uma meta universal de FPS.
 
+## Água animada (18/11/2026)
+
+Rio da vila, córrego, brejo, lago e cisterna passaram a ser desenhados por `WaterSurface` (`scripts/exploration/water_surface.gd`): um `ColorRect` por área de água com shader `canvas_item` (`assets/shaders/river_flow.gdshader` e `still_water.gdshader`). A cada quadro só muda o parâmetro `flow_time` do material; o cenário estático continua em cache e a ponte, as boias, o cano e as folhas do lago ficam em `WaterOverlay`, redesenhado apenas junto com o cenário. O teste `tests/test_water.gd` confirma que 120 quadros com o jogador andando junto ao rio não provocam nenhum redesenho do cenário nem da ponte, e que uma mudança da missão provoca exatamente um.
+
+Medição local: Windows 11, AMD Radeon RX 6600, Godot 4.7.2, OpenGL Compatibility, 1280×720, VSync desligado, mesmo percurso de `tests/benchmark_rendering.gd` (209 quadros medidos). Além da posição original (x = 440, o rio fica fora da tela), a mesma oscilação foi medida em x = 920, com o rio e a ponte visíveis. Três execuções em cada caso; a tabela mostra a faixa das médias e dos percentis 95.
+
+| Cena | Antes (`d4faa42`, rio estático) | Depois (água animada) |
+| --- | ---: | ---: |
+| Vila, x = 440 — média | 0,70–0,80 ms | 0,78–0,92 ms |
+| Vila, x = 440 — p95 | 0,94–2,24 ms | 2,28–2,85 ms |
+| Vila, x = 920 (rio na tela) — média | 0,72–0,85 ms | 0,91–1,00 ms |
+| Vila, x = 920 (rio na tela) — p95 | 1,12–2,80 ms | 2,74–4,39 ms |
+
+A água acrescenta cerca de 0,1–0,15 ms por quadro em média nesta máquina, sobretudo pelo preenchimento do shader na área visível. O quadro continua bem abaixo de 1,1 ms. O p95 varia bastante entre execuções nesta máquina; a coluna "baseline" do script (`d52833f`) não serve de comparação aqui, porque ela também usa as classes de mundo atuais.
+
 ## O que mudou
 
 - Antes, o movimento redesenhava árvores, placas, bancos e personagens em um único `Node2D`, reordenando toda a lista a cada quadro.
@@ -17,6 +32,7 @@ Nessa execução, a média caiu aproximadamente **43%**. Uma execução anterior
 - As opções de interação são reconstruídas somente quando a missão muda.
 - Marcadores são atualizados por mudanças de estado. O teste automático verifica que 600 quadros parado não provocam novos redesenhos do personagem.
 - Os efeitos de coleta, a entrega e a simulação da água têm duração limitada. Não há redraw contínuo do cenário para animá-los.
+- A água animada roda no shader de nós próprios (`WaterSurface`); só o relógio do material muda por quadro.
 
 ## Repetir
 
