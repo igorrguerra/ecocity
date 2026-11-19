@@ -129,7 +129,7 @@ func scene_playthrough() -> void:
 		scene.field_action.advance(3)
 	check(scene.recovery.sampled.size() == 2 and scene.recovery.strips == 1, "duas amostras registradas")
 	scene._open_journal()
-	check(scene.modal_kind == "journal" and scene.modal.get_child_count() == 3, "diário mostra o laudo do córrego")
+	check(scene.modal_kind == "journal" and scene.modal.find_child("Laudo", true, false) != null, "diário mostra o laudo do córrego")
 	scene._close_modal()
 	scene.player_position = RestorationWorld.SUSPECT_POINTS.tambores + Vector2(0, 30)
 	scene.interact()

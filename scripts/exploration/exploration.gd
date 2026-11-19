@@ -25,6 +25,9 @@ var toast_time := 0.0
 var planner: RoutePlanner
 var modal: Control
 var modal_kind := ""
+var modal_column: VBoxContainer
+var modal_body: Label
+var pause_menu: PauseMenu
 var dialogue: Array[Dictionary] = []
 var dialogue_index := 0
 var dialogue_callback: Callable
@@ -306,6 +309,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if is_instance_valid(modal):
+		if modal_kind == "pause" and is_instance_valid(pause_menu):
+			if pause_menu.handle_key(event):
+				get_viewport().set_input_as_handled()
+			return
 		if event.keycode == KEY_ESCAPE or (event.keycode == KEY_I and modal_kind == "inventory") or (event.keycode == KEY_M and modal_kind == "map") or (event.keycode == KEY_J and modal_kind == "journal") or (event.keycode == KEY_H and modal_kind == "hint"):
 			_close_modal()
 			get_viewport().set_input_as_handled()
@@ -832,22 +839,8 @@ func _inventory() -> void:
 		return
 	if is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
 		return
-	modal_kind = "inventory"
-	modal = Control.new()
-	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hud.add_child(modal)
-	var shade := ColorRect.new()
-	shade.color = Color(0.05, 0.12, 0.17, 0.8)
-	shade.size = Vector2(1280, 720)
-	modal.add_child(shade)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", EcoTheme.frame())
-	EcoTheme.place(panel, Rect2(160, 130, 960, 460))
-	modal.add_child(panel)
-	var column := VBoxContainer.new()
+	var column := _build_modal_frame("Sua mochila", "inventory", 960)
 	column.add_theme_constant_override("separation", 22)
-	panel.add_child(column)
-	column.add_child(EcoTheme.label("Sua mochila", 32))
 	var items := HBoxContainer.new()
 	items.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	items.add_theme_constant_override("separation", 16)
@@ -860,7 +853,7 @@ func _inventory() -> void:
 	for entry in entries:
 		var slot := PanelContainer.new()
 		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		slot.add_theme_stylebox_override("panel", EcoTheme.frame(Color("dce4d1")))
+		slot.add_theme_stylebox_override("panel", EcoTheme.paper_slot())
 		items.add_child(slot)
 		var content := VBoxContainer.new()
 		content.add_theme_constant_override("separation", 10)
@@ -869,12 +862,14 @@ func _inventory() -> void:
 		icon.custom_minimum_size = Vector2(112, 72)
 		icon.draw.connect(_draw_item_icon.bind(icon, int(entry[3]), bool(entry[4])))
 		content.add_child(icon)
-		content.add_child(EcoTheme.label(entry[0], 20))
-		content.add_child(EcoTheme.label(entry[1], 17))
-		var note := EcoTheme.label(entry[2], 16, EcoTheme.MUTED)
+		content.add_child(EcoTheme.label(entry[0], 20, EcoTheme.BROWN_INK))
+		content.add_child(EcoTheme.label(entry[1], 17, EcoTheme.BROWN_INK))
+		var note := EcoTheme.label(entry[2], 16, EcoTheme.BROWN_MUTED)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		content.add_child(note)
-	column.add_child(EcoTheme.button("Voltar ao jogo  I / Esc", _close_modal, true))
+	var back := EcoTheme.wood_button("Voltar ao jogo  I / Esc", _close_modal, true)
+	column.add_child(back)
+	back.grab_focus()
 
 func _tool_inventory_entry() -> Array:
 	return ["Ferramentas", "Recuperadas" if task.repaired_tools else "Na oficina", "Para o trabalho na vila.", 3, task.repaired_tools]
@@ -904,11 +899,30 @@ func _draw_item_icon(canvas: Control, kind: int, available: bool) -> void:
 func _pause() -> void:
 	if field_action.active or handoff_active or is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
 		return
-	var actions = [["Continuar", _close_modal]]
-	if task.stage != FirstTask.Stage.COMPLETE:
-		actions.append(["Recomeçar exploração", _restart])
-	actions.append(["Voltar ao menu", _menu])
-	_show_modal("Uma pausa na trilha", "Ande com WASD ou setas. Use E perto de pessoas e objetos. Sua mochila está em I. Você pode experimentar projetos sem gastar materiais até construir.", actions, "pause")
+	var column := _build_modal_frame("Uma pausa na trilha", "pause", 860)
+	pause_menu = PauseMenu.new()
+	column.add_child(pause_menu)
+	pause_menu.setup({
+		"chapter": _chapter_title(),
+		"objective": objective_label.text,
+		"progress": _pause_progress(),
+		"tip": "Você pode experimentar projetos sem gastar materiais até construir.",
+		"can_restart": task.stage != FirstTask.Stage.COMPLETE,
+		"on_continue": _close_modal,
+		"on_restart": _restart,
+		"on_menu": _menu,
+	})
+
+func _chapter_title() -> String:
+	return "Clareira das Águas" if world is RestorationWorld else "Vila do Ipê"
+
+## Resumo curto exibido na aba Jogo da pausa.
+func _pause_progress() -> Array:
+	return [
+		"Materiais: %d/6 conjuntos" % task.collected.size(),
+		"Apoios inspecionados: %d/2" % task.inspected.size(),
+		"Ferramentas: %s" % ("recuperadas" if task.repaired_tools else "precisam de reparo"),
+	]
 
 func _finish() -> void:
 	_show_modal("Um caminho sem cortes", "Tarefa 1 concluída!\n\n6 conjuntos de madeira recuperados\nPassagem testada e construída\n0 árvores cortadas\n1 ipê plantado\n\nLia vai levar você à Clareira das Águas. A próxima missão é recuperar o solo e irrigar quatro canteiros.", [["Seguir para a clareira", _next_chapter], ["Continuar explorando", _close_modal], ["Voltar ao menu", _menu]], "complete")
@@ -916,36 +930,88 @@ func _finish() -> void:
 func _next_chapter() -> void:
 	GameState.enter_chapter(2)
 
-func _show_modal(title: String, body: String, actions: Array, kind: String) -> void:
+## Monta o fundo escurecido, a moldura de madeira e a placa do título.
+## Devolve a coluna de conteúdo (também em modal_column).
+func _build_modal_frame(title: String, kind: String, width: float = 640) -> VBoxContainer:
 	modal_kind = kind
 	modal = Control.new()
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(modal)
 	var shade := ColorRect.new()
-	shade.color = Color(0.06, 0.16, 0.11, 0.75)
-	shade.size = Vector2(1280, 720)
+	shade.color = Color(0.09, 0.06, 0.03, 0.66)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	modal.add_child(shade)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", EcoTheme.frame())
-	EcoTheme.place(panel, Rect2(320, 90, 640, 540))
-	modal.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
-	panel.add_child(column)
-	column.add_child(EcoTheme.label(title, 31))
-	var description := EcoTheme.label(body, 20)
-	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	description.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(description)
-	for action in actions:
-		column.add_child(EcoTheme.button(action[0], action[1], true))
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	modal.add_child(center)
+	var holder := PanelContainer.new()
+	holder.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(holder)
+	var offset := MarginContainer.new()
+	offset.add_theme_constant_override("margin_top", 24)
+	offset.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(offset)
+	var frame := EcoTheme.wood_panel(Vector2(width, 0))
+	offset.add_child(frame)
+	var plaque := EcoTheme.plaque(title)
+	plaque.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	plaque.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	holder.add_child(plaque)
+	modal_column = VBoxContainer.new()
+	modal_column.add_theme_constant_override("separation", 14)
+	frame.add_child(modal_column)
+	modal_body = null
+	pause_menu = null
+	# Abertura: leve aumento de escala com fade, cerca de 0,15 s.
+	center.pivot_offset = get_viewport().get_visible_rect().size * 0.5
+	center.scale = Vector2.ONE * 0.94
+	modal.modulate.a = 0.0
+	var opening := modal.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	opening.tween_property(center, "scale", Vector2.ONE, 0.15)
+	opening.tween_property(modal, "modulate:a", 1.0, 0.12)
+	return modal_column
 
+func _show_modal(title: String, body: String, actions: Array, kind: String) -> void:
+	var column := _build_modal_frame(title, kind, 680 if kind == "map" else 640)
+	modal_body = EcoTheme.label(body, 20, EcoTheme.BROWN_INK)
+	modal_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	modal_body.visible = body != ""
+	column.add_child(modal_body)
+	var first: Button
+	for action in actions:
+		var button := EcoTheme.wood_button(action[0], action[1], first == null)
+		column.add_child(button)
+		if first == null:
+			first = button
+			var gap := Control.new()
+			gap.custom_minimum_size.y = 4
+			column.add_child(gap)
+			column.move_child(gap, button.get_index())
+	if first != null:
+		first.grab_focus()
+
+## Fecha o modal na hora (estado) e deixa a moldura sumir em cerca de 0,15 s.
 func _close_modal() -> void:
 	if is_instance_valid(modal):
-		modal.get_parent().remove_child(modal)
-		modal.queue_free()
+		var closing := modal
+		closing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for node in closing.find_children("*", "Control", true, false):
+			node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			if node is BaseButton:
+				node.disabled = true
+				node.focus_mode = Control.FOCUS_NONE
+		var center: Control = closing.get_child(1)
+		var leaving := closing.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		leaving.tween_property(center, "scale", Vector2.ONE * 0.95, 0.15)
+		leaving.tween_property(closing, "modulate:a", 0.0, 0.15)
+		leaving.chain().tween_callback(closing.queue_free)
 	modal = null
 	modal_kind = ""
+	modal_column = null
+	modal_body = null
+	pause_menu = null
 
 func _restart() -> void:
 	if task.stage == FirstTask.Stage.COMPLETE:
@@ -1149,8 +1215,10 @@ func _open_map() -> void:
 	_show_modal(title, "", [["Fechar mapa", _close_modal]], "map")
 	var drawing := Control.new()
 	drawing.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	EcoTheme.place(drawing, Rect2(341, 151, 598, 408))
-	modal.add_child(drawing)
+	drawing.custom_minimum_size = Vector2(598, 408)
+	drawing.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	modal_column.add_child(drawing)
+	modal_column.move_child(drawing, 0)
 	drawing.draw.connect(_draw_map.bind(drawing))
 
 func _draw_map(drawing: Control) -> void:
