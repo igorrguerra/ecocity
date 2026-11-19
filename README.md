@@ -30,7 +30,7 @@ Coletar, cavar, plantar, regar e reparar têm animações com ferramentas. O res
 
 1. Converse com Lia. A entrega da mochila é animada; o equipamento só fica disponível depois do gesto de vestir.
 2. Explore a praça, a oficina, a trilha, a associação, o pomar e a margem para recolher **seis conjuntos de madeira**. Cada um fornece duas tábuas.
-3. Examine a cabeceira da passagem e o apoio antigo. O diário registra a resistência necessária para o carrinho carregado: **3**.
+3. Examine as ruínas da ponte caída: a **cabeceira quebrada** (pilar rachado na margem oeste, ao lado da passagem) e o **apoio antigo** de pedra no rio, logo ao sul dela, olhando da areia da margem. O diário registra a resistência necessária para o carrinho carregado: **3**.
 4. Entre na Oficina comunitária pelo portão (E) e, na bancada, recupere as ferramentas, consumindo duas tábuas. Saia pelo capacho da porta.
 5. No painel junto ao rio, compare custo, resistência e impacto nas árvores. Teste o carrinho antes de construir. Os trechos inferiores têm resistência insuficiente; o atalho pela mata corta árvores.
 6. O projeto seguro usa S–N e N–V, por nove tábuas. A construção só gasta materiais depois do teste aprovado.
@@ -39,6 +39,17 @@ Coletar, cavar, plantar, regar e reparar têm animações com ferramentas. O res
 9. Siga com Lia para a clareira ou continue explorando a vila.
 
 A primeira fase salva mochila, materiais, inspeções, reparo, passagem e etapa do plantio. A pausa permite reiniciar a missão atual.
+
+### Ruínas da ponte antiga
+
+A ponte caída deixou ruínas no mesmo trecho onde a nova é construída (`VillageWorld`, desenhadas por `WorldProps` na camada sobre a água):
+
+- **Cabeceira oeste:** pilar de pedra rachado com musgo, poste lascado e corda partida (`HEAD_PILLAR_FOOT`, com colisão); a mureta onde o tabuleiro se apoiava (`HEAD_LEDGE`), com tocos de tábuas e tábuas soltas penduradas na correnteza; e o toco do pé sul, entre pedras caídas. Na margem leste sobra um toco de poste.
+- **Apoio antigo:** pilar de pedra no rio (`OLD_SUPPORT`), logo ao sul da linha da ponte, com faixa de lodo, enrocamento, vigas de tronco quebradas e espuma da correnteza (a água animada também forma esteira abaixo dele).
+- **Inspeção:** "Inspecionar cabeceira da ponte" fica no pilar rachado (`HEAD_INSPECT_POINT`, 970×512) e "Inspecionar apoio antigo" sobre o pilar no rio (`SUPPORT_INSPECT_POINT`, 1020×594), examinado da areia da margem oeste a cerca de 45 px, com o jogador virado para a água. Os dois ficam a mais de 75 px do painel da passagem e a mais de 90 px um do outro, então a interação mais próxima é sempre a certa. Mapa (M), marcadores e seta de objetivo usam as mesmas posições.
+- **Ponte construída:** o tabuleiro novo cobre a mureta e o topo do apoio antigo, que vira a pilastra oeste (com um calço novo); o pilar da cabeceira ganha corda nova. A mureta só bloqueia a beira do rio enquanto não há ponte.
+
+Capturas em `docs/previews/apoios/`, geradas por `tests/capture_apoios.gd` (sufixo `-antes` = pontos e postes antigos).
 
 ### Interior da Oficina comunitária
 

@@ -843,3 +843,168 @@ static func _paint_aroeira(dst: Image, grown: bool, g: float, v: Array) -> void:
 			_put(berries, roundi(c.x), roundi(c.y), BERRY[2])
 			_put(berries, roundi(c.x), roundi(c.y) + 2, BERRY[0])
 		_stamp(dst, berries)
+
+# --- Ruínas da ponte antiga (vila, WaterOverlay) ---------------------------------
+const RUIN_STONE := Color("857a68")
+const RUIN_STONE_LIGHT := Color("b3a88f")
+const RUIN_STONE_DARK := Color("5d5446")
+const RUIN_CRACK := Color("3b342b")
+const RUIN_WOOD := Color("856343")
+const RUIN_WOOD_LIGHT := Color("a87e4e")
+const RUIN_WOOD_DARK := Color("5a4330")
+const RUIN_WOOD_END := Color("c09a66")
+const RUIN_ROPE := Color("c9b07a")
+const RUIN_MOSS := Color("5e8f48")
+const RUIN_MOSS_LIGHT := Color("7fb062")
+const RUIN_FOAM := Color(0.9, 0.96, 0.94, 0.85)
+
+## Bloco de pedra com fiadas, juntas e borda clara: base das ruínas.
+static func _stone_block(canvas: CanvasItem, rect: Rect2, courses: int = 2) -> void:
+	canvas.draw_rect(rect, RUIN_STONE)
+	canvas.draw_rect(Rect2(rect.position, Vector2(rect.size.x, 2)), RUIN_STONE_LIGHT)
+	canvas.draw_rect(Rect2(rect.position + Vector2(0, rect.size.y - 2), Vector2(rect.size.x, 2)), RUIN_STONE_DARK)
+	canvas.draw_rect(Rect2(rect.end.x - 2, rect.position.y + 2, 2, rect.size.y - 2), RUIN_STONE_DARK)
+	courses = maxi(courses, 1)
+	var step := rect.size.y / float(courses)
+	for i in courses:
+		var y := rect.position.y + step * i
+		if i > 0:
+			canvas.draw_rect(Rect2(rect.position.x, y, rect.size.x, 1), RUIN_STONE_DARK)
+		var joint := rect.position.x + roundf(rect.size.x * (0.35 if i % 2 == 0 else 0.65))
+		canvas.draw_rect(Rect2(joint, y + 1, 1, step - 1), RUIN_STONE_DARK)
+
+## Musgo em tufos sobre a pedra.
+static func _moss(canvas: CanvasItem, point: Vector2, width: float) -> void:
+	canvas.draw_rect(Rect2(point, Vector2(width, 3)), RUIN_MOSS)
+	canvas.draw_rect(Rect2(point + Vector2(1, -1), Vector2(maxf(roundf(width * 0.5), 2), 2)), RUIN_MOSS_LIGHT)
+	canvas.draw_rect(Rect2(point + Vector2(width - 2, 3), Vector2(2, 3)), RUIN_MOSS)
+
+## Pilar norte da cabeceira oeste: base de pedra rachada, poste partido e corda
+## arrebentada. `foot` é o pé do pilar (centro da base).
+static func draw_bridge_head_pillar(canvas: CanvasItem, foot: Vector2, built: bool) -> void:
+	var f := foot.round()
+	canvas.draw_rect(Rect2(f + Vector2(-12, -2), Vector2(26, 5)), Color(0.12, 0.16, 0.1, 0.3))
+	_stone_block(canvas, Rect2(f + Vector2(-10, -14), Vector2(20, 14)))
+	# Rachadura em zigue-zague descendo pela pedra.
+	for segment in [[Vector2(-1, -14), Vector2(2, -10)], [Vector2(2, -10), Vector2(-1, -6)], [Vector2(-1, -6), Vector2(1, -1)]]:
+		canvas.draw_line(f + segment[0], f + segment[1], RUIN_CRACK, 1)
+	_moss(canvas, f + Vector2(-10, -15), 7)
+	# Poste de madeira: lascado no alto antes da obra; com a ponte nova, aparado e com corda nova.
+	canvas.draw_rect(Rect2(f + Vector2(-4, -30), Vector2(7, 16)), RUIN_WOOD)
+	canvas.draw_rect(Rect2(f + Vector2(-3, -29), Vector2(2, 14)), RUIN_WOOD_LIGHT)
+	canvas.draw_rect(Rect2(f + Vector2(2, -29), Vector2(1, 14)), RUIN_WOOD_DARK)
+	if built:
+		canvas.draw_rect(Rect2(f + Vector2(-5, -32), Vector2(9, 3)), RUIN_WOOD_DARK)
+		canvas.draw_rect(Rect2(f + Vector2(-4, -24), Vector2(7, 2)), RUIN_ROPE)
+		canvas.draw_line(f + Vector2(3, -23), f + Vector2(12, -17), RUIN_ROPE, 1)
+		return
+	canvas.draw_colored_polygon(PackedVector2Array([f + Vector2(-4, -30), f + Vector2(-2, -35), f + Vector2(0, -31), f + Vector2(1, -37), f + Vector2(3, -30)]), RUIN_WOOD_LIGHT)
+	canvas.draw_rect(Rect2(f + Vector2(-4, -24), Vector2(7, 2)), RUIN_ROPE)
+	# Corda partida pendendo para o rio, com a ponta desfiada.
+	canvas.draw_line(f + Vector2(3, -23), f + Vector2(9, -19), RUIN_ROPE, 1)
+	canvas.draw_line(f + Vector2(9, -19), f + Vector2(11, -9), RUIN_ROPE, 1)
+	for tip in [Vector2(10, -6), Vector2(12, -6), Vector2(11, -5)]:
+		canvas.draw_line(f + Vector2(11, -9), f + tip, Color("e2cf9c"), 1)
+
+## Pé sul da cabeceira: só sobrou um toco de pedra e pedras caídas.
+static func draw_bridge_head_rubble(canvas: CanvasItem, foot: Vector2) -> void:
+	var f := foot.round()
+	canvas.draw_rect(Rect2(f + Vector2(-11, -1), Vector2(24, 4)), Color(0.12, 0.16, 0.1, 0.28))
+	_stone_block(canvas, Rect2(f + Vector2(-9, -8), Vector2(16, 8)), 1)
+	canvas.draw_line(f + Vector2(-3, -8), f + Vector2(-1, -2), RUIN_CRACK, 1)
+	canvas.draw_rect(Rect2(f + Vector2(-3, -12), Vector2(5, 4)), RUIN_WOOD_DARK)
+	canvas.draw_rect(Rect2(f + Vector2(-2, -14), Vector2(2, 3)), RUIN_WOOD)
+	for stone in [[Vector2(10, -2), 3.0], [Vector2(-13, 1), 2.0], [Vector2(5, 3), 2.0]]:
+		draw_bank_rock(canvas, f + stone[0], stone[1])
+	_moss(canvas, f + Vector2(-9, -9), 5)
+
+## Mureta de pedra onde o tabuleiro antigo se apoiava (margem oeste). Sem a
+## ponte nova, tocos e tábuas soltas pendem dela para a água; depois o
+## tabuleiro novo assenta sobre ela e a cobre (não é desenhada: as frestas
+## entre as tábuas mostram só a água).
+static func draw_bridge_head_ledge(canvas: CanvasItem, ledge: Rect2, built: bool) -> void:
+	if built:
+		return
+	canvas.draw_rect(Rect2(ledge.position + Vector2(2, 2), ledge.size), Color(0.08, 0.14, 0.16, 0.35))
+	_stone_block(canvas, ledge, int(ledge.size.y / 8))
+	_moss(canvas, ledge.position + Vector2(1, 18), 5)
+	_moss(canvas, ledge.position + Vector2(3, 44), 4)
+	var edge := ledge.position + Vector2(ledge.size.x, 0)
+	# Tocos de tábuas presos à mureta, partidos em comprimentos diferentes.
+	for stub in [[4.0, 11.0], [14.0, 6.0], [38.0, 9.0], [50.0, 4.0]]:
+		var y: float = edge.y + stub[0]
+		canvas.draw_rect(Rect2(edge.x - 2, y, stub[1], 6), RUIN_WOOD_LIGHT)
+		canvas.draw_rect(Rect2(edge.x - 2, y + 4, stub[1], 2), RUIN_WOOD_DARK)
+		canvas.draw_rect(Rect2(edge.x - 2 + stub[1], y + 1, 2, 3), RUIN_WOOD_END)
+	# Tábuas soltas penduradas pela corda, inclinadas e mergulhando na correnteza.
+	var hang := edge + Vector2(4, 22)
+	canvas.draw_colored_polygon(PackedVector2Array([hang, hang + Vector2(5, -2), hang + Vector2(17, 9), hang + Vector2(12, 12)]), RUIN_WOOD)
+	canvas.draw_line(hang + Vector2(2, 0), hang + Vector2(13, 9), RUIN_WOOD_LIGHT, 1)
+	canvas.draw_colored_polygon(PackedVector2Array([hang + Vector2(1, 12), hang + Vector2(6, 10), hang + Vector2(14, 22), hang + Vector2(9, 24)]), RUIN_WOOD_DARK)
+	canvas.draw_rect(Rect2(hang + Vector2(9, 23), Vector2(7, 2)), RUIN_FOAM)
+	canvas.draw_rect(Rect2(hang + Vector2(14, 11), Vector2(5, 2)), RUIN_FOAM)
+	canvas.draw_line(edge + Vector2(-1, 18), hang + Vector2(2, 0), RUIN_ROPE, 1)
+	canvas.draw_line(hang + Vector2(2, 0), hang + Vector2(3, 11), RUIN_ROPE, 1)
+
+## Apoio antigo no meio do rio: pilar de pedra com musgo, viga de tronco no
+## alto (quebrada antes da obra) e espuma da correnteza no pé. Com a ponte
+## nova, o tabuleiro cobre o topo e o pilar vira a base da pilastra oeste.
+static func draw_old_support(canvas: CanvasItem, pillar: Rect2, built: bool) -> void:
+	var p := Rect2(pillar.position.round(), pillar.size.round())
+	var base_y := p.end.y
+	# Sombra na água e ondinhas em volta do pé.
+	canvas.draw_rect(Rect2(p.position.x - 4, base_y - 4, p.size.x + 8, 7), Color(0.07, 0.17, 0.2, 0.35))
+	canvas.draw_rect(Rect2(p.position.x - 2, base_y + 3, p.size.x + 4, 2), Color(0.07, 0.17, 0.2, 0.2))
+	if built:
+		# Só aparece o trecho abaixo do tabuleiro (passe o pilar já recortado):
+		# pedra antiga com lodo e um calço novo de madeira sob a borda da ponte.
+		_stone_block(canvas, p, int(p.size.y / 8))
+		canvas.draw_rect(Rect2(p.position.x, base_y - 14, p.size.x, 3), Color("4f7a3f"))
+		canvas.draw_rect(Rect2(p.position.x + 2, base_y - 16, 5, 2), RUIN_MOSS_LIGHT)
+		canvas.draw_rect(Rect2(p.position.x + 14, base_y - 16, 4, 2), RUIN_MOSS_LIGHT)
+		canvas.draw_rect(Rect2(p.position + Vector2(-2, 0), Vector2(p.size.x + 4, 4)), RUIN_WOOD_LIGHT)
+		canvas.draw_rect(Rect2(p.position + Vector2(-2, 3), Vector2(p.size.x + 4, 1)), RUIN_WOOD_DARK)
+		for foam in [Rect2(-6, -3, 5, 2), Rect2(p.size.x + 1, -3, 5, 2), Rect2(3, 1, 6, 2)]:
+			canvas.draw_rect(Rect2(Vector2(p.position.x, base_y) + foam.position, foam.size), RUIN_FOAM)
+		return
+	_stone_block(canvas, Rect2(p.position + Vector2(0, 8), p.size - Vector2(0, 8)), int((p.size.y - 8) / 8))
+	# Pedras maiores e salientes no pé, como um enrocamento.
+	for stone in [Rect2(-4, -9, 8, 8), Rect2(p.size.x - 5, -11, 9, 9), Rect2(6, -5, 7, 5)]:
+		var rect := Rect2(Vector2(p.position.x, base_y) + stone.position, stone.size)
+		canvas.draw_rect(rect, RUIN_STONE_DARK)
+		canvas.draw_rect(Rect2(rect.position, Vector2(rect.size.x - 1, 2)), RUIN_STONE)
+	# Faixa de musgo e lodo na linha d'água.
+	canvas.draw_rect(Rect2(p.position.x, base_y - 14, p.size.x, 3), Color("4f7a3f"))
+	for x in [1.0, 8.0, 16.0]:
+		if x < p.size.x - 3:
+			canvas.draw_rect(Rect2(p.position.x + x, base_y - 16, 4, 2), RUIN_MOSS_LIGHT)
+			canvas.draw_rect(Rect2(p.position.x + x + 1, base_y - 11, 2, 3), RUIN_MOSS)
+	_moss(canvas, p.position + Vector2(2, 10), 8)
+	# Espuma da correnteza batendo nos lados e na frente do pilar.
+	for foam in [Rect2(-7, -3, 5, 2), Rect2(-5, 0, 3, 2), Rect2(p.size.x + 2, -4, 5, 2), Rect2(p.size.x + 1, 0, 4, 2), Rect2(2, 1, 6, 2), Rect2(p.size.x - 9, 2, 5, 2)]:
+		canvas.draw_rect(Rect2(Vector2(p.position.x, base_y) + foam.position, foam.size), RUIN_FOAM)
+	# Viga de tronco atravessada no topo.
+	var top := p.position
+	canvas.draw_rect(Rect2(top + Vector2(-5, 2), Vector2(p.size.x + 10, 7)), RUIN_WOOD_DARK)
+	canvas.draw_rect(Rect2(top + Vector2(-5, 2), Vector2(p.size.x + 10, 3)), RUIN_WOOD)
+	for end_x in [-6.0, p.size.x + 4.0]:
+		canvas.draw_rect(Rect2(top + Vector2(end_x, 2), Vector2(3, 7)), RUIN_WOOD_END)
+		canvas.draw_rect(Rect2(top + Vector2(end_x + 1, 4), Vector2(1, 2)), RUIN_WOOD_DARK)
+	canvas.draw_rect(Rect2(top + Vector2(4, 2), Vector2(2, 7)), RUIN_ROPE)
+	canvas.draw_rect(Rect2(top + Vector2(p.size.x - 8, 2), Vector2(2, 7)), RUIN_ROPE)
+	# Vigas quebradas: uma inclinada rumo à margem oeste, outra lascada para cima.
+	canvas.draw_colored_polygon(PackedVector2Array([top + Vector2(-2, 3), top + Vector2(2, 0), top + Vector2(-16, -12), top + Vector2(-19, -9)]), RUIN_WOOD)
+	canvas.draw_line(top + Vector2(0, 1), top + Vector2(-16, -10), RUIN_WOOD_LIGHT, 1)
+	canvas.draw_colored_polygon(PackedVector2Array([top + Vector2(-19, -9), top + Vector2(-16, -12), top + Vector2(-17, -16), top + Vector2(-19, -12), top + Vector2(-22, -13)]), RUIN_WOOD_END)
+	canvas.draw_colored_polygon(PackedVector2Array([top + Vector2(p.size.x - 6, 2), top + Vector2(p.size.x - 1, 2), top + Vector2(p.size.x + 3, -12), top + Vector2(p.size.x, -9), top + Vector2(p.size.x - 3, -14)]), RUIN_WOOD_DARK)
+	canvas.draw_rect(Rect2(top + Vector2(p.size.x - 3, -6), Vector2(2, 6)), RUIN_WOOD)
+
+## Toco do apoio da margem leste: poste partido sobre uma base baixa de pedra.
+static func draw_bridge_east_stub(canvas: CanvasItem, foot: Vector2) -> void:
+	var f := foot.round()
+	canvas.draw_rect(Rect2(f + Vector2(-9, -1), Vector2(20, 4)), Color(0.12, 0.16, 0.1, 0.28))
+	_stone_block(canvas, Rect2(f + Vector2(-8, -9), Vector2(16, 9)), 1)
+	canvas.draw_rect(Rect2(f + Vector2(-3, -18), Vector2(6, 9)), RUIN_WOOD)
+	canvas.draw_rect(Rect2(f + Vector2(-2, -17), Vector2(2, 8)), RUIN_WOOD_LIGHT)
+	canvas.draw_colored_polygon(PackedVector2Array([f + Vector2(-3, -18), f + Vector2(-1, -22), f + Vector2(1, -19), f + Vector2(3, -21), f + Vector2(3, -18)]), RUIN_WOOD_LIGHT)
+	_moss(canvas, f + Vector2(2, -10), 5)

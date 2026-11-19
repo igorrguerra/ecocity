@@ -72,7 +72,8 @@ func run() -> void:
 		scene.player_position = scene.PACK_POSITIONS[id]
 		scene.interact()
 		scene.field_action.advance(3)
-	check(scene.task.inspect("bank") and scene.task.inspect("support"), "etapas de inspeção concluídas")
+	inspection_checks(scene)
+	check(scene.task.inspected.has("bank") and scene.task.inspected.has("support") and scene.task.stage == FirstTask.Stage.REPAIR, "etapas de inspeção concluídas")
 	# Reparo dentro da oficina: entra pelo portão, usa a bancada e sai pelo capacho.
 	scene.player_position = scene.WORKSHOP_DOOR + Vector2(0, 8)
 	check(scene.nearest_interaction().get("id") == "workshop_door", "portão da oficina oferece entrada")
@@ -149,6 +150,46 @@ func flood(scene: Node2D) -> Dictionary:
 				seen[next] = true
 				queue.append(next)
 	return seen
+
+## Etapa INSPECT: os dois pontos ficam junto às ruínas desenhadas da ponte antiga,
+## longe do painel e um do outro, e são inspecionados a pé, da margem oeste.
+func inspection_checks(scene) -> void:
+	check(scene.task.stage == FirstTask.Stage.INSPECT, "coleta leva à inspeção dos apoios")
+	var points := {}
+	for option in scene._interaction_candidates():
+		if option.id in ["bank", "support"]:
+			points[option.id] = option.position
+	check(points.get("bank") == VillageWorld.HEAD_INSPECT_POINT and points.get("support") == VillageWorld.SUPPORT_INSPECT_POINT, "candidatos usam os pontos das ruínas")
+	var head: Vector2 = points.bank
+	var support: Vector2 = points.support
+	check(head.distance_to(VillageWorld.HEAD_PILLAR_FOOT) <= 60 and rect_distance(VillageWorld.HEAD_LEDGE, head) <= 60, "cabeceira a até 60 px do pilar e da mureta quebrados")
+	check(rect_distance(VillageWorld.OLD_SUPPORT, support) <= 60, "apoio a até 60 px do pilar antigo no rio")
+	check(scene.world.river_shape.contains(VillageWorld.OLD_SUPPORT.get_center()), "apoio antigo fica dentro do rio")
+	check(head.distance_to(scene.BOARD_POSITION) >= 60 and support.distance_to(scene.BOARD_POSITION) >= 60, "inspeções não encostam no painel da passagem")
+	check(head.distance_to(support) >= 60, "cabeceira e apoio não disputam a mesma área")
+	var reachable := flood(scene)
+	for id in ["support", "bank"]:
+		var target: Vector2 = points[id]
+		# Célula alcançável a pé (malha de 16 px) mais próxima do ponto.
+		var stand := Vector2.INF
+		for cell: Vector2 in reachable:
+			if cell.distance_to(target) < stand.distance_to(target):
+				stand = cell
+		check(stand.distance_to(target) <= 60, "%s alcançável a pé a %.0f px" % [id, stand.distance_to(target)])
+		scene.player_position = stand
+		check(scene.nearest_interaction().get("id") == id, "da margem, a interação mais próxima é %s" % id)
+		check(scene.world.can_stand(stand) and not scene.world.river_shape.contains(stand), "%s é inspecionado de terra firme" % id)
+		scene.interact()
+		var toward: Vector2 = target - stand
+		var expected := Vector2(signf(toward.x), 0) if absf(toward.x) >= absf(toward.y) * 0.5 else Vector2(0, signf(toward.y))
+		check(scene.facing == expected, "jogador olha para %s ao inspecionar" % id)
+		scene.field_action.advance(3)
+		check(scene.task.inspected.has(id), "inspeção de %s registrada" % id)
+		check(scene.toast_label.text.contains("resistência 3"), "inspeção de %s registra a resistência 3" % id)
+		check(scene.world.can_stand(scene.player_position), "depois de inspecionar %s, o jogador segue em terra" % id)
+
+func rect_distance(rect: Rect2, point: Vector2) -> float:
+	return point.distance_to(Vector2(clampf(point.x, rect.position.x, rect.end.x), clampf(point.y, rect.position.y, rect.end.y)))
 
 func near_reachable(seen: Dictionary, point: Vector2) -> bool:
 	for key in seen:

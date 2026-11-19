@@ -383,8 +383,8 @@ func _input(event: InputEvent) -> void:
 func _interaction_candidates() -> Array:
 	var options: Array = [{"id": "lia", "position": lia_position, "label": "Conversar com Lia"}, {"id": "board", "position": BOARD_POSITION, "label": "Examinar painel da passagem"}, {"id": "nursery", "position": NURSERY_POSITION, "label": "Abrir armário do viveiro"}, {"id": "plant", "position": PLANT_POSITION, "label": ["Preparar terra", "Plantar ipê", "Regar muda"][mini(tutorial_plot, 2)] if task.stage == FirstTask.Stage.PLANT else "Examinar canteiro"}]
 	if task.stage == FirstTask.Stage.INSPECT:
-		if not task.inspected.has("bank"): options.append({"id": "bank", "position": Vector2(900, 570), "label": "Inspecionar cabeceira da ponte"})
-		if not task.inspected.has("support"): options.append({"id": "support", "position": Vector2(780, 430), "label": "Inspecionar apoio antigo"})
+		if not task.inspected.has("bank"): options.append({"id": "bank", "position": VillageWorld.HEAD_INSPECT_POINT, "label": "Inspecionar cabeceira da ponte"})
+		if not task.inspected.has("support"): options.append({"id": "support", "position": VillageWorld.SUPPORT_INSPECT_POINT, "label": "Inspecionar apoio antigo"})
 	if is_instance_valid(interior):
 		options.append({"id": "workshop_door", "position": WORKSHOP_DOOR, "label": "Entrar na oficina"})
 	for id in PACK_POSITIONS:
@@ -767,7 +767,7 @@ func _phase_hint() -> String:
 func _lia_hint() -> String:
 	match task.stage:
 		FirstTask.Stage.COLLECT: return "Tem material perto da praça, ao sul da oficina e na trilha mais abaixo. A mochila guarda tudo que você recolher."
-		FirstTask.Stage.INSPECT: return "Inspecione a cabeceira junto ao painel e o apoio antigo ao norte da praça. O mapa mostra os dois pontos."
+		FirstTask.Stage.INSPECT: return "Siga a trilha até a ponte caída: inspecione a cabeceira quebrada, junto ao pilar rachado da margem, e o apoio antigo de pedra no rio, logo ao sul dela (olhe da areia). O mapa mostra os dois pontos."
 		FirstTask.Stage.REPAIR: return "Entre na oficina comunitária pelo portão e recupere as ferramentas na bancada usando duas tábuas. Depois projetaremos a passagem."
 		FirstTask.Stage.PLAN: return "Use o painel perto do rio. Clique nos trechos e teste o carrinho. Compare resistência e custo: uma passagem barata pode ceder com o carrinho carregado."
 		FirstTask.Stage.REACH_NURSERY: return "Você conseguiu! Atravesse a passagem até o viveiro. Há um kit de mudas esperando no armário."
@@ -1255,8 +1255,8 @@ func _draw_actors() -> void:
 	if task.stage == FirstTask.Stage.MEET_LIA:
 		_marker(lia_position + Vector2(0, -33), "Lia")
 	elif task.stage == FirstTask.Stage.INSPECT:
-		if not task.inspected.has("bank"): _marker(Vector2(900, 570), "Inspecionar")
-		if not task.inspected.has("support"): _marker(Vector2(780, 430), "Inspecionar")
+		if not task.inspected.has("bank"): _marker(VillageWorld.HEAD_INSPECT_POINT, "Inspecionar")
+		if not task.inspected.has("support"): _marker(VillageWorld.SUPPORT_INSPECT_POINT, "Inspecionar")
 	elif task.stage == FirstTask.Stage.REPAIR:
 		_marker(interior.bench_point() + Vector2(0, -4) if inside_workshop else WORKSHOP_DOOR, "Ferramentas" if inside_workshop else "Oficina")
 	elif task.stage == FirstTask.Stage.PLAN:

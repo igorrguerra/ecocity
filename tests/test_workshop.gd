@@ -153,7 +153,7 @@ func run() -> void:
 
 	# Rótulos de interação não cobrem placas.
 	var board := VillageScene.sign_board_of(scene.world, "Oficina comunitária")
-	for point in [Vector2(780, 430), scene.WORKSHOP_DOOR]:
+	for point in [VillageWorld.HEAD_INSPECT_POINT, VillageWorld.SUPPORT_INSPECT_POINT, scene.WORKSHOP_DOOR]:
 		var area := Rect2(point + Vector2(-45, -68), Vector2(90, 34))
 		var shifted := Rect2(area.position + scene._clear_of_signs(area, [Vector2(89, 0), Vector2(-89, 0), Vector2(0, -30)]), area.size)
 		check(not shifted.intersects(board), "rótulo em %s não cobre a placa da oficina" % str(point))
