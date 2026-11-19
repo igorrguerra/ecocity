@@ -91,6 +91,19 @@ func draw(canvas: CanvasItem, equipped: bool, facing: Vector2) -> void:
 					var point := spout.lerp(ground + Vector2(float(i - 2) * 2, 0), drop)
 					point.y -= sin(drop * PI) * 5.0
 					canvas.draw_rect(Rect2(point.round(), Vector2(2, 3)), Color("b7e3ed") * Color(1, 1, 1, effort))
+				# Respingos: cada gota que toca o chão espirra dois pingos para os lados
+				# e a terra molhada escurece aos poucos.
+				var soak := smoothstep(0.2, 0.9, t) * effort
+				canvas.draw_rect(Rect2((ground + Vector2(-7, -1)).round(), Vector2(14, 3)), Color(0.27, 0.36, 0.38, 0.35 * soak))
+				for i in range(3):
+					var splash := fposmod(t * 3.0 + i / 3.0, 1.0)
+					if splash > 0.55:
+						continue
+					var arc := splash / 0.55
+					var lift := Vector2(0, -sin(arc * PI) * 4.0)
+					var tint := Color("d9f3f5") * Color(1, 1, 1, effort * (1.0 - arc))
+					canvas.draw_rect(Rect2((ground + Vector2(-2 - arc * 6, 0) + lift).round(), Vector2(2, 2)), tint)
+					canvas.draw_rect(Rect2((ground + Vector2(1 + arc * 6, 0) + lift).round(), Vector2(2, 2)), tint)
 			elif kind == "dig" and t > 0.2 and t < 0.8:
 				for i in range(4):
 					var phase := fposmod(t * 3.0 + i * 0.21, 1.0)

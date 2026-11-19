@@ -14,6 +14,11 @@ var recovery: RestorationTask
 var cursor := Vector2i.ZERO
 var wet_cells: Array = []
 var water_time := 0.0
+## Relógio só visual: brilhos correndo nos canos. A lógica usa water_time.
+var flow_clock := 0.0
+var last_flow_redraw := 0.0
+const CELL_TIME := 0.12
+const FLOW_REDRAW := 0.05
 var last_distances: Dictionary = {}
 
 func _ready() -> void:
@@ -121,10 +126,15 @@ func _test() -> void:
 	set_process(true)
 
 func _process(delta: float) -> void:
+	flow_clock += delta
 	if not testing:
+		# Depois do teste a água continua correndo nos canos, em passos de pixel art.
+		if not wet_cells.is_empty() and flow_clock - last_flow_redraw >= FLOW_REDRAW:
+			last_flow_redraw = flow_clock
+			queue_redraw()
 		return
 	water_time += delta
-	if water_time >= 0.12 * wet_cells.size() + 0.5:
+	if water_time >= CELL_TIME * wet_cells.size() + 0.5:
 		testing = false
 		var result := recovery.evaluate(selected)
 		approved = result.ok
@@ -163,7 +173,7 @@ func _draw() -> void:
 			var dirty := RestorationTask.CONTAMINATED.has(cell)
 			var source := cell == RestorationTask.SOURCE
 			var placed := selected.has(cell) or source
-			var wet := wet_cells.has(cell) and (not testing or wet_cells.find(cell) * 0.12 <= water_time)
+			var wet := wet_cells.has(cell) and (not testing or wet_cells.find(cell) * CELL_TIME <= water_time)
 			draw_rect(rect, Color("9a9167") if root else Color("8e8170") if dirty else Color("cbd6b7"))
 			if dirty:
 				for i in range(3):
@@ -182,16 +192,25 @@ func _draw() -> void:
 			if show_solution_hint and (source or SUGGESTED_NETWORK.has(cell)):
 				draw_rect(rect.grow(-4), Color("fae29a"), false, 4)
 			if placed:
+				var index := wet_cells.find(cell)
 				for direction in RestorationTask.DIRECTIONS:
 					var neighbor: Vector2i = cell + direction
 					if selected.has(neighbor) or neighbor == RestorationTask.SOURCE:
 						draw_line(center, center + Vector2(direction) * TILE / 2, Color("3c6167"), 13)
-						if wet:
-							draw_line(center, center + Vector2(direction) * TILE / 2, Color("8ccbd1"), 6)
+						_draw_flow(center, Vector2(direction), index, wet_cells.find(neighbor))
 				draw_circle(center, 11, Color("83c9cf") if wet else Color("3c6167"))
+				if wet:
+					var since := water_time - index * CELL_TIME
+					if testing and since < 0.3:
+						# Onda curta quando a água chega à junção.
+						draw_arc(center, 11.0 + since * 20.0, 0, TAU, 16, Color("e6fbfb"), 2)
+					draw_rect(Rect2(center + Vector2(-5, -6), Vector2(4, 3)), Color("d8f4f2"))
 			if source:
 				draw_rect(Rect2(center - Vector2(15, 20), Vector2(30, 34)), Color("437c96"))
 				draw_line(center + Vector2(-12, -13), center + Vector2(12, -13), Color("badadb"), 4)
+				if not wet_cells.is_empty():
+					var shimmer := int(flow_clock * 6.0) % 4
+					draw_rect(Rect2(center + Vector2(-12 + shimmer * 6, -15), Vector2(6, 4)), Color("eafafa"))
 			var goal := RestorationTask.GOALS.find(cell)
 			if goal >= 0:
 				draw_rect(Rect2(rect.position + Vector2(8, 7), Vector2(25, 22)), Color("61824d"))
@@ -203,3 +222,30 @@ func _draw() -> void:
 					draw_string(EcoTheme.FONT, rect.position + Vector2(rect.size.x - 32, rect.size.y - 8), str(steps), HORIZONTAL_ALIGNMENT_CENTER, 28, 13, EcoTheme.INK)
 	var cursor_rect := Rect2(ORIGIN + Vector2(cursor) * TILE, Vector2.ONE * (TILE - 5))
 	draw_rect(cursor_rect.grow(-2), Color("d6b558"), false, 3)
+
+## Meio cano entre a junção e o vizinho. A água entra pelo lado do vizinho já
+## molhado (antes da chegada da célula) e sai para os demais logo depois, com a
+## mesma temporização lógica de CELL_TIME por célula.
+func _draw_flow(center: Vector2, direction: Vector2, index: int, neighbor_index: int) -> void:
+	if index < 0:
+		return
+	var half := direction * TILE / 2
+	var inflow := neighbor_index >= 0 and neighbor_index < index
+	var arrival := index * CELL_TIME
+	var start := arrival - CELL_TIME / 2 if inflow else arrival
+	var fill := 1.0 if not testing else clampf((water_time - start) / (CELL_TIME / 2), 0.0, 1.0)
+	if fill <= 0.0:
+		return
+	var from := center + half if inflow else center
+	var to := center + half * (1.0 - fill) if inflow else center + half * fill
+	draw_line(from, to, Color("8ccbd1"), 6)
+	if fill < 1.0:
+		# Frente da água: um bloco claro avançando pelo cano.
+		draw_rect(Rect2((to - Vector2(4, 4)).round(), Vector2(8, 8)), Color("e6fbfb"))
+		return
+	# Brilho correndo no sentido do fluxo, em passos de 4 px.
+	var phase := fposmod(flow_clock * 2.2 - index * 0.35, 1.0)
+	var along := 1.0 - phase if inflow else phase
+	var glint := (center + half * along).snapped(Vector2(4, 4))
+	var dash := Vector2(8, 2) if direction.y == 0 else Vector2(2, 8)
+	draw_rect(Rect2(glint - dash / 2, dash), Color("dcf6f4"))
