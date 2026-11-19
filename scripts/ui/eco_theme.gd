@@ -11,41 +11,6 @@ static func _make_font(weight: float) -> FontVariation:
 	variation.variation_opentype = {2003265652: weight} # OpenType wght; Godot usa o identificador numérico.
 	return variation
 
-## Controles compartilhados pela pausa e pelo menu; setas ajustam o slider em 5%.
-static func music_controls(manager: Node) -> VBoxContainer:
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	column.add_child(row)
-	var caption := label("Volume da música", 21, BROWN_INK)
-	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(caption)
-	var percent := label("%d%%" % roundi(manager.music_volume * 100), 21, BROWN_INK)
-	percent.custom_minimum_size.x = 54
-	row.add_child(percent)
-	var slider := HSlider.new()
-	slider.name = "MusicVolume"
-	slider.max_value = 100
-	slider.step = 5
-	slider.value = manager.music_volume * 100
-	slider.custom_minimum_size = Vector2(280, 30)
-	slider.focus_mode = Control.FOCUS_ALL
-	slider.add_theme_stylebox_override("slider", panel(BROWN_MUTED, 4))
-	slider.add_theme_stylebox_override("grabber_area", panel(GREEN, 4))
-	slider.add_theme_stylebox_override("grabber_area_highlight", panel(GREEN.lightened(0.2), 4))
-	slider.value_changed.connect(func(value: float) -> void:
-		manager.set_music_volume(value / 100.0)
-		percent.text = "%d%%" % roundi(value))
-	column.add_child(slider)
-	var toggle := wood_button("Música: ligada" if manager.music_enabled else "Música: desligada", Callable())
-	toggle.name = "MusicEnabled"
-	toggle.pressed.connect(func() -> void:
-		manager.set_music_enabled(not manager.music_enabled)
-		toggle.text = "Música: ligada" if manager.music_enabled else "Música: desligada")
-	column.add_child(toggle)
-	return column
-
 const INK := Color("234434")
 const PAPER := Color("f5f5e9")
 const GREEN := Color("315c43")
@@ -405,3 +370,185 @@ static func paper_slot() -> StyleBoxFlat:
 	style.content_margin_top = 12
 	style.content_margin_bottom = 12
 	return style
+
+# --- Janela de madeira reutilizável e controles de opção -----------------------
+const LEAF := Color("6fa64f")
+const LEAF_DARK := Color("3f6f34")
+static var brass_pin: ImageTexture
+static var brass_pin_hot: ImageTexture
+
+## Janela modal: fundo escurecido, moldura de madeira, placa de título e animação
+## de abertura (escala + fade, 0,15 s). Devolve {root, center, frame, column}.
+static func wood_window(parent: Node, title: String, width: float = 640) -> Dictionary:
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(root)
+	var shade := ColorRect.new()
+	shade.color = Color(0.09, 0.06, 0.03, 0.66)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(center)
+	var holder := PanelContainer.new()
+	holder.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(holder)
+	var offset := MarginContainer.new()
+	offset.add_theme_constant_override("margin_top", 24)
+	offset.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(offset)
+	var frame := wood_panel(Vector2(width, 0))
+	offset.add_child(frame)
+	var board := plaque(title)
+	board.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	board.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	holder.add_child(board)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 14)
+	frame.add_child(column)
+	center.pivot_offset = Vector2(640, 360)
+	center.scale = Vector2.ONE * 0.94
+	root.modulate.a = 0.0
+	var opening := root.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	opening.tween_property(center, "scale", Vector2.ONE, 0.15)
+	opening.tween_property(root, "modulate:a", 1.0, 0.12)
+	return {"root": root, "center": center, "frame": frame, "column": column}
+
+## Fecha uma janela criada por wood_window: desliga a interação e some em 0,15 s.
+static func close_window(root: Control) -> void:
+	if not is_instance_valid(root):
+		return
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for node in root.find_children("*", "Control", true, false):
+		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		node.focus_mode = Control.FOCUS_NONE
+		if node is BaseButton:
+			node.disabled = true
+	var leaving := root.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	leaving.tween_property(root.get_child(1), "scale", Vector2.ONE * 0.95, 0.15)
+	leaving.tween_property(root, "modulate:a", 0.0, 0.15)
+	leaving.chain().tween_callback(root.queue_free)
+
+## Cabeçalho de seção: título em versalete e um friso de madeira até a borda.
+static func section_header(text: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var caption := label(text.to_upper(), 15, BROWN_MUTED)
+	caption.add_theme_font_override("font", DISPLAY)
+	row.add_child(caption)
+	var rule := Control.new()
+	rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rule.custom_minimum_size.y = 6
+	rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rule.draw.connect(func() -> void:
+		rule.draw_rect(Rect2(0, 2, rule.size.x, 2), Color(WOOD, 0.55))
+		rule.draw_rect(Rect2(0, 4, rule.size.x, 1), Color(PARCHMENT_PAGE, 0.9)))
+	row.add_child(rule)
+	return row
+
+## Linha de opção: rótulo (e nota opcional) à esquerda, controle à direita.
+static func option_row(caption: String, control: Control, note: String = "") -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.custom_minimum_size.y = 40
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.alignment = BoxContainer.ALIGNMENT_CENTER
+	text.add_theme_constant_override("separation", 0)
+	text.add_child(label(caption, 19, BROWN_INK))
+	if note != "":
+		text.add_child(label(note, 14, BROWN_MUTED))
+	row.add_child(text)
+	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(control)
+	return row
+
+## Interruptor de madeira: trilho entalhado, pino de latão e estado escrito ao lado.
+## O estado fica em get_meta("on"); use set_switch() para mudar sem emitir sinal.
+static func wood_switch(on: bool) -> Button:
+	var node := Button.new()
+	node.custom_minimum_size = Vector2(176, 34)
+	node.focus_mode = Control.FOCUS_ALL
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		node.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	node.add_theme_stylebox_override("focus", _focus_ring(6))
+	node.set_meta("on", on)
+	node.mouse_entered.connect(node.queue_redraw)
+	node.mouse_exited.connect(node.queue_redraw)
+	node.draw.connect(func() -> void: _draw_switch(node))
+	return node
+
+static func set_switch(node: Button, on: bool) -> void:
+	node.set_meta("on", on)
+	node.queue_redraw()
+
+static func switch_on(node: Button) -> bool:
+	return bool(node.get_meta("on", false))
+
+static func _draw_switch(node: Button) -> void:
+	var on := switch_on(node)
+	var track := Rect2(node.size.x - 66, floorf((node.size.y - 26) * 0.5), 64, 26)
+	var hot := node.is_hovered()
+	node.draw_rect(Rect2(track.position + Vector2(0, 2), track.size), Color(WOOD_OUTLINE, 0.35))
+	node.draw_rect(track, WOOD_OUTLINE)
+	node.draw_rect(track.grow(-2), LEAF if on else WOOD_SHADOW)
+	node.draw_rect(Rect2(track.position + Vector2(2, 2), Vector2(track.size.x - 4, 2)), LEAF_DARK if on else Color("4a2e1b"))
+	# Marcas de ligado (traço) e desligado (círculo vazado) gravadas no trilho.
+	if on:
+		node.draw_rect(Rect2(track.position + Vector2(14, 9), Vector2(3, 10)), PARCHMENT_PAGE)
+	else:
+		node.draw_rect(Rect2(track.end - Vector2(20, 18), Vector2(8, 10)), WOOD_LIGHT)
+		node.draw_rect(Rect2(track.end - Vector2(18, 16), Vector2(4, 6)), WOOD_SHADOW)
+	var knob := Rect2(track.position + Vector2(36 if on else 2, 0), Vector2(26, 26))
+	node.draw_rect(knob, WOOD_OUTLINE)
+	node.draw_rect(knob.grow(-2), BRASS_LIGHT if hot else BRASS)
+	node.draw_rect(Rect2(knob.position + Vector2(2, 2), Vector2(22, 3)), BRASS_LIGHT)
+	node.draw_rect(Rect2(knob.position + Vector2(2, 20), Vector2(22, 4)), Color("9c7a34"))
+	for x in [9, 13, 17]:
+		node.draw_rect(Rect2(knob.position + Vector2(x, 9), Vector2(1, 8)), Color("8a6a2c"))
+	var caption := "Ligado" if on else "Desligado"
+	node.draw_string(DISPLAY, Vector2(0, floorf(node.size.y * 0.5) + 7), caption, HORIZONTAL_ALIGNMENT_RIGHT, node.size.x - 76, 18, LEAF_DARK if on else BROWN_MUTED)
+
+static func _make_pin(hot: bool) -> ImageTexture:
+	var image := Image.create_empty(18, 26, false, Image.FORMAT_RGBA8)
+	image.fill(Color.TRANSPARENT)
+	image.fill_rect(Rect2i(1, 0, 16, 24), WOOD_OUTLINE)
+	image.fill_rect(Rect2i(3, 2, 12, 20), BRASS_LIGHT if hot else BRASS)
+	image.fill_rect(Rect2i(3, 2, 12, 3), BRASS_LIGHT)
+	image.fill_rect(Rect2i(3, 18, 12, 4), Color("9c7a34"))
+	for x in [6, 9, 12]:
+		image.fill_rect(Rect2i(x, 8, 1, 8), Color("8a6a2c"))
+	image.fill_rect(Rect2i(3, 24, 14, 2), Color(WOOD_OUTLINE, 0.35))
+	return ImageTexture.create_from_image(image)
+
+## Slider de volume: trilho de madeira entalhado, preenchimento verde-folha e pino de latão.
+static func wood_slider(value: float, step: float = 5) -> HSlider:
+	if brass_pin == null:
+		brass_pin = _make_pin(false)
+		brass_pin_hot = _make_pin(true)
+	var slider := HSlider.new()
+	slider.max_value = 100
+	slider.step = step
+	slider.value = value
+	slider.custom_minimum_size = Vector2(220, 30)
+	slider.focus_mode = Control.FOCUS_ALL
+	var groove := _box(WOOD_SHADOW, WOOD_OUTLINE, 2, 2, 2)
+	groove.content_margin_top = 5
+	groove.content_margin_bottom = 5
+	groove.content_margin_left = 0
+	groove.content_margin_right = 0
+	slider.add_theme_stylebox_override("slider", groove)
+	var fill := _box(LEAF, WOOD_OUTLINE, 2, 2, 2)
+	fill.border_color = LEAF_DARK
+	fill.content_margin_top = 5
+	fill.content_margin_bottom = 5
+	slider.add_theme_stylebox_override("grabber_area", fill)
+	var fill_hot: StyleBoxFlat = fill.duplicate()
+	fill_hot.bg_color = LEAF.lightened(0.12)
+	slider.add_theme_stylebox_override("grabber_area_highlight", fill_hot)
+	slider.add_theme_icon_override("grabber", brass_pin)
+	slider.add_theme_icon_override("grabber_highlight", brass_pin_hot)
+	slider.add_theme_stylebox_override("focus", _focus_ring(5))
+	return slider

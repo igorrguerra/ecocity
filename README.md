@@ -9,7 +9,7 @@ Importe `project.godot` e pressione F5. O jogo abre na **tela de título**: a vi
 - **Continuar** aparece quando há progresso salvo e retoma o capítulo atual.
 - **Novo jogo** começa do Capítulo 1 e pede confirmação antes de apagar o progresso.
 - **Capítulos** é uma tela informativa que exibe o progresso da campanha. A progressão é linear, sendo iniciada ou continuada pelo menu principal através de "Novo jogo" ou "Continuar".
-- **Opções** (som e tela cheia), **Como jogar**, **Créditos** e **Sair**.
+- **Opções** (música, volume, efeitos sonoros e tela cheia), **Como jogar**, **Créditos** e **Sair**.
 
 O menu funciona por teclado (setas, Enter, Esc) e mouse.
 
@@ -85,9 +85,20 @@ Esc abre o menu de pausa (`scripts/ui/pause_menu.gd`). Ele fica numa moldura de 
 
 - **Jogo:** capítulo, objetivo atual (o mesmo do HUD) e um resumo do progresso. Botões Continuar, Recomeçar exploração (nas mesmas etapas de antes) e Voltar ao menu, que pede confirmação.
 - **Controles:** tabela de teclas em tampas desenhadas.
-- **Opções:** alterna a tela cheia (o mesmo do F11). Não há volume porque o jogo não tem bus de áudio.
+- **Opções:** o mesmo painel das Opções do menu principal (veja abaixo).
 
 Q/E, Tab/Shift+Tab ou ←/→ trocam de aba, Enter ativa o botão em foco (contorno dourado) e Esc volta ou fecha. Todos os modais de `_show_modal`, como diário, mapa, dicas, conclusões, ficha de suspeito e escolha de muda, além da mochila, usam a mesma moldura e abrem e fecham com escala e fade de cerca de 0,15 s. As capturas antes/depois estão em `docs/previews/pausa/` e saem de `tests/capture_pause.gd`.
+
+### Janelas do menu principal e Opções
+
+Todas as janelas do menu principal usam a mesma moldura da pausa (`EcoTheme.wood_window` / `close_window`): Opções, Capítulos, Começar do zero?, Como jogar, Créditos e A história. A janela se ajusta ao conteúdo, os botões ficam numa fileira centralizada, o foco vai para o primeiro controle e Esc fecha. A abertura e o fechamento usam a mesma animação da pausa.
+
+**Opções** é um único componente (`scripts/ui/options_panel.gd`), usado tanto na janela do menu quanto na aba Opções da pausa. Ele tem duas seções:
+
+- **Áudio:** interruptor de madeira **Música**; slider **Volume da música** (trilho entalhado, preenchimento verde-folha, pino de latão, valor em %, ←/→ de 5 em 5); interruptor **Efeitos sonoros**. Este último controla `GameState.sound_enabled`, que liga e desliga os sons de interface e de interação; não é um mudo geral.
+- **Tela:** interruptor **Tela cheia**, que acompanha o estado real da janela, inclusive quando F11 ou Alt+Enter mudam o modo.
+
+**Como jogar** reutiliza a tabela de teclas da aba Controles (`PauseMenu.controls_table`). **Créditos** se divide nas seções Jogo, Arte e Fonte, com a música num cartão em destaque. As capturas antes/depois estão em `docs/previews/menu-principal/` e saem de `tests/capture_main_menu.gd`.
 
 ## Arte e animação
 
@@ -145,7 +156,7 @@ Equipe: Igor Romero Guerra, João Gabriel Leite Borges, Pedro Maia Araujo Costa 
 
 ## Música de fundo
 
-O menu, a Vila do Ipê e a Clareira das Águas têm trilhas em loop com transições suaves. Em Opções, ajuste **Volume da música** e **Música: ligada/desligada**; as preferências são salvas separadamente do progresso. Na vila, diálogos e modais usam um arranjo sem melodia; na clareira, a música fica mais baixa durante os diálogos.
+O menu, a Vila do Ipê e a Clareira das Águas têm trilhas em loop com transições suaves. Em Opções, use o interruptor **Música** e o slider **Volume da música**; as preferências são salvas separadamente do progresso. Na vila, diálogos e modais usam um arranjo sem melodia; na clareira, a música fica mais baixa durante os diálogos.
 
 - Cozy Farm Music by Bramble & Byte (itch.io: aquumgifts) — demo gratuita
 - Pelican Breeze — An Evening at the Bar, por Agavius (CC0)
