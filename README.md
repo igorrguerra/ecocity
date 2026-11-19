@@ -73,6 +73,12 @@ O progresso é salvo a cada etapa (versão 3) e reconstruído repetindo as açõ
 
 `scripts/exploration/cutscene.gd` executa um roteiro de passos: movimento de câmera, caminhada de Lia ou do jogador, diálogo, cartela de título, luz do mundo, chuva, tremor, som e animação de qualquer valor do cenário. Passos podem rodar em paralelo (`"wait": false`) e ser sincronizados (`sync`). Pular aplica o estado final de cada passo.
 
+### Card de conversa
+
+O diálogo (`_begin_dialogue` em `exploration.gd`, herdado por `restoration.gd` e usado pelas cutscenes) é um card de papel com cantos arredondados, borda dupla e sombra. Uma plaquinha na cor do personagem fica sobre a borda superior, com o nome em destaque e o cargo menor (`CharacterArt.PROFILES`: Lia verde, Carlos azul). O retrato tem fundo suave na cor do personagem e o busto sai acima do card.
+
+O texto aparece em máquina de escrever, a cerca de 50 caracteres por segundo. E, Enter, Espaço ou clique no card completam a fala e, no aperto seguinte, avançam. No canto, um indicador discreto mostra a página (`2/4`), "Continuar" ou "Fechar", a tecla E e uma seta que balança. O card entra e sai com deslize curto. `_advance_dialogue()` avança na hora, ignorando a digitação, e é o que os testes e as capturas usam. As capturas antes/depois estão em `docs/previews/dialogo/` e saem de `tests/capture_dialogue.gd`.
+
 ## Arte e animação
 
 As quatro casas ativas estão em `assets/world/house_*.svg` (224 × 208, fundo transparente, `crispEdges`). Todas têm volume (fachada iluminada e lateral em sombra), telhado com fileiras de telhas, cumeeira e beiral, sombra de contato no chão e janelas com moldura, vidro e brilho. Cada uma tem identidade própria:
