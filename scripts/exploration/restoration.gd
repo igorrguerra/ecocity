@@ -47,7 +47,8 @@ func _ready() -> void:
 		var prop := Node2D.new()
 		prop.position = DEBRIS_POSITIONS[id]
 		prop.z_index = int(prop.position.y)
-		prop.draw.connect(WorldProps.draw_debris.bind(prop))
+		prop.draw.connect(WorldProps.draw_debris.bind(prop, id))
+		prop.add_child(WorldProps.debris_flies(id))
 		debris_visuals[id] = prop
 		add_child(prop)
 	_sync_debris()

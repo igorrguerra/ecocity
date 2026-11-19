@@ -88,6 +88,17 @@ Jogador e Lia usam as spritesheets 96 × 192, com células de 32 × 48 e quatro 
 
 A água é animada por shaders em pixel art, compatíveis com GL Compatibility. No rio da vila, ondinhas e brilhos descem com a correnteza, as margens vão e voltam, e há espuma junto aos apoios antigos ou às pilastras sob a ponte construída. Na clareira, o córrego segue a mesma regra de poluição de `water_color()`, o brejo abre anéis junto ao ponto de reabastecimento e a cisterna fica parada e turva até ser reparada; depois do conserto, a água ondula e a torneira corre. No teste da irrigação, a água avança célula a célula pelos canos, com a frente clara e brilhos correndo, mantendo os 0,12 s por célula. Ao regar, as gotas espirram e molham a terra. Capturas em [docs/previews/agua/](docs/previews/agua/).
 
+Os seis depósitos de resíduos da clareira são pixel-art gerada por código em `WorldProps.debris_texture(id)`, com 1 texel por pixel do mundo, montada uma vez e guardada em cache. Cada objeto tem contorno escuro próprio e luz vinda do alto-esquerda, e o monte inteiro fica sobre uma sombra de contato suave. Todos mostram lixo reconhecível, como saco amarrado, latas, garrafa PET, madeira ou balde rachado, e um rolo de mangueira de jardim verde em espiral, com várias voltas, ponta solta e engate de latão. A composição muda conforme o id:
+
+- **lata**: muitas latas amassadas, um saco preto e um rolo médio.
+- **bobina**: um rolo grande, com saco azul, garrafa e lata.
+- **tubos**: canos de PVC, um joelho laranja, um caixote quebrado e um rolo pequeno.
+- **deposito**: sacos, um caixote, um balde tombado e um rolo.
+- **encosta**: entulho meio enterrado num monte de terra.
+- **trilha**: lixo espalhado ao longo do caminho.
+
+Mosquinhas animadas (`DebrisFlies`, que redesenha só o próprio nó) indicam que o monte é interagível. A mangueira carregada no gesto de "Separar resíduos" usa a mesma espiral, desenhada em vetor (`draw_hose`). Posições, colisão e profundidade não mudaram. As capturas antes/depois ficam em [docs/previews/residuos/](docs/previews/residuos/) e são geradas com `godot --path . -s res://tests/capture_debris.gd -- <prefixo>`.
+
 O catálogo [EcoCity-Sprites.pdf](docs/EcoCity-Sprites.pdf) reúne os personagens, as construções antigas e as quatro casas novas; `docs/sprites-manifest.json` registra dimensões e hashes. A geração fica em `tools/build_sprite_catalog.mjs`.
 
 ## Desempenho e testes

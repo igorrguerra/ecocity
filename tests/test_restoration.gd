@@ -84,6 +84,30 @@ func run_cutscene(scene, limit := 900) -> bool:
 		frames += 1
 	return not scene.cutscene_active()
 
+## Os seis depósitos têm arte própria (lixo + rolo de mangueira) ligada ao id.
+func check_debris_art(scene) -> void:
+	check(scene.debris_visuals.size() == 6, "seis depósitos de resíduos na clareira")
+	var signatures := {}
+	for id in scene.DEBRIS_POSITIONS:
+		var prop: Node2D = scene.debris_visuals[id]
+		check(prop.position == scene.DEBRIS_POSITIONS[id] and prop.z_index == int(prop.position.y), "depósito %s na posição e profundidade originais" % id)
+		var bound := false
+		for connection in prop.draw.get_connections():
+			var callable: Callable = connection.callable
+			bound = bound or (callable.get_method() == "draw_debris" and callable.get_bound_arguments().has(id))
+		check(bound, "depósito %s desenhado com o próprio id" % id)
+		var image := WorldProps.debris_texture(id).get_image()
+		var used := image.get_used_rect()
+		check(used.size.x >= 60 and used.size.x <= 96 and used.size.y >= 24, "depósito %s com tamanho legível (%s)" % [id, used.size])
+		var hose_pixels := 0
+		for y in range(used.position.y, used.end.y):
+			for x in range(used.position.x, used.end.x):
+				var c := image.get_pixel(x, y)
+				if c.a > 0.5 and c.g > c.r + 0.15 and c.g > c.b + 0.15: hose_pixels += 1
+		check(hose_pixels >= 120, "depósito %s mostra o rolo de mangueira verde" % id)
+		signatures[Marshalls.raw_to_base64(image.get_data()).md5_text()] = id
+	check(signatures.size() == 6, "cada depósito tem composição própria")
+
 func scene_playthrough() -> void:
 	var scene = load("res://scenes/restoration.tscn").instantiate()
 	scene.persist_progress = false
@@ -151,10 +175,18 @@ func scene_playthrough() -> void:
 		scene.field_action.advance(3)
 	check(scene.recovery.stage == RestorationTask.Stage.CLEAN and scene.cutscene_active(), "contenção completa anima a água clareando")
 	check(run_cutscene(scene) and is_equal_approx(scene.world.pollution, 0.45), "córrego fica menos poluído após a contenção")
+	check_debris_art(scene)
 	for id in scene.DEBRIS_POSITIONS:
+		check(scene.debris_visuals[id].visible, "depósito %s visível antes da coleta" % id)
 		scene.player_position = scene.DEBRIS_POSITIONS[id]
 		scene.interact()
+		check(scene.field_action.kind == "salvage", "depósito %s anima a separação" % id)
+		scene.field_action.advance(scene.field_action.duration * 0.5)
+		scene._process(0.0)
+		check(not scene.debris_visuals[id].visible, "depósito %s some ao ser levantado" % id)
 		scene.field_action.advance(3)
+		scene._process(0.0)
+		check(scene.recovery.cleared.has(id) and not scene.debris_visuals[id].visible, "depósito %s some após a coleta" % id)
 	scene.player_position = RestorationWorld.CISTERN + Vector2(0, 65)
 	scene.interact()
 	scene.field_action.advance(3)
