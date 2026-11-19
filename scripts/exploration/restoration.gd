@@ -534,12 +534,14 @@ func _objective_style(id: String) -> Dictionary:
 	if id.begins_with("sample:"): return {"icon": "sample"}
 	if id.begins_with("suspect:"): return {"icon": "inspect"}
 	if id.begins_with("barrier:"): return {"icon": "barrier"}
-	if id.begins_with("garden:"): return {"icon": "garden", "anchor": Vector2(0, -54)}
+	if id.begins_with("garden:"):
+		var bed := int(id.get_slice(":", 1))
+		return {"icon": "can" if recovery.sown.has(bed) else "garden", "anchor": Vector2(0, -54)}
 	if DEBRIS_POSITIONS.has(id): return {"icon": "debris"}
 	match id:
 		"strips": return {"icon": "strips"}
 		"valve": return {"icon": "valve"}
-		"cistern": return {"icon": "water" if recovery.stage == RestorationTask.Stage.PLANT else "tools" if recovery.stage == RestorationTask.Stage.REPAIR else "plan", "anchor": Vector2(0, -90)}
+		"cistern": return {"icon": "tap" if recovery.stage == RestorationTask.Stage.PLANT else "cistern", "anchor": Vector2(0, -90)}
 	return super._objective_style(id)
 
 func _draw_actors() -> void:
