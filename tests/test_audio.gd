@@ -318,6 +318,34 @@ func test_nature() -> void:
 	manager._process(0.0)
 	manager.set_ambience_volume(0.7)
 	manager.set_weather("clear", 0.0, 0.0)
+	env.bird_player.stop()
+	env.bird_pool.clear()
+	env.bird_pool_frame = -1
+	env.last_bird = -1
+	env._prepare_bird()
+	env._prepare_bird()
+	check(env.bird_pool.size() == 1, "pool prepara no máximo um canto por quadro")
+	for i in 12:
+		await process_frame
+		env._prepare_bird()
+	check(env.bird_pool.size() == 12, "pool limitado a quatro espécies com três variantes")
+	var pooled_streams: Array = env.bird_pool.duplicate()
+	var pan_changed := false
+	var previous_pan: float = env.bird_panner.pan
+	var previous_index := -1
+	var no_repeats := true
+	env.bird_play_usec = 0
+	for i in 100:
+		env.bird_player.stop()
+		env._play_bird()
+		no_repeats = no_repeats and env.last_bird != previous_index
+		previous_index = env.last_bird
+		pan_changed = pan_changed or not is_equal_approx(previous_pan, env.bird_panner.pan)
+		previous_pan = env.bird_panner.pan
+	check(env.bird_pool == pooled_streams and no_repeats and pan_changed, "100 disparos reutilizam streams sem síntese, variam pan e não repetem o último canto")
+	check(AudioServer.get_bus_send(AudioServer.get_bus_index("Birds")) == "Ambience", "pan exclusivo dos pássaros mantém volume e mudo do ambiente")
+	print("PASSAROS COM POOL: %.4f ms por disparo (100 cantos)" % (env.bird_play_usec / 100000.0))
+	env.bird_player.stop()
 	env.bird_wait = 0.0
 	env._process(0.2)
 	check(env.birds_allowed and env.bird_player.playing, "pássaros cantam ao ar livre de dia")
@@ -376,6 +404,10 @@ func test_nature() -> void:
 	env.spatial_clock = 0
 	env._process(0.3)
 	check(env.river_target > middle and env.river_player.brightness > 0.15, "volume e brilho aumentam perto da margem")
+	scene.inside_workshop = true
+	for i in 8: env._process(1.0 / 60.0)
+	check(env.river_gain == 0.0 and not env.river_player.playing and not env.river_player.is_processing(), "entrada na oficina silencia rio e para gerador em até 133 ms")
+	scene.inside_workshop = false
 	scene.player_position = Vector2(1150, 650)
 	env.spatial_clock = 0
 	env._process(0.3)
