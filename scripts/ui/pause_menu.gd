@@ -182,6 +182,7 @@ func _options_page() -> Control:
 	fullscreen_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(fullscreen_button)
 	_refresh_fullscreen()
+	column.add_child(EcoTheme.music_controls(get_node("/root/AudioManager")))
 	return column
 
 func _is_fullscreen() -> bool:
@@ -235,6 +236,10 @@ func _confirm_menu() -> void:
 
 ## Teclas do menu. Devolve true quando a tecla foi usada.
 func handle_key(event: InputEventKey) -> bool:
+	var slider := find_child("MusicVolume", true, false) as HSlider
+	if current == 2 and slider != null and slider.has_focus() and event.keycode in [KEY_LEFT, KEY_RIGHT]:
+		slider.value += -slider.step if event.keycode == KEY_LEFT else slider.step
+		return true
 	match event.keycode:
 		KEY_ESCAPE:
 			if confirming:

@@ -140,3 +140,12 @@ Testes em sessão gráfica:
 Fonte Outfit: licença SIL OFL em `assets/fonts/OFL.txt`.
 
 Equipe: Igor Romero Guerra, João Gabriel Leite Borges, Pedro Maia Araujo Costa e Vinni Lorenzo Gomes.
+
+## Música de fundo
+
+O menu, a Vila do Ipê e a Clareira das Águas têm trilhas em loop com transições suaves. Em Opções, ajuste **Volume da música** e **Música: ligada/desligada**; as preferências são salvas separadamente do progresso. Na vila, diálogos e modais usam um arranjo sem melodia; na clareira, a música fica mais baixa durante os diálogos.
+
+- Cozy Farm Music by Bramble & Byte (itch.io: aquumgifts) — demo gratuita
+- Pelican Breeze — An Evening at the Bar, por Agavius (CC0)
+
+Licenças, durações, preparação do loop do menu e validação: [créditos musicais](docs/CREDITOS.md). Testes adicionais: `godot --headless --path . -s res://tests/test_audio.gd`.
