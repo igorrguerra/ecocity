@@ -62,6 +62,46 @@ static func button(text: String, action: Callable, primary: bool = false) -> But
 	node.pressed.connect(action)
 	return node
 
+## Papel do card de diálogo: cantos arredondados, borda quente e sombra projetada.
+static func dialogue_card() -> StyleBoxFlat:
+	var style := panel(Color(0.965, 0.937, 0.862, 0.985), 18)
+	style.border_color = Color("b9a77a")
+	style.set_border_width_all(3)
+	style.shadow_color = Color(0.04, 0.09, 0.07, 0.38)
+	style.shadow_size = 18
+	style.shadow_offset = Vector2(0, 7)
+	style.anti_aliasing_size = 1.2
+	return style
+
+## Contorno fino sem preenchimento, usado como segunda borda interna.
+static func outline(color: Color, radius: int, width: int = 1) -> StyleBoxFlat:
+	var style := panel(Color.TRANSPARENT, radius)
+	style.border_color = color
+	style.set_border_width_all(width)
+	style.draw_center = false
+	return style
+
+## Plaquinha de nome na cor do personagem, sobreposta à borda do card.
+static func name_tag(accent: Color) -> StyleBoxFlat:
+	var style := panel(accent, 11)
+	style.border_color = accent.lightened(0.35)
+	style.set_border_width_all(2)
+	style.content_margin_left = 16
+	style.content_margin_right = 18
+	style.content_margin_top = 4
+	style.content_margin_bottom = 6
+	style.shadow_color = Color(0.04, 0.09, 0.07, 0.3)
+	style.shadow_size = 5
+	style.shadow_offset = Vector2(0, 3)
+	return style
+
+## Quadro do retrato: fundo na cor suave do personagem.
+static func portrait_frame(tint: Color, accent: Color) -> StyleBoxFlat:
+	var style := panel(tint, 14)
+	style.border_color = accent.lerp(tint, 0.45)
+	style.set_border_width_all(2)
+	return style
+
 static func place(control: Control, rect: Rect2) -> void:
 	control.position = rect.position
 	control.size = rect.size

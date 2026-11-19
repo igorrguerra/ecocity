@@ -62,6 +62,7 @@ func run() -> void:
 	scene._inventory()
 	check(scene.modal_kind == "inventory", "inventário liberado após a entrega")
 	scene._close_modal()
+	await dialogue_card(scene)
 	scene.interact()
 	check(scene.dialogue_portrait.texture == CharacterArt.portrait("lia", "thinking"), "dica de coleta mostra Lia pensativa")
 	scene._advance_dialogue()
@@ -143,3 +144,45 @@ func check(condition: bool, text: String) -> void:
 	else:
 		failures += 1
 		printerr("  ✗ " + text)
+
+## Card de diálogo: máquina de escrever, aperto duplo, contador e fechamento.
+func dialogue_card(scene) -> void:
+	var closed := [0]
+	scene._begin_dialogue([
+		CharacterArt.page("Primeira fala de teste, longa o bastante para a máquina de escrever.", "carlos", "happy"),
+		CharacterArt.page("Segunda fala.", "lia", "thinking"),
+	], func() -> void: closed[0] += 1)
+	await process_frame
+	check(scene.dialogue_typing() and scene.dialogue_text.visible_characters < scene.dialogue_text.text.length(), "texto começa a ser digitado aos poucos")
+	check(scene.dialogue_speaker.text == "Carlos" and scene.dialogue_role.text == "prefeito de VerdeVale", "plaquinha separa nome e cargo")
+	check(scene.dialogue_counter.visible and scene.dialogue_counter.text == "1/2", "contador mostra página 1/2")
+	check(scene.dialogue_hint.text == "Continuar" and scene.dialogue_hint.modulate.a == 0.0, "indicador de continuar oculto durante a digitação")
+	await create_timer(0.3).timeout
+	var partial: int = scene.dialogue_text.visible_characters
+	check(partial > 0 and partial < scene.dialogue_text.text.length(), "digitação revela caracteres com o tempo")
+	var key := InputEventKey.new()
+	key.keycode = KEY_E
+	key.pressed = true
+	scene._input(key)
+	check(not scene.dialogue_typing() and scene.dialogue_text.visible_characters == -1 and scene.dialogue_index == 0, "apertar E completa o texto sem avançar")
+	check(scene.dialogue_hint.modulate.a == 1.0, "indicador aparece com o texto completo")
+	scene._input(key)
+	check(scene.dialogue_index == 1 and scene.dialogue_speaker.text == "Lia", "segundo aperto avança para a próxima página")
+	check(scene.dialogue_counter.text == "2/2" and scene.dialogue_hint.text == "Fechar", "última página mostra 2/2 e Fechar")
+	check((scene.dialogue_tag.get_theme_stylebox("panel") as StyleBoxFlat).bg_color == CharacterArt.profile("lia").accent, "plaquinha usa a cor da personagem")
+	await create_timer(0.6).timeout
+	check(not scene.dialogue_typing(), "digitação termina sozinha")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	var panel: Control = scene.dialogue_panel
+	scene._on_dialogue_card_input(click)
+	check(scene.dialogue.is_empty() and closed[0] == 1, "clique no card fecha e chama o callback uma vez")
+	check(is_instance_valid(panel) and panel.mouse_filter == Control.MOUSE_FILTER_IGNORE, "card sai com animação sem bloquear o mouse")
+	await create_timer(0.4).timeout
+	check(not is_instance_valid(panel), "card é liberado após a animação de saída")
+	scene._begin_dialogue(["Fala única."])
+	await process_frame
+	check(not scene.dialogue_counter.visible, "fala única não mostra contador")
+	scene._advance_dialogue()
+	check(scene.dialogue.is_empty(), "_advance_dialogue avança imediatamente mesmo digitando")
