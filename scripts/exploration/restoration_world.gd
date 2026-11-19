@@ -75,7 +75,7 @@ func can_stand(point: Vector2) -> bool:
 		if prop.solid.intersects(body):
 			return false
 	for garden in GARDENS:
-		if Rect2(garden - Vector2(38, 30), Vector2(76, 60)).intersects(body):
+		if Rect2(garden - BED_SOIL, BED_SOIL * 2).intersects(body):
 			return false
 	return true
 
@@ -104,9 +104,8 @@ func _draw() -> void:
 	# Lago: areia, barranco e leito seguem pond_shape; reflexos, folhas e deque
 	# vêm de WaterLayer e WaterOverlay.
 	pond_shape.draw_banks(self)
-	for rock in [Vector2(1720, 1280), Vector2(1850, 1320), Vector2(1810, 1260)]:
-		draw_colored_polygon(PackedVector2Array([rock + Vector2(-12, 0), rock + Vector2(-7, -11), rock + Vector2(9, -8), rock + Vector2(14, 3)]), Color("a4a58e"))
-		draw_line(rock + Vector2(-6, -8), rock + Vector2(7, -7), Color("c9c7ad"), 2)
+	# As pedras do canteiro 4 (pedregoso) ficam dentro do próprio canteiro, em _draw_gardens():
+	# soltas no capim, ao lado da trilha, pareciam um artefato cinza.
 	_house(SHED, Color("758a65"), "Abrigo de campo")
 	_house(WORKSHOP, Color("7a6f66"), "Oficina de motores")
 	# Janelas quebradas e mato: a oficina está fechada há anos.
@@ -115,25 +114,105 @@ func _draw() -> void:
 	for x in range(int(WORKSHOP.position.x), int(WORKSHOP.end.x), 22):
 		draw_line(Vector2(x, WORKSHOP.end.y + 2), Vector2(x + 4, WORKSHOP.end.y - 10), Color("4e7547"), 2)
 	_draw_stream()
+	_draw_gardens()
+
+# --- Canteiros ----------------------------------------------------------------------------
+## Moldura do canteiro (tábuas) e área de terra; o jogador não atravessa BED_SOIL.
+const BED_FRAME := Vector2(43, 35)
+const BED_SOIL := Vector2(38, 30)
+## Pé das seis mudas, relativo ao centro do canteiro (fileira de trás primeiro). A fileira
+## de trás fica baixa o bastante para a copa caber dentro da moldura.
+const SEEDLING_SPOTS := [Vector2(-24, -5), Vector2(0, -5), Vector2(24, -5), Vector2(-24, 21), Vector2(0, 21), Vector2(24, 21)]
+## Crescimento mínimo das mudas regadas: já mostram a marca da espécie (flor do ipê,
+## vagens do ingá, frutinhas da aroeira) antes da floração final (bloom 1).
+const RECOVERED_GROWTH := 0.67
+## Pedrinhas do canteiro pedregoso (aroeira), entre as covas.
+const PEBBLES := [Vector2(-12, 9), Vector2(13, 11), Vector2(-32, 11), Vector2(33, -21), Vector2(-12, -23)]
+
+## Pés das mudas do canteiro `index`, em coordenadas do mundo.
+static func seedling_spots(index: int) -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	for offset: Vector2 in SEEDLING_SPOTS: spots.append(GARDENS[index] + offset)
+	return spots
+
+## Retângulo da moldura do canteiro `index` (as mudas devem caber aqui dentro).
+static func bed_frame(index: int) -> Rect2:
+	return Rect2(GARDENS[index] - BED_FRAME, BED_FRAME * 2)
+
+## Espécie desenhada em cada canteiro (a única aceita por RestorationTask.sow).
+static func garden_species(index: int) -> String:
+	return RestorationTask.SPECIES[index]
+
+## Estágio desenhado no canteiro: "" (sem muda), "sown" ou "recovered".
+func seedling_stage(index: int) -> String:
+	if recovered.has(index): return "recovered"
+	if sown_beds.has(index): return "sown"
+	return ""
+
+## Crescimento com que as mudas regadas são desenhadas.
+func seedling_growth(index: int) -> float:
+	return maxf(bloom, RECOVERED_GROWTH) if recovered.has(index) else 0.0
+
+func _draw_gardens() -> void:
 	for i in range(GARDENS.size()):
 		var garden: Vector2 = GARDENS[i]
-		draw_rect(Rect2(garden - Vector2(43, 35), Vector2(86, 70)), Color("c3aa76"))
-		draw_rect(Rect2(garden - Vector2(38, 30), Vector2(76, 60)), Color("625d43") if recovered.has(i) else Color("806447") if prepared_beds.has(i) else Color("967653"))
-		# Seis covas por canteiro; fileira de trás primeiro. Cada cova tem uma variante da
-		# espécie do canteiro (a única aceita por RestorationTask.sow).
-		for row in 2:
-			for column in 3:
-				var base: Vector2 = garden + Vector2(-22 + column * 22, -16 + row * 24)
-				if sown_beds.has(i) or recovered.has(i):
-					var stage := "recovered" if recovered.has(i) else "sown"
-					WorldProps.draw_seedling(self, RestorationTask.SPECIES[i], stage, bloom, row * 3 + column, base + Vector2(0, 9))
-				else:
-					draw_line(base + Vector2(-5, 5), base + Vector2(5, -3), Color("684d3b"), 2)
+		var frame := bed_frame(i)
+		# Calçada de terra batida em volta: cobre a borda clara e irregular da trilha que
+		# passava por baixo da moldura e deixa os cantos retos.
+		draw_style_box(EcoTheme.panel(Color("a9ac77"), 9), frame.grow(8))
+		draw_style_box(EcoTheme.panel(Color("d9c89a"), 7), frame.grow(6))
+		# Moldura de tábuas com luz no alto e emendas.
+		draw_rect(frame, Color("6e4f30"))
+		draw_rect(frame.grow(-1), Color("9a7448"))
+		draw_rect(Rect2(frame.position + Vector2(1, 1), Vector2(frame.size.x - 2, 2)), Color("c49a62"))
+		for x in [-22, 22]:
+			draw_rect(Rect2(garden + Vector2(x, -BED_FRAME.y + 1), Vector2(1, 4)), Color("6e4f30"))
+			draw_rect(Rect2(garden + Vector2(x, BED_FRAME.y - 5), Vector2(1, 4)), Color("6e4f30"))
+		var soil := Rect2(garden - BED_SOIL, BED_SOIL * 2)
+		draw_rect(soil, Color("6f5a3e") if recovered.has(i) else Color("806447") if prepared_beds.has(i) else Color("967653"))
+		draw_rect(Rect2(soil.position, Vector2(soil.size.x, 2)), Color(0, 0, 0, 0.18))
+		if RestorationTask.SOILS[i].begins_with("Pedregoso"):
+			for p: Vector2 in PEBBLES:
+				draw_rect(Rect2(garden + p + Vector2(-3, -1), Vector2(6, 4)), Color("8c8573"))
+				draw_rect(Rect2(garden + p + Vector2(-2, -1), Vector2(4, 1)), Color("bdb59c"))
+				draw_rect(Rect2(garden + p + Vector2(-3, 2), Vector2(6, 1)), Color("5f5848"))
+		if irrigated:
+			_draw_drip_line(garden)
+		# Seis covas; cada uma com uma variante da espécie do canteiro.
+		var stage := seedling_stage(i)
+		var spots := seedling_spots(i)
+		for k in spots.size():
+			var foot: Vector2 = spots[k]
+			if stage.is_empty():
+				draw_line(foot + Vector2(-5, 0), foot + Vector2(5, -8), Color("684d3b"), 2)
+			else:
+				WorldProps.draw_seedling(self, garden_species(i), stage, seedling_growth(i), k, foot)
 	if irrigated:
 		for garden in GARDENS:
-			draw_line(CISTERN + Vector2(0, 30), Vector2(CISTERN.x, garden.y + 40), Color("3e7180"), 5)
-			draw_line(Vector2(CISTERN.x, garden.y + 40), garden + Vector2(0, 40), Color("3e7180"), 5)
-			draw_line(garden + Vector2(0, 40), garden + Vector2(0, 30), Color("94c6c8"), 3)
+			_draw_supply_pipe(garden)
+
+## Mangueira de gotejamento entre as fileiras, com um gotejador por coluna.
+func _draw_drip_line(garden: Vector2) -> void:
+	var y := garden.y + 8
+	draw_line(Vector2(garden.x - BED_SOIL.x, y), Vector2(garden.x + BED_SOIL.x - 3, y), Color("2f5a66"), 2)
+	for x in [-24, 0, 24]:
+		draw_rect(Rect2(garden.x + x - 1, y - 1, 3, 3), Color("94c6c8"))
+
+## Cano da cisterna: desce, corre abaixo do canteiro, sobe pela esquerda e entra na
+## moldura por um registro ligado à mangueira de gotejamento (nada termina solto).
+func _draw_supply_pipe(garden: Vector2) -> void:
+	var color := Color("3e7180")
+	var side_x := garden.x - BED_FRAME.x - 14
+	var low_y := garden.y + BED_FRAME.y + 16
+	var entry := Vector2(side_x, garden.y + 8)
+	draw_line(CISTERN + Vector2(0, 30), Vector2(CISTERN.x, low_y), color, 5)
+	draw_line(Vector2(CISTERN.x, low_y), Vector2(side_x, low_y), color, 5)
+	draw_line(Vector2(side_x, low_y + 2), entry + Vector2(0, -2), color, 5)
+	draw_line(entry + Vector2(-2, 0), Vector2(garden.x - BED_FRAME.x, entry.y), color, 5)
+	draw_line(Vector2(side_x - 1, low_y), Vector2(side_x - 1, entry.y), Color("6fa3ad"), 1)
+	# Registro sobre a moldura, onde o cano vira mangueira de gotejamento.
+	draw_rect(Rect2(garden.x - BED_FRAME.x - 4, entry.y - 5, 8, 10), Color("2c4f59"))
+	draw_rect(Rect2(garden.x - BED_FRAME.x - 3, entry.y - 4, 6, 2), Color("94c6c8"))
 
 func bounds() -> Rect2:
 	return REGION
