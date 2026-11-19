@@ -25,6 +25,22 @@ const RIVER_SEGMENTS := [[0, 984, 1096], [48, 992, 1096], [96, 1000, 1088], [160
 ## Deque de madeira na margem oeste, perto da coleta "margem": pode ser pisado.
 const PIER := Rect2(956, 716, 48, 16)
 const PIER_POSTS := [Vector2(986, 732), Vector2(999, 732)]
+## Ruínas da ponte antiga, que caiu no mesmo trecho onde a nova é construída.
+## Cabeceira oeste: pilar norte rachado (com colisão), mureta onde o tabuleiro
+## se apoiava (bloqueia a beira só enquanto não há ponte) e o toco do pé sul.
+const HEAD_PILLAR_FOOT := Vector2(971, 510)
+const HEAD_PILLAR_SOLID := Rect2(961, 498, 20, 12)
+const HEAD_LEDGE := Rect2(980, 512, 12, 64)
+const HEAD_RUBBLE_FOOT := Vector2(971, 596)
+const EAST_STUB_FOOT := Vector2(1098, 510)
+## Apoio antigo: pilar de pedra no rio, logo abaixo da linha da ponte. O topo
+## fica sob o tabuleiro novo, que passa a se apoiar nele (pilastra oeste).
+const OLD_SUPPORT := Rect2(1008, 548, 24, 58)
+## Pontos de inspeção da etapa INSPECT (mesmas posições do mapa, marcadores e seta).
+## A cabeceira fica junto ao pilar quebrado; o apoio, sobre o pilar no rio,
+## é examinado da areia da margem oeste a ~50 px.
+const HEAD_INSPECT_POINT := Vector2(970, 512)
+const SUPPORT_INSPECT_POINT := Vector2(1020, 594)
 const TRAILS := [Rect2(64, 496, 928, 80), Rect2(400, 512, 80, 330), Rect2(242, 360, 61, 170), Rect2(688, 336, 80, 528), Rect2(288, 784, 624, 64), Rect2(1088, 512, 336, 64), Rect2(1216, 448, 96, 128), Rect2(1280, 560, 96, 152)]
 var props: Array[Dictionary] = []
 var bridge_built := false
@@ -88,14 +104,15 @@ func _sync_water() -> void:
 		var top := BRIDGE.position.y - origin.y
 		var bottom := BRIDGE.end.y - origin.y
 		var left := RIVER.position.x - origin.x
+		# O apoio antigo de pedra forma espuma rio abaixo nos dois casos; com a
+		# ponte nova ele é a pilastra oeste do tabuleiro.
+		var support := Rect2(OLD_SUPPORT.position - origin, OLD_SUPPORT.size)
+		river_water.set_param("obstacle_a", Vector4(support.position.x, support.position.y, support.size.x, support.size.y))
 		if bridge_built:
-			# Duas pilastras sob o tabuleiro: a espuma aparece rio abaixo da ponte.
-			river_water.set_param("obstacle_a", Vector4(left + 26, top + 4, 6, bottom - top - 6))
 			river_water.set_param("obstacle_b", Vector4(left + 64, top + 4, 6, bottom - top - 6))
 			river_water.set_param("shadow_band", Vector2(bottom, bottom + 6))
 		else:
-			# Apoios antigos nas margens: a água bate e forma espuma junto às bordas.
-			river_water.set_param("obstacle_a", Vector4(left - 4, top + 2, 6, bottom - top - 4))
+			# Toco da margem leste: a água bate e forma espuma junto à borda.
 			river_water.set_param("obstacle_b", Vector4(left + RIVER.size.x - 2, top + 2, 6, bottom - top - 4))
 			river_water.set_param("shadow_band", Vector2(-1, -1))
 		# Estacas do deque: ondinhas e espuma rio abaixo.
@@ -109,18 +126,25 @@ func _draw_water_overlay() -> void:
 	var canvas := water_overlay
 	_draw_river_details(canvas)
 	WorldProps.draw_pier(canvas, PIER, true, PIER_POSTS)
+	# Ruínas da ponte antiga: a mureta da cabeceira e o apoio no rio ficam sob o
+	# tabuleiro novo; os pilares das margens, por cima dele.
+	WorldProps.draw_bridge_head_ledge(canvas, HEAD_LEDGE, bridge_built)
 	if bridge_built:
-		for x in [1018, 1056]:
-			canvas.draw_rect(Rect2(x, 574, 6, 5), Color("5f4b35"))
+		# Topo sob o tabuleiro: só o trecho abaixo da borda da ponte aparece.
+		var below := Rect2(OLD_SUPPORT.position.x, BRIDGE.end.y, OLD_SUPPORT.size.x, OLD_SUPPORT.end.y - BRIDGE.end.y)
+		WorldProps.draw_old_support(canvas, below, true)
+	else:
+		WorldProps.draw_old_support(canvas, OLD_SUPPORT, false)
+	if bridge_built:
+		canvas.draw_rect(Rect2(1056, 574, 6, 5), Color("5f4b35"))
 		for x in range(976, 1104, 8):
 			canvas.draw_rect(Rect2(x, 512, 6, 64), Color("a87e4e"))
 			canvas.draw_rect(Rect2(x + 2, 516, 2, 56), Color("d7b777"))
 		canvas.draw_rect(Rect2(976, 512, 128, 5), Color("6d583e"))
 		canvas.draw_rect(Rect2(976, 571, 128, 5), Color("6d583e"))
-	else:
-		for x in [968, 1096]:
-			canvas.draw_rect(Rect2(x, 514, 8, 60), Color("856343"))
-			canvas.draw_rect(Rect2(x, 532, 8, 6), Color("ebd78c"))
+	WorldProps.draw_bridge_head_pillar(canvas, HEAD_PILLAR_FOOT, bridge_built)
+	WorldProps.draw_bridge_head_rubble(canvas, HEAD_RUBBLE_FOOT)
+	WorldProps.draw_bridge_east_stub(canvas, EAST_STUB_FOOT)
 
 ## Vegetação aquática, pedras e um tronco submerso; tudo estático.
 func _draw_river_details(canvas: CanvasItem) -> void:
@@ -179,10 +203,10 @@ func can_stand(point: Vector2) -> bool:
 			return false
 	if Rect2(1156, 920, 352, 30).intersects(body):
 		return false
-	if not bridge_built:
-		for x in [968, 1096]:
-			if Rect2(x, 514, 8, 60).intersects(body):
-				return false
+	if HEAD_PILLAR_SOLID.intersects(body):
+		return false
+	if not bridge_built and HEAD_LEDGE.intersects(body):
+		return false
 	return true
 
 func _draw() -> void:
