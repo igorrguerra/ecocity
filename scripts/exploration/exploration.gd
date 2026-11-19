@@ -97,6 +97,8 @@ var rain_time := 0.0
 var tint: CanvasModulate
 
 func _ready() -> void:
+	AudioManager.play_music("clareira_firefly_night" if get_script().resource_path.ends_with("restoration.gd") else "vila_spring_morning")
+	AudioManager.set_calm(false)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	world = _create_world()
 	world.z_index = -2000
@@ -612,6 +614,7 @@ func _begin_dialogue(pages: Array, callback: Callable = Callable()) -> void:
 		dialogue.append(entry if entry is Dictionary else CharacterArt.page(str(entry)))
 	if dialogue.is_empty():
 		return
+	AudioManager.set_calm(true)
 	if is_instance_valid(dialogue_panel):
 		dialogue_panel.queue_free()
 	dialogue_index = 0
@@ -808,6 +811,7 @@ func _advance_dialogue() -> void:
 
 ## Saída: desce e some em cerca de 0,15 s; o estado do diálogo já foi limpo antes.
 func _close_dialogue_panel() -> void:
+	AudioManager.set_calm(is_instance_valid(modal))
 	if dialogue_tween != null and dialogue_tween.is_valid():
 		dialogue_tween.kill()
 	dialogue_tween = null
@@ -943,6 +947,7 @@ func _next_chapter() -> void:
 ## Monta o fundo escurecido, a moldura de madeira e a placa do título.
 ## Devolve a coluna de conteúdo (também em modal_column).
 func _build_modal_frame(title: String, kind: String, width: float = 640) -> VBoxContainer:
+	AudioManager.set_calm(true)
 	modal_kind = kind
 	modal = Control.new()
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1004,6 +1009,7 @@ func _show_modal(title: String, body: String, actions: Array, kind: String) -> v
 
 ## Fecha o modal na hora (estado) e deixa a moldura sumir em cerca de 0,15 s.
 func _close_modal() -> void:
+	AudioManager.set_calm(not dialogue.is_empty())
 	if is_instance_valid(modal):
 		var closing := modal
 		closing.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1412,6 +1418,7 @@ func _update_cinema(delta: float) -> void:
 	weather.queue_redraw()
 
 func _abort_dialogue() -> void:
+	AudioManager.set_calm(is_instance_valid(modal))
 	if dialogue_tween != null and dialogue_tween.is_valid():
 		dialogue_tween.kill()
 	dialogue_tween = null
