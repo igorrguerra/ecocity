@@ -99,7 +99,7 @@ func run() -> void:
 	planner._toggle(1)
 	planner._test()
 	check(planner.testing and scene.task.planks == 10, "teste anima carrinho sem gastar")
-	for i in 120:
+	for i in 200:
 		planner._process(0.05)
 	check(planner.approved and not planner.apply_button.disabled, "carrinho termina teste e libera construção")
 	check(planner.advisor_portrait.texture == CharacterArt.portrait("carlos", "happy"), "teste aprovado mostra Carlos feliz")
@@ -133,8 +133,146 @@ func run() -> void:
 	game_state.exploration_completed = old_completed
 	scene.queue_free()
 	await process_frame
+	await planner_animation_checks()
 	print("EXPLORAÇÃO: %d falha(s)" % failures)
 	quit(failures)
+
+## Maquete do painel do rio: teste animado com o jogador colocando as tábuas.
+func planner_animation_checks() -> void:
+	var task := FirstTask.new()
+	task.meet_lia()
+	for id in FirstTask.PACKS:
+		task.collect_pack(id)
+	task.inspect("bank")
+	task.inspect("support")
+	task.repair_tools()
+	var planner := RoutePlanner.new()
+	planner.task = task
+	root.add_child(planner)
+	for i in 3:
+		await process_frame
+	check(planner.backdrop_draws == 1 and RoutePlanner.ground_texture != null, "fundo da maquete é pintado uma vez, com terreno em textura")
+	check(Vector2(RoutePlanner.ground_texture.get_size()) == RoutePlanner.MAP.size / RoutePlanner.GROUND_SCALE, "terreno em meia resolução (pixel art 2×)")
+	for tree in RoutePlanner.DECOR_TREES:
+		var canopy: Vector2 = tree[0] + Vector2(0, -29) * tree[1]
+		var clear := RoutePlanner.MAP.has_point(tree[0])
+		for edge in FirstTask.ROUTES:
+			var nearest := Geometry2D.get_closest_point_to_segment(canopy, RoutePlanner.POINTS[edge.a], RoutePlanner.POINTS[edge.b])
+			clear = clear and canopy.distance_to(nearest) > 39.0 * tree[1] + RoutePlanner.DECK_HALF
+		check(clear, "árvore decorativa em %s não encosta nos trechos" % tree[0])
+	for index in RoutePlanner.CUT_TREES:
+		var edge: Dictionary = FirstTask.ROUTES[index]
+		var base: Vector2 = RoutePlanner.CUT_TREES[index]
+		check(int(edge.trees) > 0 and Geometry2D.get_closest_point_to_segment(base, RoutePlanner.POINTS[edge.a], RoutePlanner.POINTS[edge.b]).distance_to(base) < 12.0, "árvore marcada com X fica no trecho %d, que corta árvore" % index)
+	check(RoutePlanner.over_water((RoutePlanner.POINTS.T + RoutePlanner.POINTS.V) * 0.5 + Vector2(-33, 0)) and not RoutePlanner.over_water(RoutePlanner.POINTS.S), "rio da maquete separa a partida do viveiro")
+	# Hover destaca o trecho sob o mouse.
+	var motion := InputEventMouseMotion.new()
+	motion.position = (RoutePlanner.POINTS.S + RoutePlanner.POINTS.N) * 0.5
+	planner._gui_input(motion)
+	check(planner.hovered == 0 and planner.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "passar o mouse destaca o trecho")
+	# Caminho aprovado: tábuas colocadas em ordem, trecho por trecho.
+	planner._toggle(0)
+	planner._toggle(1)
+	check(planner.deck_range(0) == Vector2(0, 1) and planner.deck_range(2) == Vector2.ZERO, "trechos escolhidos viram passarela")
+	planner._test()
+	check(planner.testing and planner.phase == "build" and planner.deck_range(0) == Vector2.ZERO, "teste começa com a passarela vazia e o jogador na partida")
+	var redraws_before := planner.backdrop_draws
+	var decks_before := planner.decks_draws
+	for i in 12:
+		planner._process(0.03)
+		await process_frame
+	check(planner.backdrop_draws == redraws_before, "animação não redesenha o fundo por quadro")
+	check(planner.decks_draws > decks_before, "tábuas aparecem à medida que o jogador avança")
+	var cart_waited := true
+	var guard := 0
+	while planner.testing and guard < 2000:
+		if planner.phase == "build" and planner.current == 1:
+			cart_waited = cart_waited and planner.cart_position.distance_to(RoutePlanner.POINTS.N) < 20.0
+		planner._process(0.02)
+		guard += 1
+	var expected := [[0, 0], [0, 1], [0, 2], [0, 3], [1, 0], [1, 1], [1, 2], [1, 3], [1, 4]]
+	check(planner.placed_log == expected, "jogador coloca as 9 tábuas em ordem nos trechos escolhidos")
+	check(cart_waited, "carrinho só atravessa o trecho depois de montado")
+	check(guard * 0.02 < 8.0, "teste completo em menos de 8 s no ritmo normal (%.1f s)" % (guard * 0.02))
+	check(planner.approved and not planner.apply_button.disabled and planner.status.text == RoutePlanner.SUCCESS_TEXT, "caminho aprovado chega ao viveiro e libera a construção")
+	check(planner.advisor_portrait.texture == CharacterArt.portrait("carlos", "happy") and task.planks == 10, "aprovação mantém Carlos feliz e não gasta tábuas")
+	check(planner.cart_position.distance_to(RoutePlanner.POINTS.V) < 40.0 and planner.phase == "party", "carrinho chega ao viveiro com festa")
+	for i in 100:
+		planner._process(0.05)
+	check(planner.phase == "done" and planner.particles.is_empty(), "festa termina e a animação para")
+	# Pular dá o mesmo resultado.
+	planner._toggle(1)
+	planner._toggle(1)
+	planner._test()
+	planner._process(0.3)
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	planner._input(esc)
+	check(not planner.finished and not planner.testing and planner.approved and planner.status.text == RoutePlanner.SUCCESS_TEXT, "Esc durante o teste pula a animação com o mesmo resultado")
+	check(planner.deck_range(0) == Vector2(0, 1) and planner.deck_range(1) == Vector2(0, 1), "pular mostra a passarela completa")
+	# Resistência insuficiente: o trecho fraco cede.
+	var weak_message: String = task.evaluate([4, 5, 6]).message
+	planner._reset()
+	for index in [4, 5, 6]:
+		planner._toggle(index)
+	planner._test()
+	check(planner.testing and planner.weak_index == 4, "teste com trechos fracos anima até o primeiro trecho fraco")
+	guard = 0
+	var saw_crack := false
+	var untouched_hidden := planner.deck_range(5) == Vector2.ZERO and planner.deck_range(6) == Vector2.ZERO
+	while planner.testing and guard < 2000:
+		planner._process(0.02)
+		saw_crack = saw_crack or planner.phase == "crack"
+		if planner.testing:
+			untouched_hidden = untouched_hidden and planner.deck_range(5) == Vector2.ZERO and planner.deck_range(6) == Vector2.ZERO
+		guard += 1
+	check(saw_crack and planner.failed_index == 4 and planner.phase == "broken", "tábua range e cede no trecho fraco correto (S–B)")
+	check(planner.placed_log == [[4, 0], [4, 1]], "jogador não monta trechos depois do ponto que cedeu")
+	check(untouched_hidden, "durante o teste, B–C e C–V (fora do caminho testado) ficam sem tábuas, inclusive enquanto S–B cede")
+	check(planner.cart_position.distance_to((RoutePlanner.POINTS.S + RoutePlanner.POINTS.B) * 0.5) < 1.0, "carrinho para em cima da tábua que cedeu")
+	check(not planner.approved and planner.apply_button.disabled and planner.status.text == weak_message, "reprovação usa exatamente a mensagem de FirstTask")
+	check(planner.advisor_portrait.texture == CharacterArt.portrait("carlos", "worried"), "falha mostra Carlos preocupado")
+	var full_state := [planner.failed_index, planner.status.text, planner.approved, planner.cart_position]
+	planner._toggle(6)
+	planner._toggle(6)
+	planner._test()
+	planner._process(0.4)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = Vector2(700, 200)
+	planner._gui_input(click)
+	check([planner.failed_index, planner.status.text, planner.approved, planner.cart_position] == full_state and planner.selected.size() == 3, "clique pula a falha e mostra o mesmo trecho fraco")
+	# Trecho fraco fora do caminho mais barato também é encontrado.
+	planner._reset()
+	for index in [0, 1, 4]:
+		planner._toggle(index)
+	planner._test()
+	planner._skip_test()
+	check(planner.failed_index == 4 and planner.status.text == task.evaluate([0, 1, 4]).message, "trecho fraco fora do caminho principal é o que cede")
+	# Trecho fraco que o carrinho nem alcança: reprova na hora, como antes.
+	planner._reset()
+	for index in [0, 1, 5]:
+		planner._toggle(index)
+	planner._test()
+	check(not planner.testing and planner.phase == "" and planner.status.text == task.evaluate([0, 1, 5]).message, "trecho fraco inalcançável reprova sem animação")
+	planner._reset()
+	planner._toggle(2)
+	planner._toggle(3)
+	planner._test()
+	check(not planner.testing and not planner.approved and planner.status.text == task.evaluate([2, 3]).message, "atalho pela mata reprova na hora, sem animação")
+	check(FirstTask.ROUTES.size() == 7 and task.evaluate([0, 1]).ok and int(task.evaluate([0, 1]).cost) == 9, "regras do desafio continuam as mesmas")
+	planner._toggle_speed()
+	check(planner.test_speed == 2.0 and planner.speed_button.text.ends_with("rápido"), "ritmo do teste é ajustável")
+	var second := RoutePlanner.new()
+	second.task = task
+	root.add_child(second)
+	await process_frame
+	check(second.backdrop_draws == 1 and RoutePlanner.ground() == RoutePlanner.ground_texture, "segunda abertura reaproveita o terreno em cache")
+	second.queue_free()
+	planner.queue_free()
+	await process_frame
 
 func flood(scene: Node2D) -> Dictionary:
 	var first := Vector2(400, 592)
