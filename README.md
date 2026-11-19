@@ -128,6 +128,15 @@ Os seis depósitos de resíduos da clareira são pixel-art gerada por código em
 
 Mosquinhas animadas (`DebrisFlies`, que redesenha só o próprio nó) indicam que o monte é interagível. A mangueira carregada no gesto de "Separar resíduos" usa a mesma espiral, desenhada em vetor (`draw_hose`). Posições, colisão e profundidade não mudaram. As capturas antes/depois ficam em [docs/previews/residuos/](docs/previews/residuos/) e são geradas com `godot --path . -s res://tests/capture_debris.gd -- <prefixo>`.
 
+As mudas dos quatro canteiros também são pixel-art gerada por código (`WorldProps.draw_seedling(canvas, espécie, estágio, crescimento, variante)`, com texturas em cache), cada uma com contorno escuro, luz do alto-esquerda e sombra de contato. Há dois estágios: a muda recém-plantada (`sown`) e a planta firmada (`recovered`), que cresce e floresce com o `bloom` da tempestade final.
+
+- **Ipê-amarelo**: caule fino marrom e folhas compostas miúdas. Recuperado, abre uma copinha de flores amarelas.
+- **Ingá**: folhas largas verde-escuras em pares. Recuperado, carrega vagens verdes compridas.
+- **Embaúba**: haste reta e clara, folhas palmadas grandes com o verso prateado à mostra. Recuperada, fica bem mais alta e ganha um segundo andar de folhas.
+- **Aroeira**: folhagem miúda e densa. Recuperada, mostra cachinhos de frutinhas vermelhas.
+
+As seis covas de um canteiro usam variantes determinísticas da espécie (altura, espelhamento, inclinação e número de folhas), por isso não há cópias idênticas. O modal "Escolha da muda" mostra o mesmo desenho ao lado de cada espécie. Se a espécie estiver errada, o botão fica vermelho com um X por cerca de 1 s, o card treme na horizontal por 0,35 s e volta à posição original, a explicação aparece em vermelho-escuro e a muda não é gasta. Se a espécie estiver certa, o botão fica verde enquanto o modal fecha e o plantio começa. As capturas ficam em [docs/previews/mudas/](docs/previews/mudas/), em 1280×720 e 960×540. Elas são geradas com `godot --path . -s res://tests/capture_mudas.gd -- [960x540]`, e a folha com todas as variantes sai de `tests/capture_seedlings.gd`.
+
 O catálogo [EcoCity-Sprites.pdf](docs/EcoCity-Sprites.pdf) reúne os personagens, as construções antigas e as quatro casas novas; `docs/sprites-manifest.json` registra dimensões e hashes. A geração fica em `tools/build_sprite_catalog.mjs`.
 
 ## Desempenho e testes
