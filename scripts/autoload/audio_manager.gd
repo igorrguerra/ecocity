@@ -1,5 +1,6 @@
 extends Node
 const RainAudio = preload("res://scripts/autoload/rain_audio.gd")
+const TestStorage = preload("res://scripts/autoload/test_storage.gd")
 ## Música independente do save da campanha. Dois players, fades lineares e loops importados.
 const TRACKS := {
 	"menu_evening_at_the_bar": "res://assets/audio/music/menu_evening_at_the_bar.ogg",
@@ -8,7 +9,15 @@ const TRACKS := {
 	"clareira_firefly_night": "res://assets/audio/music/clareira_firefly_night.ogg",
 }
 const FADE_SECONDS := 1.2
-var settings_path := "user://settings.cfg"
+var _settings_path := "user://settings.cfg"
+var _isolated_settings_path := ""
+var settings_path: String:
+	get:
+		return _isolated_settings_path if not _isolated_settings_path.is_empty() else _settings_path
+	set(value):
+		# Um teste não pode escapar do isolamento ao tentar restaurar/trocar o caminho.
+		if _isolated_settings_path.is_empty():
+			_settings_path = value
 var music_volume := 0.7
 var music_enabled := true
 var current_id := ""
@@ -30,6 +39,10 @@ var rain_speed := 0.8
 var rain_cutoff := 3600.0
 var rain_duck_db := -4.0
 var general_sound := true
+
+func _init() -> void:
+	if TestStorage.is_test_run():
+		_isolated_settings_path = TestStorage.unique_path("settings", ".cfg")
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -126,6 +139,8 @@ func set_ambience_volume(value: float) -> void:
 	_save_settings()
 
 func _exit_tree() -> void:
+	if not _isolated_settings_path.is_empty() and FileAccess.file_exists(_isolated_settings_path):
+		DirAccess.remove_absolute(_isolated_settings_path)
 	rain_player.stop_rain()
 	rain_player.stream = null
 	if fade != null and fade.is_valid():

@@ -71,8 +71,24 @@ O gerador usa 16 kHz e pede 1,0 s de buffer; o ring buffer do Godot arredonda a 
 
 `AudioManager.set_weather` expõe intensidade, duração da transição, filtro da música, atenuação e trovões para cenas futuras, incluindo a Fase 3 inteira sob chuva. Os parâmetros padrão de chuva longa são moderados (3600 Hz, −4 dB na intensidade máxima). A cutscene da Missão 2 usa 1200 Hz e −8 dB; o arranjo calmo é usado quando disponível. O filtro é desabilitado ao terminar a chuva. A API e exemplos estão na seção Áudio do README.
 
-Validação adicional em `tests/test_audio.gd`: chuva ativa o gerador e filtro/arranjo calmo; tempo limpo desativa processamento; mudo interrompe síntese e a retomada mantém o clima; volume de ambiente persiste; reprodução contínua não perde buffer; 12,8 segundos sintetizados em blocos mantêm quatro vozes fixas e amostras sem clipping; `set_rain(false)`, pular a cutscene real do temporal e sair da cena restauram música/ambiente. O teste inclui medição de custo por tempo de síntese em um núcleo, sem incluir a mixagem nativa do Godot; o valor é uma estimativa local, não um orçamento garantido em outros dispositivos.
+Validação adicional em `tests/test_audio.gd`: chuva ativa o gerador e filtro/arranjo calmo; tempo limpo desativa processamento; mudo interrompe síntese e a retomada mantém o clima; volume de ambiente persiste; consumo simulado verifica a reposição do buffer; 12,8 segundos sintetizados em blocos mantêm quatro vozes fixas e amostras sem clipping; `set_rain(false)`, pular a cutscene real do temporal e sair da cena restauram música/ambiente. O teste inclui medição de custo por tempo de síntese em um núcleo, sem incluir a mixagem nativa do Godot; o valor é uma estimativa local, não um orçamento garantido em outros dispositivos.
 
 Execução completa sobre a master `a829617`: os onze grupos de `tools/run_tests.sh` terminaram com `0 falha(s)`, sem erros ou avisos, no Godot 4.7.2 headless/Dummy. A síntese de 12,8 s levou 124,4 ms nesta máquina (aproximadamente 0,97% de um núcleo; incluindo a inspeção das amostras pelo teste); não houve underrun no trecho de reprodução contínua. Quando desligada ou muda, a chuva não produz amostras e o player fica parado. O WAV tem 512044 bytes e foi incluído no commit.
 
 Revisão integrada à master `1ac9f11`: os onze grupos passaram novamente com `0 falha(s)`, sem erros ou avisos. O volume de ambiente agora faz parte da seção Áudio do OptionsPanel único, com slider e navegação por teclado nos dois menus. As regressões cobrem intensidade residual de `0.000001` chegando exatamente a zero, preservação do cutoff/duck ao sair da cena, travada de 600 ms sem underrun e ausência de crossfade ao ligar/desligar chuva no mesmo quadro. O buffer maior não altera o fade de ganho aplicado ao player; a memória permanece limitada. A inspeção visual em 1280×720 confirmou os controles dentro das duas janelas.
+
+## Isolamento dos testes concorrentes
+
+Os resultados antigos de underrun eram observações de uma execução real, dependentes da carga da máquina; não constituíam uma garantia para execuções paralelas. Agora o teste injeta um consumidor com o contrato `get_frames_available`/`push_buffer` no mesmo método de preenchimento usado em jogo. O consumidor avança em frames simulados, verifica reposição exata, ausência de geração quando cheio, consumo irregular e uma pausa de preenchimento equivalente a 600 ms. Um controle negativo consome além da capacidade para provar que o simulador detecta falta de dados. Nenhuma dessas asserções depende do relógio ou da thread do driver; o caminho real continua exercitado pelos demais testes de reprodução.
+
+`TestStorage` reconhece scripts em `tests/` ou `ECOCITY_TEST_MODE=1` antes do primeiro carregamento dos autoloads. AudioManager e GameState usam caminhos com PID e microssegundos exclusivos; AudioManager impede que um teste redirecione seu caminho ao arquivo real. Os antigos nomes fixos compartilhados entre execuções foram removidos dos testes de áudio e interface. Os arquivos temporários são removidos no encerramento normal, inclusive quando o teste retorna falha. As preferências reais existentes não são redefinidas nem restauradas a partir de suposições.
+
+Validação sobre a master `3b2dd29`, inteiramente headless/Dummy:
+
+| Execução | Resultado |
+| --- | --- |
+| `test_audio.gd`, repetições sequenciais 1, 2, 3, 4, 5, 6, 7, 8, 9 e 10 | Cada uma: `ÁUDIO: 0 falha(s)`, exit 0 |
+| `tools/run_tests.sh`, instância paralela 1 | 12 grupos com `0 falha(s)`, exit 0 |
+| `tools/run_tests.sh`, instância paralela 2 | 12 grupos com `0 falha(s)`, exit 0 |
+
+As duas suítes executaram simultaneamente, também sobrepostas às primeiras repetições do áudio. A master inclui o grupo Oficina, portanto o runner atual tem doze grupos. Nenhum log apresentou erro ou aviso; após o encerramento não restaram arquivos `test_settings_<pid>_<ticks>.cfg` nem `test_save_<pid>_<ticks>.json`. Uma comparação SHA-256 feita fora dos testes confirmou que o `settings.cfg` real permaneceu inalterado. Nenhuma janela ou captura gráfica foi aberta nessa validação.

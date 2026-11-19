@@ -50,11 +50,13 @@ func stop_rain() -> void:
 func _process(_delta: float) -> void:
 	_fill_buffer()
 
-func _fill_buffer() -> void:
-	var playback := get_stream_playback() as AudioStreamGeneratorPlayback
+func _fill_buffer(playback = null) -> void:
+	# O consumidor pode ser injetado pelos testes; em jogo é sempre o playback nativo.
+	if playback == null:
+		playback = get_stream_playback()
 	if playback == null:
 		return
-	var count := playback.get_frames_available()
+	var count: int = playback.get_frames_available()
 	if count <= 0:
 		return
 	peak_buffer_frames = maxi(peak_buffer_frames, count)
