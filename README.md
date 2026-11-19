@@ -75,7 +75,14 @@ O progresso é salvo a cada etapa (versão 3) e reconstruído repetindo as açõ
 
 ## Arte e animação
 
-As quatro casas ativas estão em `assets/world/house_*.svg`, com fundo transparente e detalhes de telhado, janelas, portas e jardineiras. O retângulo escuro que cobria o terreno atrás das construções foi removido. Os arquivos anteriores continuam preservados em `assets/art/raw/`.
+As quatro casas ativas estão em `assets/world/house_*.svg` (224 × 208, fundo transparente, `crispEdges`). Todas têm volume (fachada iluminada e lateral em sombra), telhado com fileiras de telhas, cumeeira e beiral, sombra de contato no chão e janelas com moldura, vidro e brilho. Cada uma tem identidade própria:
+
+- **Casa da praça** (`house_plaza.svg`): telhas terracota com água-furtada, toldo listrado sobre a porta, relógio, venezianas, lampião e dois bancos.
+- **Oficina comunitária** (`house_workshop.svg`): chapa ondulada com claraboia e chaminé fumegante, paredes de tábuas, portão largo de duas folhas, engrenagem, painel de ferramentas, cavalete, caixotes e calha.
+- **Associação** (`house_association.svg`): telhas ocre, frontão com óculo, varanda com colunas, guarda-corpo e deque, placa com três pessoas, mural de avisos, porta dupla verde e bandeirinhas.
+- **Viveiro** (`house_nursery.svg`): casinha de telhas verdes com trepadeira e porta em arco, estufa de vidro com prateleiras de mudas, vasos e regador. O mesmo desenho aparece no abrigo de campo da clareira.
+
+A base das construções continua na parte inferior do retângulo, então colisão e profundidade não mudaram. As capturas antes/depois ficam em `docs/previews/casas-antes-depois/`. O retângulo escuro que cobria o terreno atrás das construções foi removido. Os arquivos anteriores continuam preservados em `assets/art/raw/`.
 
 Jogador e Lia usam as spritesheets 96 × 192, com células de 32 × 48 e quatro direções. Os retratos de Lia e Carlos participam das conversas. `field_action.gd` anima tronco e braços separadamente e desenha pá, muda, regador, madeira e ferramenta de reparo, sem comprimir o personagem inteiro.
 
