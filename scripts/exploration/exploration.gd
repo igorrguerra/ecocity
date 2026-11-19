@@ -64,6 +64,8 @@ var lia_visual: Node2D
 var prop_layer: Node2D
 var pack_visuals: Dictionary = {}
 var cached_nearby: Dictionary = {}
+## Rótulos de mundo desenhados no último quadro (para testes de sobreposição com o balão).
+var drawn_markers: Array[String] = []
 var last_player_frame := -99
 var last_player_facing := Vector2.ZERO
 var last_equipped := false
@@ -122,7 +124,7 @@ func _ready() -> void:
 	add_child(world)
 	actors = Node2D.new()
 	actors.z_index = 1800
-	actors.draw.connect(_draw_actors)
+	actors.draw.connect(_on_actors_draw)
 	add_child(actors)
 	camera = Camera2D.new()
 	camera.position = player_position - Vector2(0, 100)
@@ -1245,6 +1247,10 @@ func _restart() -> void:
 func _menu() -> void:
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
+func _on_actors_draw() -> void:
+	drawn_markers.clear()
+	_draw_actors()
+
 func _draw_actors() -> void:
 	for id in PACK_POSITIONS:
 		if not task.collected.has(id):
@@ -1266,10 +1272,14 @@ func _draw_actors() -> void:
 		_marker(PLANT_POSITION + Vector2(0, -16), ["Preparar", "Plantar", "Regar"][mini(tutorial_plot, 2)])
 	# O aviso "E" acima do jogador agora é o balão de interação do HUD (GameHud).
 
-func _marker(point: Vector2, text: String) -> void:
+func _marker(point: Vector2, text: String, target_id: String = "") -> void:
 	if handoff_active or field_action.active or cutscene_active():
 		return
-	# Marcadores desenhados acima do ponto (placa, Lia, cisterna) também cedem lugar ao balão "E".
+	# O balão "E" do HUD já nomeia o alvo: o rótulo do mundo some para não duplicar o texto.
+	# Pelo id quando informado (o ponto de interação pode ficar longe do marcador, como nos
+	# canteiros e na cisterna); senão, pela distância (placa, Lia).
+	if not target_id.is_empty() and str(cached_nearby.get("id", "")) == target_id:
+		return
 	if not cached_nearby.is_empty() and point.distance_to(cached_nearby.position) < 40:
 		return
 	# Seta + rótulo nunca cobrem placas: tentam acima, depois ao lado do alvo.
@@ -1278,6 +1288,7 @@ func _marker(point: Vector2, text: String) -> void:
 	point += _clear_of_signs(area, [Vector2(width * 0.5 + 44, 0), Vector2(-width * 0.5 - 44, 0), Vector2(0, -30)])
 	actors.draw_colored_polygon(PackedVector2Array([point + Vector2(-7, -44), point + Vector2(7, -44), point + Vector2(0, -35)]), Color("fff3b4"))
 	actors.draw_string(EcoTheme.FONT, point + Vector2(-65, -52), text, HORIZONTAL_ALIGNMENT_CENTER, 130, 16, Color("254e3d"))
+	drawn_markers.append(text)
 
 ## Deslocamento que tira `area` de cima das placas do mapa (zero se já estiver livre).
 func _clear_of_signs(area: Rect2, alternatives: Array) -> Vector2:

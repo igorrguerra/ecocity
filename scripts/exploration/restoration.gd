@@ -428,7 +428,15 @@ func _select_seed(index: int, species: String) -> void:
 	if species != RestorationTask.SPECIES[index]:
 		# Erro: botão vermelho com X, card treme, explicação em vermelho; a muda não é gasta.
 		if is_instance_valid(modal_body):
-			modal_body.text = "Escolha incompatível. Este canteiro é: " + RestorationTask.SOILS[index] + ".\nIpê: seco. Ingá: úmido. Embaúba: degradado. Aroeira: pedregoso."
+			# Mesmo tamanho de fonte e quebra por palavra do texto normal; a área do texto
+			# guarda a altura que já tinha, então o card não encolhe nem pula (só cresce,
+			# se a explicação precisar de mais linhas).
+			var font_size := modal_body.get_theme_font_size("font_size")
+			modal_body.custom_minimum_size.y = maxf(modal_body.custom_minimum_size.y, modal_body.size.y)
+			modal_body.text = "Escolha incompatível.\nEste canteiro é: " + RestorationTask.SOILS[index] + ".\n\nIpê: seco. Ingá: úmido.\nEmbaúba: degradado. Aroeira: pedregoso."
+			modal_body.add_theme_font_size_override("font_size", font_size)
+			modal_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			modal_body.clip_text = false
 			modal_body.add_theme_color_override("font_color", EcoTheme.ERROR_INK)
 		if button != null:
 			EcoTheme.flag_button(button, false, 1.0)
@@ -567,13 +575,13 @@ func _draw_actors() -> void:
 	if recovery.stage in [RestorationTask.Stage.BRIEFING, RestorationTask.Stage.REPORT]:
 		_marker(lia_position + Vector2(0, -33), "Lia")
 	elif recovery.stage in [RestorationTask.Stage.REPAIR, RestorationTask.Stage.DESIGN]:
-		_marker(RestorationWorld.CISTERN + Vector2(0, -38), "Reparar" if recovery.stage == RestorationTask.Stage.REPAIR else "Irrigar")
+		_marker(RestorationWorld.CISTERN + Vector2(0, -38), "Reparar" if recovery.stage == RestorationTask.Stage.REPAIR else "Irrigar", "cistern")
 	elif recovery.stage == RestorationTask.Stage.PLANT:
 		if recovery.water == 0:
-			_marker(RestorationWorld.CISTERN, "Reabastecer")
+			_marker(RestorationWorld.CISTERN, "Reabastecer", "cistern")
 		for i in range(RestorationWorld.GARDENS.size()):
 			if not recovery.planted.has(i):
-				_marker(RestorationWorld.GARDENS[i], _garden_label(i))
+				_marker(RestorationWorld.GARDENS[i], _garden_label(i), "garden:%d" % i)
 	# O aviso "E" acima do jogador agora é o balão de interação do HUD (GameHud).
 
 func _draw_stream_fx() -> void:

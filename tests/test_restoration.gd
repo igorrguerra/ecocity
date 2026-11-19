@@ -8,6 +8,7 @@ func _init() -> void:
 func run() -> void:
 	logic()
 	check_seedling_art()
+	check_bed_layout()
 	await scene_playthrough()
 	print("FASE 2: %d falha(s)" % failures)
 	quit(failures)
@@ -135,6 +136,63 @@ func check_seedling_art() -> void:
 	check(count_pixels(by_species["Embaúba|sown"], func(c: Color) -> bool: return c.is_equal_approx(WorldProps.SILVER[1]) or c.is_equal_approx(WorldProps.SILVER[2])) >= 4, "embaúba mostra o verso prateado das folhas")
 	check(count_pixels(by_species["Ingá|recovered"], func(c: Color) -> bool: return c.is_equal_approx(WorldProps.POD[1])) >= 8, "ingá recuperado carrega vagens")
 
+## Com o balão "E" ativo para um canteiro (ou a cisterna), o rótulo do mundo daquele alvo
+## não é desenhado; os outros canteiros, longe do jogador, continuam marcados.
+func check_no_duplicate_labels(scene) -> void:
+	var targets := []
+	for i in RestorationWorld.GARDENS.size():
+		targets.append(["garden:%d" % i, RestorationWorld.GARDENS[i] + Vector2(0, 54), scene._garden_label(i)])
+	var water_before: int = scene.recovery.water
+	scene.recovery.water = 0
+	targets.append(["cistern", RestorationWorld.CISTERN + Vector2(0, 52), "Reabastecer"])
+	for target in targets:
+		scene.player_position = target[1]
+		scene.moved = true
+		scene._process(0.016)
+		scene.actors.queue_redraw()
+		await process_frame
+		await process_frame
+		var balloon: String = scene.game_hud.context_label.text
+		var others: Array = scene.drawn_markers.filter(func(t: String) -> bool: return t != target[2])
+		check(str(scene.cached_nearby.get("id", "")) == target[0] and not balloon.is_empty() and not scene.drawn_markers.has(target[2]) and not scene.drawn_markers.has(balloon) and not others.is_empty(),
+			"balão '%s' sem rótulo de mundo duplicado (rótulos: %s)" % [balloon, scene.drawn_markers])
+	scene.recovery.water = water_before
+	scene.player_position = RestorationWorld.GARDENS[0] + Vector2(160, 120)
+	scene._process(0.016)
+	scene.actors.queue_redraw()
+	await process_frame
+	check(scene.drawn_markers.has(scene._garden_label(0)), "longe do canteiro o rótulo do mundo volta a aparecer")
+
+## Cada canteiro desenha a sua espécie e as seis mudas (em todo estágio e crescimento)
+## cabem dentro da moldura, sem encostar na borda.
+func check_bed_layout() -> void:
+	var expected := ["Ipê-amarelo", "Ingá", "Embaúba", "Aroeira"]
+	for i in RestorationWorld.GARDENS.size():
+		check(RestorationWorld.garden_species(i) == expected[i] and RestorationTask.SOILS[i] != "", "canteiro %d desenha %s" % [i + 1, expected[i]])
+		var frame := RestorationWorld.bed_frame(i).grow(-1)
+		var spots := RestorationWorld.seedling_spots(i)
+		var worst := Rect2(spots[0], Vector2.ZERO)
+		var inside := true
+		for stage_growth in [["sown", 0.0], ["recovered", RestorationWorld.RECOVERED_GROWTH], ["recovered", 1.0]]:
+			for k in spots.size():
+				var image := WorldProps.seedling_texture(expected[i], stage_growth[0], stage_growth[1], k).get_image()
+				var used := image.get_used_rect()
+				var rect := Rect2(spots[k] - Vector2(WorldProps.SEEDLING_FOOT) + Vector2(used.position), Vector2(used.size))
+				worst = worst.merge(rect)
+				inside = inside and frame.encloses(rect)
+		check(inside, "mudas do canteiro %d cabem na moldura (%s em %s)" % [i + 1, worst, frame])
+	# A cena desenha a espécie do canteiro (sem cair no fallback de WorldProps).
+	var drawn := {}
+	var world := RestorationWorld.new()
+	world.sown_beds.assign([0, 1, 2, 3])
+	for i in 4:
+		var texture := WorldProps.seedling_texture(world.garden_species(i), world.seedling_stage(i), world.seedling_growth(i), 0)
+		drawn[texture.get_image().get_data().hex_encode().md5_text()] = i
+	world.recovered.assign([0, 1, 2, 3])
+	check(world.seedling_stage(0) == "recovered" and world.seedling_growth(0) >= 0.6, "muda regada já mostra a marca da espécie")
+	world.free()
+	check(drawn.size() == 4, "os quatro canteiros desenham espécies diferentes")
+
 func count_pixels(image: Image, test: Callable) -> int:
 	var total := 0
 	for y in image.get_height():
@@ -142,6 +200,23 @@ func count_pixels(image: Image, test: Callable) -> int:
 			var c := image.get_pixel(x, y)
 			if c.a > 0.5 and test.call(c): total += 1
 	return total
+
+## Texto do erro inteiro visível (sem corte) e botões dentro da tela na resolução dada.
+func check_error_text_visible(scene, size: Vector2i) -> void:
+	var previous := root.size
+	root.size = size
+	for i in 3: await process_frame
+	var body: Label = scene.modal_body
+	var screen := Rect2(Vector2.ZERO, body.get_viewport_rect().size)
+	var lines_fit := body.get_line_count() <= body.get_visible_line_count() and body.get_line_count() >= 4
+	var needed := body.get_line_count() * body.get_line_height() - 1
+	var buttons_inside := true
+	for child in scene.modal_column.get_children():
+		if child is Button and not screen.grow(1).encloses(child.get_global_rect()): buttons_inside = false
+	check(lines_fit and not body.clip_text and body.size.y >= needed and screen.grow(1).encloses(body.get_global_rect()) and buttons_inside,
+		"texto do erro inteiro e botões na tela em %dx%d (%d linhas)" % [size.x, size.y, body.get_line_count()])
+	root.size = previous
+	for i in 2: await process_frame
 
 ## Erro na escolha: botão vermelho, card treme e volta ao lugar, muda não gasta, modal aberto.
 func check_seed_choice(scene, index: int) -> void:
@@ -157,7 +232,14 @@ func check_seed_choice(scene, index: int) -> void:
 	var wrong: String = RestorationTask.SPECIES[(index + 1) % 4]
 	var button: Button = scene._seed_button(wrong)
 	button.grab_focus()
+	var normal_size: int = scene.modal_body.get_theme_font_size("font_size")
+	var card_size := card.size
 	scene._select_seed(index, wrong)
+	await process_frame
+	check(scene.modal_body.get_theme_font_size("font_size") == normal_size and normal_size >= 20, "texto do erro mantém o tamanho do texto normal (%d px)" % normal_size)
+	check(card.scale.is_equal_approx(Vector2.ONE) and card.size.y >= card_size.y - 0.5 and card.size.x == card_size.x, "tremor só move o card: escala e tamanho iguais, sem encolher")
+	await check_error_text_visible(scene, Vector2i(1280, 720))
+	await check_error_text_visible(scene, Vector2i(960, 540))
 	var style := button.get_theme_stylebox("normal") as StyleBoxFlat
 	check(button.get_meta("feedback", "") == "error" and style.bg_color.is_equal_approx(EcoTheme.ERROR_RED), "escolha errada pinta o botão de vermelho")
 	check(scene.modal_body.get_theme_color("font_color").is_equal_approx(EcoTheme.ERROR_INK), "explicação aparece em vermelho escuro")
@@ -275,6 +357,7 @@ func scene_playthrough() -> void:
 	check(scene.planner.approved and scene.recovery.design_tests == 2, "solução aprovada no segundo teste")
 	scene.planner._apply()
 	check(scene.world.irrigated and scene.recovery.hose == 1, "rede instalada")
+	await check_no_duplicate_labels(scene)
 	for i in range(4):
 		scene.player_position = RestorationWorld.GARDENS[i] + Vector2(0, 54)
 		scene.interact()
