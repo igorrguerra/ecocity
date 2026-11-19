@@ -88,6 +88,7 @@ func run() -> void:
 	game_state.village_progress = old_progress.v
 	game_state.restoration_progress = old_progress.r
 	await menu_windows()
+	await focus_trap_checks()
 	print("INTERFACE E SAVE: %d falha(s)" % failures)
 	quit(failures)
 
@@ -204,3 +205,55 @@ func menu_windows() -> void:
 	audio.music_enabled = original.enabled
 	audio._update_bus(true)
 	game_state.sound_enabled = original.sound
+
+func inside(window: Control) -> bool:
+	var owner := root.get_viewport().gui_get_focus_owner()
+	return owner != null and window.is_ancestor_of(owner)
+
+## Foco preso na janela: Tab circula, setas e cliques não alcançam o fundo.
+func focus_trap_checks() -> void:
+	var menu = load("res://scenes/main_menu.tscn").instantiate()
+	root.add_child(menu)
+	await process_frame
+	menu._open_menu()
+	await create_timer(0.7).timeout
+	menu._options()
+	await process_frame
+	var window: Control = menu.overlay
+	var controls := EcoTheme.focusables(window)
+	check(controls.size() >= 5 and controls[0] == menu.options_panel.music_switch, "Opções lista os controles da janela em ordem")
+	controls.back().grab_focus()
+	menu._input(key(KEY_TAB))
+	check(controls[0].has_focus(), "Tab no último controle volta ao primeiro")
+	var shift_tab := key(KEY_TAB)
+	shift_tab.shift_pressed = true
+	menu._input(shift_tab)
+	check(controls.back().has_focus(), "Shift+Tab no primeiro controle vai ao último")
+	for i in controls.size() + 2:
+		menu._input(key(KEY_TAB))
+		if not inside(window):
+			break
+	check(inside(window), "Tab repetido nunca sai da janela")
+	var escaped := false
+	for keycode in [KEY_DOWN, KEY_DOWN, KEY_UP, KEY_UP, KEY_UP, KEY_LEFT]:
+		Input.parse_input_event(key(keycode))
+		await process_frame
+		await process_frame
+		escaped = escaped or not inside(window)
+	check(not escaped and not menu.play_button.has_focus(), "setas não levam o foco aos botões do fundo")
+	menu.play_button.grab_focus()
+	await process_frame
+	await process_frame
+	check(inside(window) and not menu.play_button.has_focus(), "foco forçado no fundo volta para a janela")
+	menu._close_overlay()
+	check(menu.play_button.has_focus(), "ao fechar, o foco volta ao menu")
+	await process_frame
+	check(menu.play_button.has_focus(), "janela fechando não prende mais o foco")
+	menu._credits()
+	await process_frame
+	var only: Control = EcoTheme.focusables(menu.overlay)[0]
+	menu._input(key(KEY_TAB))
+	check(only.has_focus(), "janela com um botão mantém o foco nele com Tab")
+	menu._close_overlay()
+	menu.queue_free()
+	await process_frame

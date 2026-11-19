@@ -414,12 +414,66 @@ static func wood_window(parent: Node, title: String, width: float = 640) -> Dict
 	var opening := root.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	opening.tween_property(center, "scale", Vector2.ONE, 0.15)
 	opening.tween_property(root, "modulate:a", 1.0, 0.12)
+	trap_focus(root)
 	return {"root": root, "center": center, "frame": frame, "column": column}
+
+## Prende o foco do teclado dentro de uma janela: se algo de fora receber foco
+## (setas, clique, código), o foco volta para o último controle da janela.
+static func trap_focus(root: Control) -> void:
+	var viewport := root.get_viewport()
+	if viewport == null:
+		return
+	root.set_meta("focus_trap", true)
+	var guard := func(node: Control) -> void:
+		if not is_instance_valid(root) or not root.get_meta("focus_trap", false):
+			return
+		if node != null and root.is_ancestor_of(node):
+			root.set_meta("last_focus", node)
+		else:
+			_restore_focus.call_deferred(root)
+	viewport.gui_focus_changed.connect(guard)
+	root.tree_exiting.connect(func() -> void:
+		if viewport.gui_focus_changed.is_connected(guard):
+			viewport.gui_focus_changed.disconnect(guard))
+
+## Solta a janela (ao fechar), para o foco poder voltar ao fundo.
+static func release_focus_trap(root: Control) -> void:
+	if is_instance_valid(root):
+		root.set_meta("focus_trap", false)
+
+static func _restore_focus(root: Control) -> void:
+	if not is_instance_valid(root) or not root.get_meta("focus_trap", false) or not root.is_inside_tree():
+		return
+	var owner := root.get_viewport().gui_get_focus_owner()
+	if owner != null and root.is_ancestor_of(owner):
+		return
+	var last: Variant = root.get_meta("last_focus", null)
+	var controls := focusables(root)
+	if last is Control and is_instance_valid(last) and controls.has(last):
+		last.grab_focus()
+	elif not controls.is_empty():
+		controls[0].grab_focus()
+
+## Controles visíveis e focáveis da janela, na ordem da árvore.
+static func focusables(root: Control) -> Array:
+	return root.find_children("*", "Control", true, false).filter(func(node: Control) -> bool:
+		return node.focus_mode == Control.FOCUS_ALL and node.is_visible_in_tree() and not (node is BaseButton and node.disabled))
+
+## Tab/Shift+Tab: circula só entre os controles da janela, voltando ao início no fim.
+static func cycle_focus(root: Control, backward: bool = false) -> void:
+	var controls := focusables(root)
+	if controls.is_empty():
+		return
+	var index := controls.find(root.get_viewport().gui_get_focus_owner())
+	if index < 0:
+		index = controls.size() if backward else -1
+	controls[posmod(index + (-1 if backward else 1), controls.size())].grab_focus()
 
 ## Fecha uma janela criada por wood_window: desliga a interação e some em 0,15 s.
 static func close_window(root: Control) -> void:
 	if not is_instance_valid(root):
 		return
+	release_focus_trap(root)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for node in root.find_children("*", "Control", true, false):
 		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
