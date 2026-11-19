@@ -11,7 +11,8 @@ const SCALE := 4
 const BG := Color("a9c79b")
 const ACTIONS := {"pegar-do-chao": "pickup", "cavar": "dig", "regar": "water", "plantar": "plant", "reparar": "repair", "barreira": "barrier", "recolher-residuo": "salvage"}
 const SAMPLES := 10
-const DIRS8 := [Vector2.DOWN, Vector2(1, 1), Vector2.RIGHT, Vector2(1, -1), Vector2.UP, Vector2(-1, -1), Vector2.LEFT, Vector2(-1, 1)]
+## Mesma ordem de linhas da planilha (CharacterArt.DIRECTION_ROWS).
+const DIRS8 := CharacterArt.DIRECTION_ROWS
 
 func _init() -> void: call_deferred("run")
 

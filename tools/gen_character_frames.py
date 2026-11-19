@@ -252,10 +252,20 @@ def with_side_legs(upper: Image.Image, side: Image.Image, cut: int = DIAG_CUT) -
     return out
 
 
+def angle_feet(img: Image.Image, dx: int = 1, from_row: int = 41) -> Image.Image:
+    """Mantém as pernas da própria vista (frente/costas) e só vira os pés para o lado:
+    misturar pernas de perfil com tronco de frente fazia o personagem 'andar de lado'."""
+    out = crop_rows(img, 0, from_row)
+    paste(out, crop_rows(img, from_row, CH), dx, 0, behind=True)
+    clean_orphans(out)
+    return out
+
+
 def walk_sheet(frames: dict, skin: tuple, skin_dark: tuple) -> Image.Image:
     rows = [walk_row(frames, r) for r in range(4)]
-    down_right = [with_side_legs(turn_front(img), side) for img, side in zip(rows[0], rows[2])]
-    up_right = [with_side_legs(turn_back(img, skin, skin_dark), side) for img, side in zip(rows[3], rows[2])]
+    # 3/4 de frente para baixo-* e 3/4 de costas para cima-*, com as pernas da mesma vista.
+    down_right = [angle_feet(turn_front(img)) for img in rows[0]]
+    up_right = [angle_feet(turn_back(img, skin, skin_dark)) for img in rows[3]]
     rows += [[mirror(i) for i in down_right], down_right, [mirror(i) for i in up_right], up_right]
     sheet = Image.new("RGBA", (CW * 5, CH * 8), T)
     for r, row in enumerate(rows):
