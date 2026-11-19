@@ -733,6 +733,8 @@ func deck_range(index: int) -> Vector2:
 			var extra := reveal if i == current and phase == "build" and sub == "place" else 0.0
 			var amount: float = (e.built + extra) / float(e.units)
 			return Vector2(1.0 - amount, 1.0) if e.reverse else Vector2(0.0, amount)
+		# Trecho escolhido fora do caminho testado: o jogador ainda não montou.
+		return Vector2.ZERO
 	return Vector2(0, 1) if selected.has(index) else Vector2.ZERO
 
 func _draw_decks() -> void:

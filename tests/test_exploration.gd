@@ -220,12 +220,16 @@ func planner_animation_checks() -> void:
 	check(planner.testing and planner.weak_index == 4, "teste com trechos fracos anima até o primeiro trecho fraco")
 	guard = 0
 	var saw_crack := false
+	var untouched_hidden := planner.deck_range(5) == Vector2.ZERO and planner.deck_range(6) == Vector2.ZERO
 	while planner.testing and guard < 2000:
 		planner._process(0.02)
 		saw_crack = saw_crack or planner.phase == "crack"
+		if planner.testing:
+			untouched_hidden = untouched_hidden and planner.deck_range(5) == Vector2.ZERO and planner.deck_range(6) == Vector2.ZERO
 		guard += 1
 	check(saw_crack and planner.failed_index == 4 and planner.phase == "broken", "tábua range e cede no trecho fraco correto (S–B)")
 	check(planner.placed_log == [[4, 0], [4, 1]], "jogador não monta trechos depois do ponto que cedeu")
+	check(untouched_hidden, "durante o teste, B–C e C–V (fora do caminho testado) ficam sem tábuas, inclusive enquanto S–B cede")
 	check(planner.cart_position.distance_to((RoutePlanner.POINTS.S + RoutePlanner.POINTS.B) * 0.5) < 1.0, "carrinho para em cima da tábua que cedeu")
 	check(not planner.approved and planner.apply_button.disabled and planner.status.text == weak_message, "reprovação usa exatamente a mensagem de FirstTask")
 	check(planner.advisor_portrait.texture == CharacterArt.portrait("carlos", "worried"), "falha mostra Carlos preocupado")
