@@ -206,3 +206,13 @@ func _ready() -> void:
 `set_weather("clear")` encerra suavemente e desliga o player/gerador; a limpeza deve acontecer ao sair de qualquer cena que ativar clima. A exploração já conecta essa limpeza, e subclasses podem ativar o clima depois de `super._ready()`. Trocar apenas a música não cancela o clima. Para a cutscene atual, `set_rain(true/false)` usa intensidade máxima, a mesma velocidade de `rain_alpha` (0,8/s), cutoff de 1200 Hz e redução de 8 dB; pular a cena aplica o passo final de chuva desligada.
 
 [Amostra original de oito segundos](docs/previews/audio/chuva-amostra.wav). Para regenerar: `godot --headless --path . -s res://tests/test_audio.gd -- --rain-sample-only`. O runner `tools/run_tests.sh` inclui os testes de clima no grupo ÁUDIO.
+
+### Pássaros, passos e água próxima
+
+A Vila e a Clareira têm quatro padrões de canto procedural, com glissandos, trinados, timbre e posição estéreo variáveis. Os intervalos variam de 5 a 14 segundos. Os pássaros ficam abaixo da música e silenciam na chuva, no interior da oficina, no menu e quando a iluminação indica noite. Para cenas futuras com ciclo de dia/noite, `AudioManager.environment.daytime = false` também os desliga.
+
+Os passos seguem os contatos dos quadros 0 e 2 do ciclo de caminhada, usando o mesmo `walk_time` da animação; correr aumenta naturalmente a frequência. Grama, terra, madeira, areia e água rasa têm timbres próprios. Pontes/deques e o interior usam madeira; trilhas e margens são consultadas diretamente nas constantes e nos contornos do mundo. Não há passos durante diálogo, ação, cutscene, transição de porta ou pausa. A água rasa está prevista para futuros locais caminháveis; os rios atuais continuam respeitando suas colisões.
+
+A correnteza aparece gradualmente a partir de 350 pixels do contorno da água, atinge o máximo junto à margem e se desloca no estéreo conforme o lado do rio. A Clareira usa uma camada mais suave; poluição reduz o brilho e acentua borbulhas graves. Ao afastar-se, entrar na oficina ou sair da cena, o som desaparece suavemente e o gerador para. O volume de ambiente controla pássaros e água; passos são efeitos sonoros independentes desse volume. **Efeitos sonoros** desliga os três.
+
+A integração fica em `AudioManager.follow_environment(self)`, chamado uma vez no `_ready` da exploração e herdado pela Clareira. Não altera o movimento nem os arquivos dos cenários. As amostras originais de oito segundos estão em [pássaros](docs/previews/audio/passaros.wav), [passos: grama, terra e madeira](docs/previews/audio/passos-grama-terra-madeira.wav) e [rio: aproximação e afastamento](docs/previews/audio/rio-aproximando.wav). Regenerar sem abrir janela/player: `godot --headless --path . -s res://tests/test_audio.gd -- --nature-samples-only`.

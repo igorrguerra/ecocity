@@ -35,6 +35,10 @@ func settled() -> void:
 	await create_timer(2.6).timeout
 
 func run() -> void:
+	if "--nature-samples-only" in OS.get_cmdline_user_args():
+		write_nature_samples()
+		quit(failures)
+		return
 	if "--rain-sample-only" in OS.get_cmdline_user_args():
 		write_rain_sample()
 		quit(failures)
@@ -153,6 +157,7 @@ func run() -> void:
 	level.queue_free()
 	await process_frame
 	await test_weather()
+	await test_nature()
 	if "--rain-sample" in OS.get_cmdline_user_args():
 		write_rain_sample()
 	manager.music_volume = original_volume
@@ -300,3 +305,152 @@ func write_rain_sample() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
 	check(wav.save_to_wav(path) == OK, "amostra WAV de oito segundos gravada")
 	synth.free()
+
+func test_nature() -> void:
+	var scene = load("res://scenes/exploration.tscn").instantiate()
+	scene.persist_progress = false
+	root.add_child(scene)
+	scene.set_process(false)
+	var env = manager.environment
+	env.set_process(false)
+	var gs := root.get_node("GameState")
+	gs.sound_enabled = true
+	manager._process(0.0)
+	manager.set_ambience_volume(0.7)
+	manager.set_weather("clear", 0.0, 0.0)
+	env.bird_wait = 0.0
+	env._process(0.2)
+	check(env.birds_allowed and env.bird_player.playing, "pássaros cantam ao ar livre de dia")
+	env.daytime = false
+	env._process(0.3)
+	check(not env.birds_allowed and not env.bird_player.playing, "pássaros silenciam à noite")
+	env.daytime = true
+	manager.set_rain(true)
+	env._process(0.3)
+	check(not env.birds_allowed, "pássaros silenciam assim que a chuva é solicitada")
+	manager.set_weather("clear", 0.0, 0.0)
+	scene.inside_workshop = true
+	env._process(0.3)
+	check(not env.birds_allowed and env.river_target == 0.0, "interior da oficina não recebe pássaros nem rio")
+	scene.inside_workshop = false
+	scene.world.bridge_built = true
+	check(env.surface_at(scene.world, Vector2(500, 650)) == "grass", "grama usa passo abafado")
+	check(env.surface_at(scene.world, Vector2(440, 540)) == "dirt", "trilha usa passo de terra")
+	check(env.surface_at(scene.world, Vector2(1040, 544)) == "wood" and env.surface_at(scene.world, Vector2.ZERO, true) == "wood", "ponte e oficina usam madeira")
+	check(env.surface_at(scene.world, Vector2(980, 724)) == "wood", "deque tem prioridade sobre água")
+	var bank: float = scene.world.river_shape.span_at(650).x
+	check(env.surface_at(scene.world, Vector2(bank - 10, 650)) == "sand" and env.surface_at(scene.world, Vector2(bank + 1, 650)) == "water", "contorno da água distingue areia e água rasa")
+	var events: int = env.step_events
+	env.last_contact = 0
+	for clock in [0.1, 0.24, 0.25, 0.375, 0.5]: env.update_steps(clock, true, "grass")
+	check(env.step_events == events + 2, "passos disparam apenas nos dois contatos do ciclo de quatro quadros")
+	for running in [false, true]:
+		env.last_contact = 0
+		var before: int = env.step_events
+		var speed: float = scene.walk_velocity(Vector2.RIGHT, running).length()
+		for frame in range(1, 61): env.update_steps(speed / 148.0 * frame / 60.0, true, "dirt")
+		if not running: events = env.step_events - before
+		else: check(env.step_events - before > events, "velocidade real da corrida produz contatos mais frequentes")
+	scene.walking = true
+	scene.walk_time = 10
+	events = env.step_events
+	scene._begin_dialogue(["Teste de passos"])
+	env._process(0.1)
+	scene._abort_dialogue()
+	scene.field_action.active = true
+	scene.walk_time += 1.0
+	env._process(0.1)
+	scene.field_action.active = false
+	scene.play_cutscene([{"do": "wait", "t": 10.0}])
+	scene.walk_time += 1.0
+	env._process(0.1)
+	scene.cutscene.skip()
+	check(env.step_events == events, "diálogo, ação e cutscene não produzem passos")
+	scene.walking = false
+	scene.player_position = Vector2(900, 650)
+	env.spatial_clock = 0
+	env._process(0.3)
+	var middle: float = env.river_target
+	check(middle > 0.0 and env.river_pan > 0.0, "rio à direita ganha volume e pan à direita")
+	scene.player_position = Vector2(bank - 24, 650)
+	env.spatial_clock = 0
+	env._process(0.3)
+	check(env.river_target > middle and env.river_player.brightness > 0.15, "volume e brilho aumentam perto da margem")
+	scene.player_position = Vector2(1150, 650)
+	env.spatial_clock = 0
+	env._process(0.3)
+	check(env.river_pan < 0.0, "rio à esquerda inverte o pan")
+	var clearing := RestorationWorld.new()
+	var dirty: Dictionary = env.nearest_water(clearing, Vector2(2180, 640))
+	clearing.pollution = 0
+	var clean: Dictionary = env.nearest_water(clearing, Vector2(2180, 640))
+	check(dirty.pollution > clean.pollution and dirty.strength < 1.0, "clareira usa água mais suave e informa poluição ao sintetizador")
+	clearing.free()
+	manager.set_ambience_volume(0.0)
+	env._process(0.2)
+	check(not env.bird_player.playing and not env.river_player.playing and not env.river_player.is_processing(), "ambiente em zero para pássaros e gerador do rio")
+	events = env.step_events
+	env.update_steps(scene.walk_time + 1.0, true, "wood")
+	check(env.step_events == events + 1, "volume do ambiente não silencia passos de efeitos sonoros")
+	gs.sound_enabled = false
+	manager._process(0.0)
+	scene.walking = true
+	scene.walk_time += 2
+	events = env.step_events
+	env._process(0.2)
+	check(env.step_events == events and not env.step_players[0].playing and not env.step_players[1].playing, "Efeitos sonoros desligado silencia também os passos")
+	gs.sound_enabled = true
+	manager._process(0.0)
+	manager.set_ambience_volume(0.7)
+	scene.player_position = Vector2(200, 650)
+	scene.walking = false
+	env.spatial_clock = 0
+	env._process(2.0)
+	check(env.river_target == 0.0 and not env.river_player.playing and not env.river_player.is_processing(), "longe da água o rio zera e não gera amostras")
+	scene.queue_free()
+	await process_frame
+	env._process(2.0)
+	check(not env.birds_allowed and not env.is_processing() and not env.bird_player.playing, "sem cena de exploração (menu), ambiente fica inativo")
+	check(env.step_cache.size() <= 20, "cache de passos tem limite de cinco superfícies por quatro variantes")
+
+func write_nature_samples() -> void:
+	var synth = load("res://scripts/autoload/nature_synth.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261119
+	var frames := PackedVector2Array()
+	frames.resize(16000 * 8)
+	var bird_usec := 0
+	for species in 4:
+		var started := Time.get_ticks_usec()
+		var song: PackedVector2Array = synth.bird(species, rng, -0.7 + species * 0.45)
+		bird_usec += Time.get_ticks_usec() - started
+		for i in song.size(): frames[int((0.3 + species * 1.8) * 16000) + i] += song[i] * 0.65
+	print("PASSAROS: %.2f ms por canto gerado" % (bird_usec / 4000.0))
+	save_nature_sample("passaros", frames, synth)
+	frames.fill(Vector2.ZERO)
+	var materials := ["grass", "dirt", "wood"]
+	var step_usec := 0
+	for index in 6:
+		var started := Time.get_ticks_usec()
+		var step: PackedVector2Array = synth.step(materials[index / 2], rng)
+		step_usec += Time.get_ticks_usec() - started
+		for i in step.size(): frames[int((0.5 + index * 0.85) * 16000) + i] += step[i] * 0.8
+	print("PASSOS: %.2f ms por variante gerada; depois usa cache" % (step_usec / 6000.0))
+	save_nature_sample("passos-grama-terra-madeira", frames, synth)
+	var river = load("res://scripts/autoload/river_audio.gd").new()
+	root.add_child(river)
+	river.rng.seed = 20261119
+	var start := Time.get_ticks_usec()
+	for offset in range(0, frames.size(), 256):
+		var proximity := sin(PI * float(offset) / frames.size())
+		river.brightness = 0.15 + proximity * 0.85
+		river.pan = -0.6 + float(offset) / frames.size() * 1.2
+		var block: PackedVector2Array = river.render_frames(mini(256, frames.size() - offset))
+		for i in block.size(): frames[offset + i] = block[i] * proximity * 0.65
+	print("RIO: 8 s sintetizados em %.2f ms (%.2f%% de um núcleo estimado)" % [(Time.get_ticks_usec() - start) / 1000.0, (Time.get_ticks_usec() - start) / 80000.0])
+	save_nature_sample("rio-aproximando", frames, synth)
+	river.free()
+
+func save_nature_sample(id: String, frames: PackedVector2Array, synth: Script) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://docs/previews/audio"))
+	check(synth.wav(frames).save_to_wav("res://docs/previews/audio/" + id + ".wav") == OK, "amostra gravada: " + id)
