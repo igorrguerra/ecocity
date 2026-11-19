@@ -2,6 +2,7 @@
 # Importa o projeto (gera o cache de classes) e roda os testes headless.
 # Usa $GODOT, ou `godot` no PATH, ou o Godot.app em /Applications.
 set -euo pipefail
+export ECOCITY_TEST_MODE=1
 cd "$(dirname "$0")/.."
 
 GODOT="${GODOT:-$(command -v godot || true)}"

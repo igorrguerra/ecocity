@@ -178,6 +178,8 @@ Equipe: Igor Romero Guerra, João Gabriel Leite Borges, Pedro Maia Araujo Costa 
 
 ## Áudio
 
+Os testes e as capturas executados por scripts em `tests/` isolam as preferências antes de iniciar os autoloads. Cada processo usa arquivos temporários exclusivos (`test_settings_<pid>_<ticks>.cfg` e `test_save_<pid>_<ticks>.json`), removidos ao encerrar; não leem nem gravam as configurações e o save reais do jogador. O runner também exporta `ECOCITY_TEST_MODE=1`. Isso permite executar suítes de worktrees diferentes em paralelo mesmo quando compartilham o diretório `user://`.
+
 O menu, a Vila do Ipê e a Clareira das Águas têm trilhas em loop com transições suaves. Em Opções, use o interruptor **Música** e o slider **Volume da música**; as preferências são salvas separadamente do progresso. Na vila, diálogos e modais usam um arranjo sem melodia; na clareira, a música fica mais baixa durante os diálogos.
 
 - Cozy Farm Music by Bramble & Byte (itch.io: aquumgifts) — demo gratuita

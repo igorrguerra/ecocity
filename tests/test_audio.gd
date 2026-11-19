@@ -2,6 +2,25 @@ extends SceneTree
 var failures := 0
 var manager: Node
 
+## Consumidor determinístico com o contrato de AudioStreamGeneratorPlayback.
+## Não usa a thread do driver: avançamos o consumo em frames, não em tempo de parede.
+class BufferConsumer extends RefCounted:
+	var capacity := 16000
+	var queued := 0
+	var underruns := 0
+	var overflows := 0
+	func get_frames_available() -> int:
+		return capacity - queued
+	func push_buffer(frames: PackedVector2Array) -> bool:
+		if frames.size() > get_frames_available():
+			overflows += 1
+			return false
+		queued += frames.size()
+		return true
+	func consume(frames: int) -> void:
+		if frames > queued: underruns += 1
+		queued = maxi(0, queued - frames)
+
 func _init() -> void:
 	call_deferred("run")
 
@@ -22,12 +41,15 @@ func run() -> void:
 		return
 	manager = root.get_node("AudioManager")
 	# Nunca escreve nas preferências ou no save reais do jogador.
-	var original_path: String = manager.settings_path
+	var isolated_path: String = manager.settings_path
+	check(isolated_path.begins_with("user://test_settings_%d_" % OS.get_process_id()), "configuração isolada antes de inicializar o AudioManager")
+	check(not FileAccess.file_exists(isolated_path) and is_equal_approx(manager.music_volume, 0.7), "teste inicia com defaults sem ler as preferências reais")
+	manager.settings_path = "user://settings.cfg"
+	check(manager.settings_path == isolated_path, "modo de teste impede redirecionamento ao arquivo real")
 	var original_volume: float = manager.music_volume
 	var original_enabled: bool = manager.music_enabled
 	var original_ambience: float = manager.ambience_volume
 	var original_sound: bool = root.get_node("GameState").sound_enabled
-	manager.settings_path = "user://audio-test-settings.cfg"
 	manager.set_music_enabled(true)
 	for id in manager.TRACKS:
 		var stream = load(manager.TRACKS[id])
@@ -133,8 +155,6 @@ func run() -> void:
 	await test_weather()
 	if "--rain-sample" in OS.get_cmdline_user_args():
 		write_rain_sample()
-	DirAccess.remove_absolute(manager.settings_path)
-	manager.settings_path = original_path
 	manager.music_volume = original_volume
 	manager.music_enabled = original_enabled
 	manager.ambience_volume = original_ambience
@@ -169,11 +189,7 @@ func test_weather() -> void:
 	var child_count: int = manager.get_child_count()
 	await create_timer(2.0).timeout
 	check(manager.rain_player.generated_frames > count and manager.get_child_count() == child_count and manager.rain_player.peak_buffer_frames <= 16384, "chuva contínua usa buffer limitado e não acumula players")
-	check(manager.rain_player.get_stream_playback().get_skips() == 0, "buffer de chuva não sofreu underrun durante reprodução contínua")
-	manager.rain_player._fill_buffer()
-	OS.delay_msec(600) # Simula uma troca de cena que bloqueia a thread principal.
-	manager.rain_player._fill_buffer()
-	check(manager.rain_player.get_stream_playback().get_skips() == 0, "buffer de um segundo suporta travada de 600 ms sem underrun")
+	test_buffer_consumption()
 	# Mais 12,8 segundos de síntese sem esperar o relógio real: buffers descartados a cada bloco.
 	var max_peak := 0.0
 	var start := Time.get_ticks_usec()
@@ -239,6 +255,31 @@ func test_weather() -> void:
 func check_block_size(valid: bool) -> void:
 	if not valid:
 		failures += 1
+
+func test_buffer_consumption() -> void:
+	var synth = load("res://scripts/autoload/rain_audio.gd").new()
+	root.add_child(synth)
+	var consumer := BufferConsumer.new()
+	consumer.capacity = int(synth.stream.mix_rate * synth.stream.buffer_length)
+	synth._fill_buffer(consumer)
+	check(consumer.get_frames_available() == 0, "preenchimento inicial ocupa a capacidade configurada do buffer")
+	var generated: int = synth.generated_frames
+	synth._fill_buffer(consumer)
+	check(synth.generated_frames == generated, "buffer cheio não produz amostras adicionais")
+	var consumed := 0
+	for i in 120:
+		var frames := [160, 267, 533, 800][i % 4] as int
+		consumer.consume(frames)
+		consumed += frames
+		synth._fill_buffer(consumer)
+	check(consumer.underruns == 0 and consumer.overflows == 0 and consumer.queued == consumer.capacity and synth.generated_frames == generated + consumed, "consumo irregular simulado repõe exatamente os frames sem underrun nem acúmulo")
+	consumer.consume(int(synth.stream.mix_rate * 0.6))
+	synth._fill_buffer(consumer)
+	check(consumer.underruns == 0 and consumer.queued == consumer.capacity, "buffer suporta 600 ms de consumo simulado sem preenchimento")
+	# Controle negativo: prova que o consumidor detecta falta real de capacidade.
+	consumer.consume(consumer.capacity + 1)
+	check(consumer.underruns == 1, "simulador detecta consumo superior à capacidade")
+	synth.free()
 
 func write_rain_sample() -> void:
 	var synth = load("res://scripts/autoload/rain_audio.gd").new()
