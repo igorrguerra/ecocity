@@ -25,6 +25,7 @@ var alpha := 0.0
 var shown_point := Vector2.ZERO
 var shown_angle := 0.0
 var icon := "flag"
+var label := ""
 var distance := 0.0
 var time := 0.0
 
@@ -79,6 +80,7 @@ func _process(delta: float) -> void:
 		want = distance > NEAR_DISTANCE
 	if want:
 		icon = str(info.get("icon", "flag"))
+		label = str(info.get("label", HudIcons.label_for(icon)))
 		var view := Rect2(Vector2.ZERO, get_viewport_rect().size)
 		var canvas := get_viewport().get_canvas_transform()
 		var anchor: Vector2 = canvas * (info.get("anchor", info.position) as Vector2)
@@ -138,30 +140,40 @@ func _draw_edge() -> void:
 	var direction := Vector2.from_angle(shown_angle)
 	var side := direction.orthogonal()
 	var nudge := 2.0 * sin(time * 5.0)
-	var tip := center + direction * (34.0 + nudge)
-	var base := center + direction * (17.0 + nudge)
+	var tip := center + direction * (38.0 + nudge)
+	var base := center + direction * (19.0 + nudge)
 	var shade := Color(0.06, 0.03, 0.01, 0.35)
 	var ink := EcoTheme.WOOD_OUTLINE
 	draw_colored_polygon(PackedVector2Array([tip + Vector2(2, 3), base + side * 12 + Vector2(2, 3), base - side * 12 + Vector2(2, 3)]), shade)
 	draw_colored_polygon(PackedVector2Array([tip + direction * 3, base + side * 13 - direction * 2, base - side * 13 - direction * 2]), ink)
 	draw_colored_polygon(PackedVector2Array([tip, base + side * 9, base - side * 9]), EcoTheme.BRASS)
 	draw_colored_polygon(PackedVector2Array([tip, base + side * 9, base + side * 2]), EcoTheme.BRASS_LIGHT)
-	var radius := 19.0 * pulse
+	# Medalhão um pouco maior para o ícone de 20 px caber inteiro no pergaminho.
+	var radius := 21.0 * pulse
 	draw_circle(center + Vector2(2, 3), radius + 2, shade, true, -1, false)
 	draw_circle(center, radius + 2, ink, true, -1, false)
 	draw_circle(center, radius, EcoTheme.WOOD, true, -1, false)
 	draw_arc(center, radius - 1, PI * 1.05, PI * 1.7, 10, EcoTheme.WOOD_HIGHLIGHT, 2, false)
-	draw_circle(center, radius - 4, EcoTheme.BRASS, true, -1, false)
-	draw_circle(center, radius - 6, EcoTheme.PARCHMENT_PAGE, true, -1, false)
-	HudIcons.draw(self, icon, center - Vector2(9, 9))
-	var meters := "%d m" % maxi(1, roundi(distance / PIXELS_PER_METER))
+	draw_circle(center, radius - 3, EcoTheme.BRASS, true, -1, false)
+	draw_circle(center, radius - 5, EcoTheme.PARCHMENT_PAGE, true, -1, false)
+	HudIcons.draw(self, icon, center - Vector2.ONE * HudIcons.SIZE * 0.5)
+	# Distância e, embaixo, um rótulo curto do alvo (ex.: "Resíduos").
+	var lines: Array[String] = ["%d m" % maxi(1, roundi(distance / PIXELS_PER_METER))]
+	if label != "":
+		lines.append(label)
 	var font: Font = EcoTheme.DISPLAY
-	var width := font.get_string_size(meters, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	var label_at := center + Vector2(-width * 0.5, radius + 17)
-	if label_at.y > get_viewport_rect().size.y - 6:
-		label_at.y = center.y - radius - 8
-	draw_string_outline(font, label_at.round(), meters, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(EcoTheme.WOOD_OUTLINE, 0.9))
-	draw_string(font, label_at.round(), meters, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, EcoTheme.PARCHMENT_PAGE)
+	var line_y := radius + 17.0
+	var step := 14.0
+	if center.y + line_y + step * (lines.size() - 1) > get_viewport_rect().size.y - 6:
+		line_y = -radius - 8.0 - step * (lines.size() - 1)
+	for i in lines.size():
+		var size := 13 if i == 0 else 12
+		var text: String = lines[i]
+		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var at := (center + Vector2(-width * 0.5, line_y + step * i)).round()
+		at.x = clampf(at.x, 4.0, get_viewport_rect().size.x - width - 4.0)
+		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4, Color(EcoTheme.WOOD_OUTLINE, 0.9))
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, EcoTheme.PARCHMENT_PAGE if i == 0 else EcoTheme.BRASS_LIGHT)
 
 func _draw_marker() -> void:
 	var bob := -absf(sin(time * 3.4)) * 7.0

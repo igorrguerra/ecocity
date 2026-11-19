@@ -23,6 +23,7 @@ func frames(scene, count: int = 3) -> void:
 func run() -> void:
 	ObjectiveArrow.settings_path = "user://test_hud_settings.cfg"
 	ObjectiveArrow.set_enabled(true)
+	icon_checks()
 	await village_targets()
 	await village_arrow()
 	await restoration_targets()
@@ -70,8 +71,10 @@ func village_targets() -> void:
 	task.repair_tools()
 	scene._update_hud()
 	check(scene.inside_workshop and scene.objective_target() == WorkshopInterior.ORIGIN + WorkshopInterior.MAT, "reparado dentro: seta aponta a saída da oficina")
+	check(scene.objective_target_info().icon == "exit", "saída usa a porta com seta")
 	scene.exit_workshop(true)
 	check(not scene.inside_workshop and scene.objective_target() == scene.BOARD_POSITION, "ao sair, aponta o painel do rio")
+	check(scene.objective_target_info().icon == "bridge", "painel do rio usa a pontezinha")
 	check(scene.objective_target_info().anchor == scene.BOARD_POSITION + Vector2(0, -28), "marcador usa o mesmo deslocamento do _marker")
 	task.apply_route([0, 1])
 	scene._update_hud()
@@ -217,10 +220,12 @@ func restoration_targets() -> void:
 	scene._update_hud()
 	scene.player_position = scene.DEBRIS_POSITIONS.lata + Vector2(30, 0)
 	check(scene.objective_target() == scene.DEBRIS_POSITIONS.lata, "limpeza: depósito mais próximo")
+	check(scene.objective_target_info().icon == "debris" and scene.objective_target_info().label == "Resíduos", "depósito usa o saco de reciclagem e o rótulo Resíduos")
 	for id in RestorationTask.DEBRIS:
 		recovery.collect(id)
 	scene._update_hud()
 	check(scene.objective_target() == RestorationWorld.CISTERN + Vector2(0, 52), "reparo: cisterna")
+	check(scene.objective_target_info().icon == "cistern", "cisterna usa a caixa d.água")
 	check(scene.game_hud.progress_texts()[0] == str(recovery.hose), "progresso mostra a mangueira")
 	recovery.repair_cistern()
 	check(scene.objective_target() == RestorationWorld.CISTERN + Vector2(0, 52), "projeto: cisterna")
@@ -232,9 +237,10 @@ func restoration_targets() -> void:
 	recovery.sown.append(0)
 	recovery.water = 0
 	check(scene.objective_target() == RestorationWorld.CISTERN + Vector2(0, 52), "regador vazio com muda a regar: aponta a cisterna")
-	check(scene.objective_target_info().icon == "water", "ícone de água no reabastecimento")
+	check(scene.objective_target_info().icon == "tap", "ícone de água (gota) no reabastecimento")
 	recovery.water = 2
 	check(scene.objective_target() == RestorationWorld.GARDENS[0] + Vector2(0, 54), "regador cheio: volta ao canteiro")
+	check(scene.objective_target_info().icon == "can", "canteiro com muda a regar usa o regador")
 	scene._update_hud()
 	check(scene.game_hud.progress_texts() == ["0/4", str(recovery.hose), "2/2"], "progresso mostra canteiros, mangueira e regador")
 	recovery.stage = RestorationTask.Stage.REPORT
@@ -243,3 +249,38 @@ func restoration_targets() -> void:
 	check(scene.objective_target() == Vector2.INF, "capítulo concluído: sem alvo")
 	scene.queue_free()
 	await process_frame
+
+## Cada tipo de alvo tem um ícone próprio, válido e visualmente distinto.
+const TARGET_ICONS := {
+	"Lia": "lia", "tábuas": "planks", "apoios/inspeção": "inspect", "oficina": "tools",
+	"painel do rio": "bridge", "viveiro": "nursery", "canteiro": "garden", "regar": "can",
+	"encher regador": "tap", "amostras": "sample", "tiras": "strips", "registro": "valve",
+	"barreiras": "barrier", "cisterna": "cistern", "resíduos": "debris", "saída da oficina": "exit",
+}
+
+func icon_checks() -> void:
+	var valid := true
+	for id in HudIcons.GRIDS:
+		var rows: Array = HudIcons.GRIDS[id]
+		var ok := rows.size() == 10
+		for row in rows:
+			ok = ok and str(row).length() == 10
+			for key in str(row):
+				ok = ok and (key == "." or HudIcons.COLORS.has(key))
+		if not ok:
+			print("    grade inválida: ", id)
+		valid = valid and ok
+	check(valid, "todas as grades de ícone têm 10x10 células e cores conhecidas")
+	var signatures := {}
+	for kind in TARGET_ICONS:
+		var id: String = TARGET_ICONS[kind]
+		check(HudIcons.has_icon(id) and HudIcons.label_for(id) != "", "alvo '%s' tem ícone e rótulo próprios" % kind)
+		var colors := {}
+		var dark := false
+		for row in HudIcons.GRIDS.get(id, []):
+			for key in str(row):
+				if key != ".": colors[key] = true
+				dark = dark or key == "O"
+		check(dark and colors.size() >= 3 and colors.size() <= 5, "ícone '%s' tem contorno escuro e poucas cores (%d)" % [id, colors.size()])
+		signatures[str(HudIcons.GRIDS.get(id, []))] = id
+	check(signatures.size() == TARGET_ICONS.size(), "ícones dos alvos são todos diferentes entre si")
