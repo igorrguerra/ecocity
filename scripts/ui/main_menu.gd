@@ -1,26 +1,33 @@
 extends Control
-## Tela de título: a vila ao vivo ao fundo, logo animado e menu de jogo.
+## Tela de título: a vila ao vivo ao fundo, logo grande no centro e menu de madeira logo abaixo.
 ## Primeiro "Pressione Enter"; depois o menu com continuar, capítulos e opções.
 enum Screen { TITLE, MENU }
 const CHAPTERS := [
 	{"title": "Um caminho sem cortes", "summary": "A passagem do rio caiu. Reconstrua com materiais reaproveitados sem derrubar a mata."},
 	{"title": "Águas Turvas", "summary": "Peixes mortos no córrego. Descubra a fonte da poluição, contenha o vazamento e recupere a clareira."},
 ]
+const VIEW := Vector2(1280, 720)
+const LOGO_TITLE_Y := 150.0
+const LOGO_MENU_Y := 26.0
+const MENU_WIDTH := 320.0
+## Pan lento da câmera sobre a vila (em coordenadas do mundo, escala BACKDROP_SCALE).
+const BACKDROP_SCALE := 1.35
+const PAN_CENTER := Vector2(-560, -330)
 var screen := Screen.TITLE
 var time := 0.0
 var backdrop: Node2D
 var village: VillageWorld
+var light: ColorRect
 var petals: Node2D
 var shade: Control
 var logo: Control
-var leaf: Control
 var title_label: Label
-var subtitle_label: Label
+var subtitle_label: Control
 var press_label: Label
 var menu_panel: PanelContainer
 var items: VBoxContainer
-var marker: Control
-var info_card: PanelContainer
+var info_card: Label
+var footer: Control
 var play_button: Button
 var continue_button: Button
 var new_button: Button
@@ -40,91 +47,134 @@ func _ready() -> void:
 	_build_backdrop()
 	_build_logo()
 	_build_menu()
+	_build_footer()
 	_show_title()
 
 # --- Cenário ----------------------------------------------------------------------------
+# A vila real (sem placas nem HUD) é desenhada uma vez; só a câmera, a luz e as pétalas animam.
 func _build_backdrop() -> void:
 	backdrop = Node2D.new()
+	backdrop.name = "Backdrop"
 	backdrop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(backdrop)
-	village = VillageWorld.new()
-	village.bridge_built = true
-	village.planted = true
+	village = ChapterPreview.build_world(0, true, false)
 	village.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	backdrop.add_child(village)
-	var scenery := Node2D.new()
-	scenery.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	scenery.draw.connect(_draw_scenery.bind(scenery))
-	village.add_child(scenery)
-	backdrop.scale = Vector2(1.35, 1.35)
+	backdrop.scale = Vector2.ONE * BACKDROP_SCALE
+	backdrop.position = PAN_CENTER
+	# Manhã dourada: um véu quente que respira devagar.
+	light = ColorRect.new()
+	light.name = "MorningLight"
+	light.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	light.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	light.color = Color(1.0, 0.78, 0.38, 0.1)
+	add_child(light)
+	petals = Node2D.new()
+	petals.name = "Petals"
+	petals.draw.connect(_draw_petals)
+	add_child(petals)
 	shade = Control.new()
+	shade.name = "Shade"
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shade.draw.connect(_draw_shade)
 	add_child(shade)
-	petals = Node2D.new()
-	petals.draw.connect(_draw_petals)
-	add_child(petals)
 
-func _draw_scenery(scenery: Node2D) -> void:
-	var props := village.depth_props()
-	props.append({"kind": "player", "position": Vector2(1000, 548), "sort_y": 548.0})
-	props.append({"kind": "lia", "position": Vector2(1040, 556), "sort_y": 556.0})
-	props.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.sort_y < b.sort_y)
-	for prop in props:
-		match prop.kind:
-			"player": CharacterArt.draw_player(scenery, prop.position, Vector2.RIGHT, -1, true)
-			"lia": CharacterArt.draw_lia(scenery, prop.position, Vector2.LEFT)
-			_: village.draw_prop(scenery, prop)
-
+## Vinheta e escurecimento suave atrás do bloco central (desenhado uma vez).
 func _draw_shade() -> void:
-	# Vinheta e faixa escura para leitura do menu.
-	var menu_weight := 1.0 if screen == Screen.MENU else 0.45
-	for i in range(28):
-		var alpha := (1.0 - i / 28.0) * 0.72 * menu_weight
-		shade.draw_rect(Rect2(i * 22, 0, 22, 720), Color(0.04, 0.09, 0.08, alpha))
-	for i in range(12):
-		var alpha := (1.0 - i / 12.0) * 0.45
-		shade.draw_rect(Rect2(0, i * 8, 1280, 8), Color(0.04, 0.08, 0.07, alpha))
-		shade.draw_rect(Rect2(0, 712 - i * 8, 1280, 8), Color(0.04, 0.08, 0.07, alpha))
+	for i in range(24):
+		var alpha := (1.0 - i / 24.0) * 0.5
+		shade.draw_rect(Rect2(Vector2.ONE * i * 7, VIEW - Vector2.ONE * i * 14), Color(0.03, 0.06, 0.05, alpha * 0.35), false, 7)
+	# Faixa central: mais escura no meio, sumindo para as laterais.
+	for i in range(20):
+		var half := 150.0 + i * 22.0
+		var alpha := 0.055 * (1.0 - i / 20.0) + 0.012
+		shade.draw_rect(Rect2(VIEW.x * 0.5 - half, 0, half * 2, VIEW.y), Color(0.03, 0.06, 0.05, alpha))
+	for i in range(10):
+		var alpha := (1.0 - i / 10.0) * 0.4
+		shade.draw_rect(Rect2(0, VIEW.y - (i + 1) * 9, VIEW.x, 9), Color(0.03, 0.06, 0.05, alpha * 0.6))
 
+## Flores de ipê caindo: cinco pétalas em blocos que giram devagar.
 func _draw_petals() -> void:
-	for i in range(46):
+	for i in range(34):
 		var seed := float(i) * 7.31
-		var speed := 26.0 + fposmod(seed * 13.7, 30.0)
-		var y := fposmod(seed * 97.0 + time * speed, 780.0) - 30.0
-		var x := fposmod(seed * 211.0 + sin(time * 0.6 + seed) * 40.0 - time * 12.0, 1320.0) - 20.0
-		var size := 3.0 + fposmod(seed, 3.0)
-		var color := Color("f2c84b") if i % 4 else Color("f7e08a")
-		petals.draw_set_transform(Vector2(x, y), sin(time * 2.0 + seed) * 0.8)
-		petals.draw_rect(Rect2(-size, -size * 0.5, size * 2, size), color)
+		var speed := 18.0 + fposmod(seed * 13.7, 22.0)
+		var y := fposmod(seed * 97.0 + time * speed, VIEW.y + 60.0) - 30.0
+		var x := fposmod(seed * 211.0 + sin(time * 0.5 + seed) * 46.0 - time * 14.0, VIEW.x + 40.0) - 20.0
+		var size := 2.0 + fposmod(seed, 2.0)
+		var color := Color("f2c84b") if i % 5 else Color("f7a8b8")
+		petals.draw_set_transform(Vector2(x, y).floor(), sin(time * 1.3 + seed) * 1.2)
+		if i % 3 == 0:
+			for k in 5:
+				var dir := Vector2.UP.rotated(k * TAU / 5.0) * size * 1.6
+				petals.draw_rect(Rect2(dir - Vector2.ONE * size * 0.7, Vector2.ONE * size * 1.4), color)
+			petals.draw_rect(Rect2(-Vector2.ONE, Vector2(2, 2)), Color("c9792e"))
+		else:
+			petals.draw_rect(Rect2(-size, -size * 0.5, size * 2, size), color)
+			petals.draw_rect(Rect2(-size, -size * 0.5, size, size * 0.5), color.lightened(0.25))
 	petals.draw_set_transform(Vector2.ZERO)
 
 # --- Logo e menu ------------------------------------------------------------------------
 func _build_logo() -> void:
 	logo = Control.new()
+	logo.name = "Logo"
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	EcoTheme.place(logo, Rect2(0, 0, 1280, 720))
+	EcoTheme.place(logo, Rect2(0, LOGO_TITLE_Y, VIEW.x, 230))
+	logo.pivot_offset = Vector2(VIEW.x * 0.5, 0)
 	add_child(logo)
-	leaf = Control.new()
-	leaf.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	EcoTheme.place(leaf, Rect2(0, 0, 1280, 720))
-	leaf.draw.connect(func() -> void:
-		var center := title_label.position + Vector2(title_label.size.x * 0.5 + 248, 30)
-		leaf.draw_colored_polygon(PackedVector2Array([center + Vector2(0, -26), center + Vector2(22, -6), center + Vector2(14, 18), center + Vector2(-6, 20), center + Vector2(-16, 0)]), Color("7fbf62"))
-		leaf.draw_line(center + Vector2(-10, 16), center + Vector2(12, -14), Color("2f6a43"), 3))
-	logo.add_child(leaf)
-	title_label = _styled_label("EcoCity", 128, Color("fff3c7"), 14)
-	subtitle_label = _styled_label("Vila do Ipê", 40, Color("f2c84b"), 8)
-	for label in [title_label, subtitle_label]:
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		logo.add_child(label)
-	EcoTheme.place(title_label, Rect2(240, 168, 800, 150))
-	EcoTheme.place(subtitle_label, Rect2(240, 318, 800, 56))
+	title_label = Label.new()
+	title_label.text = "EcoCity"
+	title_label.visible = false # Texto para acessibilidade/testes; o desenho é feito em _draw_logo.
+	title_label.add_theme_font_override("font", EcoTheme.DISPLAY)
+	title_label.add_theme_font_size_override("font_size", 150)
+	logo.add_child(title_label)
+	logo.draw.connect(_draw_logo)
+	var plaque := EcoTheme.plaque("Vila do Ipê", 30)
+	plaque.name = "Subtitle"
+	logo.add_child(plaque)
+	subtitle_label = plaque
+	_center_plaque.call_deferred()
 	press_label = _styled_label("Pressione Enter ou clique para começar", 24, Color("f4f1d8"), 6)
 	press_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	EcoTheme.place(press_label, Rect2(240, 560, 800, 40))
+	EcoTheme.place(press_label, Rect2(240, 520, 800, 40))
 	add_child(press_label)
+
+func _center_plaque() -> void:
+	subtitle_label.position = Vector2(roundf((VIEW.x - subtitle_label.size.x) * 0.5), 168)
+
+## Retângulo do texto do logo (coordenadas do Control logo).
+func logo_text_rect() -> Rect2:
+	var font: Font = EcoTheme.DISPLAY
+	var size := font.get_string_size("EcoCity", HORIZONTAL_ALIGNMENT_LEFT, -1, 150)
+	return Rect2(Vector2(roundf((VIEW.x - size.x) * 0.5), 0), size)
+
+## Logotipo pixel-art: sombra em degraus, contorno grosso, preenchimento em duas faixas
+## (realce em cima) e uma flor de ipê no pingo do "i".
+func _draw_logo() -> void:
+	var font: Font = EcoTheme.DISPLAY
+	var rect := logo_text_rect()
+	var base := Vector2(rect.position.x, font.get_ascent(150) * 0.92)
+	var dark := Color("1d3a2c")
+	for d in [10, 8, 6]:
+		logo.draw_string_outline(font, base + Vector2(0, d), "EcoCity", HORIZONTAL_ALIGNMENT_LEFT, -1, 150, 22, Color(0.02, 0.06, 0.04, 0.55))
+	logo.draw_string_outline(font, base, "EcoCity", HORIZONTAL_ALIGNMENT_LEFT, -1, 150, 22, dark)
+	logo.draw_string_outline(font, base, "EcoCity", HORIZONTAL_ALIGNMENT_LEFT, -1, 150, 10, Color("2f6a43"))
+	# Preenchimento em três camadas deslocadas: topo claro, meio dourado, base âmbar.
+	for layer in [[-3, Color("fff3c7")], [1, Color("f2c84b")], [4, Color("e3a93b")]]:
+		logo.draw_string(font, base + Vector2(0, layer[0]), "EcoCity", HORIZONTAL_ALIGNMENT_LEFT, -1, 150, layer[1])
+	# Flor de ipê sobre o "i".
+	var before := font.get_string_size("EcoC", HORIZONTAL_ALIGNMENT_LEFT, -1, 150).x
+	var i_width := font.get_string_size("i", HORIZONTAL_ALIGNMENT_LEFT, -1, 150).x
+	var bloom := Vector2(rect.position.x + before + i_width * 0.5, base.y - font.get_ascent(150) * 0.78).floor()
+	var pulse := 1.0 + 0.06 * sin(time * 2.0)
+	for k in 5:
+		var dir := Vector2.UP.rotated(k * TAU / 5.0 + 0.2) * 13.0 * pulse
+		logo.draw_rect(Rect2((bloom + dir - Vector2(9, 9)).floor(), Vector2(18, 18)), dark)
+	for k in 5:
+		var dir := Vector2.UP.rotated(k * TAU / 5.0 + 0.2) * 13.0 * pulse
+		logo.draw_rect(Rect2((bloom + dir - Vector2(7, 7)).floor(), Vector2(14, 14)), Color("f7d24a") if k % 2 == 0 else Color("efb93a"))
+	logo.draw_rect(Rect2(bloom - Vector2(5, 5), Vector2(10, 10)), Color("b8642a"))
+	logo.draw_rect(Rect2(bloom - Vector2(5, 5), Vector2(4, 4)), Color("e9a04a"))
 
 func _styled_label(text: String, font_size: int, color: Color, outline: int) -> Label:
 	var label := EcoTheme.label(text, font_size, color)
@@ -139,14 +189,20 @@ func _styled_label(text: String, font_size: int, color: Color, outline: int) -> 
 
 func _build_menu() -> void:
 	menu_panel = PanelContainer.new()
-	var style := EcoTheme.panel(Color(0.05, 0.11, 0.10, 0.0), 0)
-	menu_panel.add_theme_stylebox_override("panel", style)
-	EcoTheme.place(menu_panel, Rect2(70, 250, 360, 420))
+	menu_panel.name = "Menu"
+	menu_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	EcoTheme.place(menu_panel, Rect2((VIEW.x - MENU_WIDTH) * 0.5, 252, MENU_WIDTH, 420))
 	add_child(menu_panel)
 	items = VBoxContainer.new()
-	items.add_theme_constant_override("separation", 4)
+	items.add_theme_constant_override("separation", 8)
 	menu_panel.add_child(items)
 	continue_button = _menu_item("Continuar", _continue)
+	info_card = _styled_label("", 15, Color("f4f1d8"), 4)
+	info_card.name = "ChapterHint"
+	info_card.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var chapter := _current_chapter()
+	info_card.text = "Capítulo %d · %s" % [chapter + 1, CHAPTERS[chapter].title]
+	items.add_child(info_card)
 	new_button = _menu_item("Novo jogo", _new_game)
 	chapters_button = _menu_item("Capítulos", _chapters)
 	options_button = _menu_item("Opções", _options)
@@ -154,54 +210,40 @@ func _build_menu() -> void:
 	credits_button = _menu_item("Créditos", _credits)
 	quit_button = _menu_item("Sair", _quit)
 	continue_button.visible = _has_progress()
+	info_card.visible = continue_button.visible
 	play_button = continue_button if continue_button.visible else new_button
-	marker = Control.new()
-	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	marker.draw.connect(func() -> void:
-		marker.draw_colored_polygon(PackedVector2Array([Vector2(0, -9), Vector2(14, -2), Vector2(9, 9), Vector2(-3, 8), Vector2(-8, 0)]), Color("f2c84b"))
-		marker.draw_line(Vector2(-5, 6), Vector2(8, -5), Color("6b5a1e"), 2))
-	add_child(marker)
-	info_card = PanelContainer.new()
-	var card := EcoTheme.frame(Color(0.96, 0.95, 0.88, 0.94))
-	card.content_margin_left = 22
-	card.content_margin_right = 22
-	info_card.add_theme_stylebox_override("panel", card)
-	EcoTheme.place(info_card, Rect2(820, 470, 400, 180))
-	add_child(info_card)
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 6)
-	info_card.add_child(info)
-	var chapter := _current_chapter()
-	info.add_child(EcoTheme.label("Capítulo %d" % (chapter + 1), 16, EcoTheme.MUTED))
-	info.add_child(EcoTheme.label(CHAPTERS[chapter].title, 26, EcoTheme.INK))
-	var summary := EcoTheme.label(CHAPTERS[chapter].summary, 16)
-	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(summary)
+	play_button.add_theme_stylebox_override("normal", EcoTheme._box(EcoTheme.WOOD, EcoTheme.WOOD_OUTLINE))
+	play_button.add_theme_stylebox_override("hover", EcoTheme._box(EcoTheme.WOOD_LIGHT, EcoTheme.WOOD_OUTLINE))
+	for state in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		play_button.add_theme_color_override(state, EcoTheme.PARCHMENT_PAGE)
+	_link_menu_focus()
 
 func _menu_item(text: String, action: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.custom_minimum_size = Vector2(320, 50)
-	button.add_theme_font_override("font", EcoTheme.DISPLAY)
-	button.add_theme_font_size_override("font_size", 30)
-	button.add_theme_color_override("font_color", Color("d9dfcb"))
-	button.add_theme_color_override("font_hover_color", Color("fff3c7"))
-	button.add_theme_color_override("font_focus_color", Color("fff3c7"))
-	button.add_theme_color_override("font_pressed_color", Color("f2c84b"))
-	button.add_theme_color_override("font_outline_color", Color("10241b"))
-	button.add_theme_constant_override("outline_size", 6)
-	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
-		var flat := StyleBoxEmpty.new()
-		flat.content_margin_left = 34
-		button.add_theme_stylebox_override(state, flat)
+	var button := EcoTheme.wood_button(text, Callable())
+	button.custom_minimum_size = Vector2(MENU_WIDTH, 42)
+	button.add_theme_font_size_override("font_size", 20)
 	button.pressed.connect(func() -> void:
 		_sound(880)
 		action.call())
 	button.focus_entered.connect(_on_focus.bind(button))
+	button.focus_exited.connect(_lift.bind(button, false))
 	button.mouse_entered.connect(_on_hover.bind(button))
 	items.add_child(button)
 	return button
+
+## Setas circulam pelo menu: do último volta ao primeiro e vice-versa.
+func _link_menu_focus() -> void:
+	var visible_buttons: Array = items.get_children().filter(func(node: Node) -> bool: return node is Button and node.visible)
+	for i in visible_buttons.size():
+		var button: Button = visible_buttons[i]
+		var above: Button = visible_buttons[posmod(i - 1, visible_buttons.size())]
+		var below: Button = visible_buttons[posmod(i + 1, visible_buttons.size())]
+		button.focus_neighbor_top = button.get_path_to(above)
+		button.focus_neighbor_bottom = button.get_path_to(below)
+		button.focus_neighbor_left = button.get_path_to(button)
+		button.focus_neighbor_right = button.get_path_to(button)
+		button.focus_previous = button.get_path_to(above)
+		button.focus_next = button.get_path_to(below)
 
 func _on_hover(button: Button) -> void:
 	if screen == Screen.MENU and not is_instance_valid(overlay) and not button.disabled:
@@ -211,14 +253,36 @@ func _on_focus(button: Control) -> void:
 	if last_focus != null and last_focus != button:
 		_sound(560)
 	last_focus = button
+	_lift(button, true)
+
+## Foco/hover: o botão cresce um pouco e se desloca para a direita.
+func _lift(button: Control, up: bool) -> void:
+	button.pivot_offset = button.size * 0.5
+	var tween := button.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(button, "scale", Vector2.ONE * (1.04 if up else 1.0), 0.1)
+
+func _build_footer() -> void:
+	footer = Control.new()
+	footer.name = "Footer"
+	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	EcoTheme.place(footer, Rect2(0, VIEW.y - 36, VIEW.x, 30))
+	add_child(footer)
+	var credit := _styled_label("EcoCity · Vila do Ipê · feito com Godot", 14, Color(0.96, 0.94, 0.85, 0.7), 3)
+	EcoTheme.place(credit, Rect2(24, 4, 500, 24))
+	footer.add_child(credit)
+	var hint := _styled_label("↑ ↓ escolher   Enter confirmar   Esc voltar", 14, Color(0.96, 0.94, 0.85, 0.7), 3)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	EcoTheme.place(hint, Rect2(VIEW.x - 524, 4, 500, 24))
+	footer.add_child(hint)
 
 # --- Telas ------------------------------------------------------------------------------
 func _show_title() -> void:
 	screen = Screen.TITLE
 	menu_panel.visible = false
-	marker.visible = false
 	info_card.visible = false
+	footer.visible = false
 	press_label.visible = true
+	logo.position.y = LOGO_TITLE_Y
 
 func _open_menu() -> void:
 	if screen == Screen.MENU:
@@ -227,41 +291,29 @@ func _open_menu() -> void:
 	press_label.visible = false
 	_sound(660)
 	var move := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	move.tween_property(title_label, "position", Vector2(-40, 40), 0.55)
-	move.tween_property(title_label, "scale", Vector2(0.62, 0.62), 0.55)
-	move.tween_property(subtitle_label, "position", Vector2(-100, 150), 0.55)
-	move.tween_property(leaf, "modulate:a", 0.0, 0.25)
-	move.tween_property(subtitle_label, "scale", Vector2(0.8, 0.8), 0.55)
+	move.tween_property(logo, "position:y", LOGO_MENU_Y, 0.5)
+	move.tween_property(logo, "scale", Vector2.ONE * 0.86, 0.5)
 	menu_panel.visible = true
-	info_card.visible = true
-	marker.visible = true
+	info_card.visible = continue_button.visible
+	footer.visible = true
 	menu_panel.modulate.a = 0
-	info_card.modulate.a = 0
-	menu_panel.position.x = 20
-	move.tween_property(menu_panel, "modulate:a", 1.0, 0.45).set_delay(0.15)
-	move.tween_property(menu_panel, "position:x", 70.0, 0.45).set_delay(0.15)
-	move.tween_property(info_card, "modulate:a", 1.0, 0.5).set_delay(0.3)
+	footer.modulate.a = 0
+	menu_panel.position.y = 282
+	move.tween_property(menu_panel, "modulate:a", 1.0, 0.4).set_delay(0.12)
+	move.tween_property(menu_panel, "position:y", 252.0, 0.4).set_delay(0.12)
+	move.tween_property(footer, "modulate:a", 1.0, 0.5).set_delay(0.3)
 	last_focus = play_button
 	play_button.grab_focus()
 
 func _process(delta: float) -> void:
 	time += delta
-	# A câmera passeia devagar pela vila, entre a praça e o rio.
-	backdrop.position = Vector2(-520 + sin(time * 0.045) * 150, -300 + cos(time * 0.06) * 40)
+	# A câmera passeia devagar pela vila, entre a praça, o rio e a ponte.
+	backdrop.position = (PAN_CENTER + Vector2(sin(time * 0.04) * 170, cos(time * 0.055) * 46)).round()
+	light.color.a = 0.08 + 0.04 * sin(time * 0.12)
 	if screen == Screen.TITLE:
-		var bob := sin(time * 1.6) * 5
-		title_label.position.y = 168 + bob
-		subtitle_label.position.y = 318 + bob * 0.6
+		logo.position.y = LOGO_TITLE_Y + sin(time * 1.6) * 5
 		press_label.modulate.a = 0.45 + 0.55 * absf(sin(time * 2.2))
-	var focused := get_viewport().gui_get_focus_owner()
-	if screen == Screen.MENU and focused is Button and focused.get_parent() == items and not is_instance_valid(overlay):
-		marker.visible = true
-		var target := focused.global_position + Vector2(10 + sin(time * 4) * 2, focused.size.y * 0.5)
-		marker.position = marker.position.lerp(target, minf(1.0, delta * 18)) if marker.position != Vector2.ZERO else target
-		marker.queue_redraw()
-	else:
-		marker.visible = false
-	shade.queue_redraw()
+	logo.queue_redraw()
 	petals.queue_redraw()
 
 func _input(event: InputEvent) -> void:
@@ -280,6 +332,15 @@ func _input(event: InputEvent) -> void:
 			EcoTheme.cycle_focus(overlay, event.shift_pressed)
 			get_viewport().set_input_as_handled()
 		elif is_instance_valid(options_panel) and options_panel.handle_key(event):
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_TAB:
+			EcoTheme.cycle_focus(menu_panel, event.shift_pressed)
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_ESCAPE:
+			# Esc no menu leva o foco a "Sair" (sem sair de imediato).
+			quit_button.grab_focus()
 			get_viewport().set_input_as_handled()
 
 # --- Progresso --------------------------------------------------------------------------

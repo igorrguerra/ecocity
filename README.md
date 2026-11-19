@@ -4,7 +4,7 @@ RPG ambiental em Godot 4.5+ com dois capítulos, exploração, ferramentas, cuts
 
 ## Jogar
 
-Importe `project.godot` e pressione F5. O jogo abre na **tela de título**: a vila ao fundo com câmera em movimento, pétalas de ipê e o logo. Pressione Enter ou clique para abrir o menu:
+Importe `project.godot` e pressione F5. O jogo abre na **tela de título**: o logo "EcoCity" grande no centro, com uma flor de ipê no "i", e a placa de madeira "Vila do Ipê" logo abaixo. Ao fundo, a própria vila (rio, ponte, casas, Lia e o jogador, sem placas) com pan lento da câmera, luz dourada de manhã e flores de ipê caindo. Pressione Enter ou clique para abrir o menu de madeira centralizado sob o logo:
 
 - **Continuar** aparece quando há progresso salvo e retoma o capítulo atual.
 - **Novo jogo** começa do Capítulo 1 e pede confirmação antes de apagar o progresso.
@@ -13,7 +13,7 @@ Importe `project.godot` e pressione F5. O jogo abre na **tela de título**: a vi
 
 O menu funciona por teclado (setas, Enter, Esc) e mouse.
 
-| Tecla | Ação |
+O menu funciona por teclado (setas e Tab circulam pelos itens, Enter confirma, Esc leva o foco a "Sair") e mouse. Com save, o capítulo atual aparece numa linha pequena logo abaixo de Continuar. As capturas da tela de título estão em `docs/previews/menu-principal/titulo-*.png` e saem de `tests/capture_title.gd`.
 | --- | --- |
 | WASD / setas | Caminhar |
 | Shift | Correr |
