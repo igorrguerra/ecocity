@@ -113,6 +113,21 @@ Todas as janelas do menu principal usam a mesma moldura da pausa (`EcoTheme.wood
 
 **Como jogar** reutiliza a tabela de teclas da aba Controles (`PauseMenu.controls_table`). **Créditos** se divide nas seções Jogo, Arte e Fonte, com a música num cartão em destaque. As capturas antes/depois estão em `docs/previews/menu-principal/` e saem de `tests/capture_main_menu.gd`.
 
+### Prévias dos capítulos
+
+A janela **Capítulos** mostra uma miniatura real de cada mapa (`scripts/ui/chapter_preview.gd`). O próprio mundo (`VillageWorld` ou `RestorationWorld`, com água, props, Lia e o jogador, sem placas) é desenhado uma única vez num `SubViewport`. A imagem vai para um cache estático e o viewport é liberado; depois disso, abrir e fechar a janela não redesenha mais o mundo.
+
+- **Capítulo 1:** a oficina, o rio com contorno orgânico, a ponte e o viveiro. Concluído, aparece o ipê plantado.
+- **Capítulo 2:** a cisterna, um canteiro, a oficina fechada e o córrego, poluído até o capítulo terminar e limpo depois, com as mudas crescidas.
+
+Cada prévia reflete o estado do capítulo:
+
+- **Bloqueado:** miniatura dessaturada e escurecida por shader, com vinheta, cadeado de latão e a faixa "Conclua o capítulo anterior".
+- **Em andamento:** realce dourado e o objetivo atual do save numa faixa de pergaminho.
+- **Concluído:** selo de latão; no Capítulo 2, as estrelas da avaliação.
+
+A moldura é de madeira, com rebites, e a textura é exibida 1:1 com filtro nearest. As capturas estão em `docs/previews/capitulos/` e saem de `tests/capture_chapters.gd`.
+
 ## Arte e animação
 
 As quatro casas ativas estão em `assets/world/house_*.svg` (224 × 208, fundo transparente, `crispEdges`). Todas têm volume (fachada iluminada e lateral em sombra), telhado com fileiras de telhas, cumeeira e beiral, sombra de contato no chão e janelas com moldura, vidro e brilho. Cada uma tem identidade própria:

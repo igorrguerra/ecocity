@@ -317,7 +317,7 @@ func _lock_menu() -> void:
 # --- Sobreposições ----------------------------------------------------------------------
 # Todas as janelas usam a moldura de madeira compartilhada (EcoTheme.wood_window).
 func _chapters() -> void:
-	_show_overlay("Capítulos", "", [["Voltar", _close_overlay, false]], Vector2(900, 0))
+	_show_overlay("Capítulos", "", [["Voltar", _close_overlay, false]], Vector2(1000, 0))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 20)
 	_add_content(row)
@@ -329,9 +329,32 @@ func _chapters() -> void:
 	for i in CHAPTERS.size():
 		row.add_child(_chapter_card(i, states[i]))
 
+static func preview_state(state: Dictionary) -> String:
+	return "done" if state.done else "locked" if not state.open else "progress" if state.started else "new"
+
+## Objetivo salvo do capítulo em andamento (uma linha na prévia).
+func _chapter_objective(index: int) -> String:
+	if index == 0:
+		var saved: Variant = GameState.village_progress.get("task")
+		if not saved is Dictionary:
+			return ""
+		var task := FirstTask.new()
+		task.restore(saved)
+		return task.objective()
+	var recovery := RestorationTask.new()
+	recovery.restore(GameState.restoration_progress)
+	return recovery.objective()
+
+## Avaliação em estrelas, quando o capítulo tem uma (Capítulo 2).
+func _chapter_rating(index: int) -> int:
+	if index != 1 or GameState.restoration_progress.is_empty():
+		return 0
+	var recovery := RestorationTask.new()
+	recovery.restore(GameState.restoration_progress)
+	return recovery.rating() if recovery.stage == RestorationTask.Stage.COMPLETE else 0
+
 func _chapter_card(index: int, state: Dictionary) -> PanelContainer:
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(390, 0)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var style := EcoTheme.paper_slot()
 	if not state.open:
@@ -340,10 +363,11 @@ func _chapter_card(index: int, state: Dictionary) -> PanelContainer:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	card.add_child(column)
-	var art := Control.new()
-	art.custom_minimum_size = Vector2(360, 120)
-	art.draw.connect(_draw_chapter_art.bind(art, index, state.open))
-	column.add_child(art)
+	var mode := preview_state(state)
+	var preview := ChapterPreview.new().setup(index, mode, _chapter_objective(index) if mode == "progress" else "", _chapter_rating(index) if mode == "done" else 0)
+	preview.name = "Preview"
+	preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_child(preview)
 	var heading := HBoxContainer.new()
 	heading.add_theme_constant_override("separation", 8)
 	column.add_child(heading)
@@ -355,7 +379,7 @@ func _chapter_card(index: int, state: Dictionary) -> PanelContainer:
 	heading.add_child(_status_tag(status, state))
 	var summary := EcoTheme.label(CHAPTERS[index].summary if state.open else "Conclua o capítulo anterior para liberar.", 16, EcoTheme.BROWN_INK if state.open else EcoTheme.BROWN_MUTED)
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	summary.custom_minimum_size.x = 340
+	summary.custom_minimum_size.x = 400
 	column.add_child(summary)
 	return card
 
@@ -371,32 +395,6 @@ func _status_tag(text: String, state: Dictionary) -> PanelContainer:
 	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tag.add_child(EcoTheme.label(text, 14, EcoTheme.PARCHMENT_PAGE))
 	return tag
-
-func _draw_chapter_art(canvas: Control, index: int, open: bool) -> void:
-	var size := canvas.size
-	canvas.draw_rect(Rect2(Vector2.ZERO, size), Color("8abc68") if open else Color("9da896"))
-	if index == 0:
-		canvas.draw_rect(Rect2(size.x * 0.55, 0, 46, size.y), Color("65a9bf"))
-		for x in range(int(size.x * 0.55) - 6, int(size.x * 0.55) + 52, 8):
-			canvas.draw_rect(Rect2(x, size.y * 0.45, 6, 24), Color("a87e4e"))
-		for point in [Vector2(40, 30), Vector2(90, 80), Vector2(150, 34), Vector2(300, 40), Vector2(320, 90)]:
-			canvas.draw_circle(point, 20, Color("4f8a55"))
-			canvas.draw_rect(Rect2(point + Vector2(-3, 14), Vector2(6, 12)), Color("6d4f35"))
-		CharacterArt.draw_player(canvas, Vector2(120, size.y * 0.5 + 30), Vector2.RIGHT, -1, true)
-	else:
-		canvas.draw_rect(Rect2(size.x * 0.68, 0, 40, size.y), Color("6c6447") if open else Color("7a7c72"))
-		for i in range(4):
-			canvas.draw_rect(Rect2(size.x * 0.68 + 8, 14 + i * 28, 12, 5), Color(0.33, 0.27, 0.4, 0.6))
-		for i in range(3):
-			canvas.draw_rect(Rect2(170 + i * 18, 40 + (i % 2) * 5, 15, 20), Color("7f4f3a"))
-		canvas.draw_rect(Rect2(40, 70, 70, 36), Color("967653"))
-		canvas.draw_rect(Rect2(46, 76, 58, 24), Color("806447"))
-		CharacterArt.draw_lia(canvas, Vector2(150, size.y * 0.5 + 34), Vector2.RIGHT)
-	if not open:
-		canvas.draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0.12, 0.1, 0.35))
-	# Moldura fina de madeira em volta da ilustração.
-	canvas.draw_rect(Rect2(Vector2.ZERO, size), EcoTheme.WOOD_OUTLINE, false, 2)
-	canvas.draw_rect(Rect2(Vector2(2, 2), size - Vector2(4, 4)), Color(EcoTheme.WOOD_LIGHT, 0.7), false, 1)
 
 func _options() -> void:
 	_show_overlay("Opções", "", [["Voltar", _close_overlay, false]], Vector2(620, 0))
