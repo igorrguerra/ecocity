@@ -298,11 +298,7 @@ func scene_playthrough() -> void:
 	for stream in RestorationWorld.STREAMS:
 		check(not scene.world.can_stand(stream.get_center()), "córrego bloqueia a passagem")
 	check(not scene.world.can_stand(RestorationWorld.WORKSHOP.get_center()), "oficina tem colisão")
-	for index in SOLUTION.SAMPLES:
-		scene.player_position = scene._sample_point(index)
-		scene.interact()
-		check(scene.field_action.kind == "inspect", "coleta anima a amostra %d" % (index + 1))
-		scene.field_action.advance(3)
+	await check_sample_minigame(scene)
 	check(scene.recovery.sampled.size() == 2 and scene.recovery.strips == 1, "duas amostras registradas")
 	scene._open_journal()
 	check(scene.modal_kind == "journal" and scene.modal.find_child("Laudo", true, false) != null, "diário mostra o laudo do córrego")
@@ -401,6 +397,94 @@ func scene_playthrough() -> void:
 	check(scene.visual_redraws == redraws, "600 quadros parado não redesenham o personagem")
 	scene.queue_free()
 	await process_frame
+
+func key(code: Key) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	return event
+
+## Minijogo de coleta: erro de mergulho e Esc não gastam tira; acerto gasta 1 e
+## registra a mesma leitura de RestorationTask.reading; estacas mudam de estado.
+func check_sample_minigame(scene) -> void:
+	var first: int = SOLUTION.SAMPLES[0]
+	var clearing: RestorationWorld = scene.world
+	check(RestorationWorld.stake_state(int(clearing.sample_readings.get(first, -1))) == "pending", "estaca começa não coletada")
+	scene.player_position = scene._sample_point(first)
+	scene.interact()
+	check(scene.field_action.active, "coleta anima a aproximação da estaca %d" % (first + 1))
+	check(scene.sampler == null, "a janela só abre depois do gesto")
+	scene.field_action.advance(3)
+	check(is_instance_valid(scene.sampler) and scene.modal_kind == "sample" and scene.ui_busy(), "E na estaca abre o minijogo de coleta")
+	await process_frame
+	await process_frame
+	var focus: Control = root.get_viewport().gui_get_focus_owner()
+	check(focus != null and scene.modal.is_ancestor_of(focus), "foco preso na janela da coleta")
+	var frame_rect: Rect2 = scene.sampler.get_global_rect()
+	check(Rect2(Vector2.ZERO, Vector2(1280, 720)).encloses(frame_rect), "minijogo cabe na tela (1280x720 / 960x540): %s" % frame_rect)
+	var game: SampleMinigame = scene.sampler
+	game.depth = 0.08
+	game.press()
+	check(game.phase == SampleMinigame.Phase.DIP and game.misses == 1 and scene.recovery.strips == 3, "frasco na espuma: tenta de novo sem gastar tira")
+	game.depth = 0.95
+	game.press()
+	check(game.phase == SampleMinigame.Phase.DIP and game.misses == 2 and scene.recovery.strips == 3 and scene.recovery.sampled.is_empty(), "frasco no lodo: tenta de novo sem gastar tira")
+	game.advance(0.4)
+	check(game.depth >= 0.0 and game.depth <= 1.0, "frasco oscila na coluna d'água")
+	game._input(key(KEY_ESCAPE))
+	check(scene.sampler == null and scene.modal == null and scene.recovery.strips == 3 and scene.recovery.sampled.is_empty(), "Esc cancela a coleta sem gastar nada")
+	# Esc depois de encher o frasco, antes da tira: também não gasta.
+	scene.interact()
+	scene.field_action.advance(3)
+	game = scene.sampler
+	game.depth = 0.5
+	game._input(key(KEY_E))
+	check(game.phase == SampleMinigame.Phase.READY and scene.recovery.strips == 3, "E com o frasco na meia água enche a amostra")
+	scene._input(key(KEY_ESCAPE))
+	game._input(key(KEY_ESCAPE))
+	check(scene.sampler == null and scene.recovery.strips == 3 and scene.recovery.sampled.is_empty(), "Esc antes da tira cancela sem gastar")
+	# Eventos reais (root.push_input): Tab até "Cancelar" + Enter/Espaço cancela sem gastar.
+	for confirm in [KEY_ENTER, KEY_SPACE]:
+		scene.interact()
+		scene.field_action.advance(3)
+		game = scene.sampler
+		await process_frame
+		await process_frame
+		check(root.gui_get_focus_owner() == game.action_button, "foco começa no botão principal")
+		game.depth = 0.5
+		root.push_input(key(KEY_E))
+		check(game.phase == SampleMinigame.Phase.READY and scene.recovery.strips == 3, "E acerta o frasco (evento real)")
+		root.push_input(key(KEY_TAB))
+		check(root.gui_get_focus_owner() == game.cancel_button, "Tab leva o foco a Cancelar")
+		root.push_input(key(confirm))
+		check(scene.sampler == null and game.done and scene.recovery.strips == 3 and scene.recovery.sampled.is_empty(), "Tab→%s em Cancelar cancela sem gastar tira" % OS.get_keycode_string(confirm))
+		await process_frame
+	# Acerto completo com Enter no botão principal: mesma leitura e mesma regra de antes.
+	scene.interact()
+	scene.field_action.advance(3)
+	game = scene.sampler
+	await process_frame
+	await process_frame
+	game.depth = 0.5
+	root.push_input(key(KEY_ENTER))
+	check(game.phase == SampleMinigame.Phase.READY and scene.recovery.strips == 3, "Enter no botão principal enche o frasco")
+	root.push_input(key(KEY_ENTER))
+	check(game.phase == SampleMinigame.Phase.REACT and scene.recovery.strips == 2 and scene.recovery.sampled.size() == 1 and scene.recovery.sampled.has(first), "mergulhar a tira gasta 1 tira")
+	game.advance(SampleMinigame.REACT_TIME * 0.4)
+	var midway := game.shown_reading()
+	check(midway > 0 and midway < RestorationTask.reading(first), "a leitura sobe aos poucos enquanto a tira muda de cor")
+	game.advance(SampleMinigame.REACT_TIME)
+	check(game.phase == SampleMinigame.Phase.RESULT and game.value == RestorationTask.reading(first), "resultado mostra a leitura do ponto")
+	check(game.status.text.begins_with("Amostra %d: %d%%" % [first + 1, RestorationTask.reading(first)]), "texto do resultado: Amostra N: X%")
+	check(game.strip_color().is_equal_approx(SampleMinigame.reading_color(RestorationTask.reading(first))), "cor final da tira segue a escala")
+	game.press()
+	check(scene.sampler == null and scene.modal == null, "fechar o resultado volta ao jogo")
+	check(int(clearing.sample_readings.get(first, -1)) == RestorationTask.reading(first), "estaca guarda a leitura na plaquinha")
+	check(RestorationWorld.stake_state(clearing.sample_readings[first]) == "dirty", "estaca contaminada: fita laranja")
+	check(SampleMinigame.reading_color(5).g > SampleMinigame.reading_color(5).r and SampleMinigame.reading_color(85).r > SampleMinigame.reading_color(85).g, "escala: verde limpa, laranja/marrom contaminada")
+	var second: int = SOLUTION.SAMPLES[1]
+	check(SOLUTION.collect_sample(scene, second) == RestorationTask.reading(second), "segunda amostra pelo minijogo")
+	check(RestorationWorld.stake_state(clearing.sample_readings[second]) == "clean", "estaca limpa: fita verde")
 
 func flood(scene: Node) -> Dictionary:
 	var start := Vector2i(22, 28)
