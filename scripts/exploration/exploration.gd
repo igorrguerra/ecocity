@@ -452,7 +452,8 @@ func _objective_style(id: String) -> Dictionary:
 		"lia": return {"icon": "lia", "anchor": Vector2(0, -33)}
 		"bank", "support": return {"icon": "inspect"}
 		"workshop", "workshop_door", "workbench": return {"icon": "tools"}
-		"board": return {"icon": "plan", "anchor": Vector2(0, -28)}
+		"workshop_exit": return {"icon": "exit"}
+		"board": return {"icon": "bridge", "anchor": Vector2(0, -28)}
 		"nursery": return {"icon": "nursery", "anchor": Vector2(0, -16)}
 		"plant": return {"icon": "garden", "anchor": Vector2(0, -16)}
 	return {"icon": "flag"}
@@ -464,12 +465,12 @@ func objective_targets() -> Array:
 	for option in _current_candidates():
 		if wanted.has(option.id):
 			var style := _objective_style(option.id)
-			targets.append({"id": option.id, "position": option.position, "anchor": option.position + style.get("anchor", Vector2.ZERO), "icon": style.icon})
+			targets.append({"id": option.id, "position": option.position, "anchor": option.position + style.get("anchor", Vector2.ZERO), "icon": style.icon, "label": style.get("label", HudIcons.label_for(style.icon))})
 	# Dentro da oficina com o próximo objetivo lá fora: aponta para a saída (capacho).
 	if targets.is_empty() and not wanted.is_empty() and inside_workshop:
 		for option in _current_candidates():
 			if option.id == "workshop_exit":
-				targets.append({"id": option.id, "position": option.position, "anchor": option.position, "icon": "flag"})
+				targets.append({"id": option.id, "position": option.position, "anchor": option.position, "icon": "exit", "label": HudIcons.label_for("exit")})
 	return targets
 
 ## Alvo pendente mais próximo do jogador ({} quando não há objetivo no mapa).
