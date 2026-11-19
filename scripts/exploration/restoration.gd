@@ -52,9 +52,6 @@ func _ready() -> void:
 		debris_visuals[id] = prop
 		add_child(prop)
 	_sync_debris()
-	for child in hud.get_children():
-		if child is Label and child.text == "Vila do Ipê":
-			child.text = "Clareira das Águas"
 	set_world_tint(STAGE_LIGHT[recovery.stage])
 	if recovery.stage == RestorationTask.Stage.BRIEFING:
 		play_cutscene(_intro_scene(), _start_investigation)
@@ -473,9 +470,9 @@ func _update_hud() -> void:
 	if persist_progress:
 		GameState.restoration_progress = recovery.snapshot()
 		GameState.save_game()
-	objective_label.text = recovery.objective()
+	game_hud.set_objective(recovery.objective())
 	backpack_button.visible = true
-	inventory_label.visible = true
+	game_hud.set_progress(_hud_progress())
 	match recovery.stage:
 		RestorationTask.Stage.BRIEFING, RestorationTask.Stage.INVESTIGATE:
 			inventory_label.text = "Tiras de teste: %d   Amostras: %d/6" % [recovery.strips, recovery.sampled.size()]
@@ -483,6 +480,67 @@ func _update_hud() -> void:
 			inventory_label.text = "Registro: %s   Barreiras: %d/2" % ["fechado" if recovery.valve_closed else "aberto", recovery.barriers.size()]
 		_:
 			inventory_label.text = "Mangueira: %d   Regador: %d/2" % [recovery.hose, recovery.water]
+
+func _hud_progress() -> Array:
+	match recovery.stage:
+		RestorationTask.Stage.BRIEFING, RestorationTask.Stage.INVESTIGATE:
+			return [["strips", str(recovery.strips)], ["sample", "%d/6" % recovery.sampled.size()]]
+		RestorationTask.Stage.CONTAIN:
+			return [["valve", "fechado" if recovery.valve_closed else "aberto"], ["barrier", "%d/2" % recovery.barriers.size()]]
+		RestorationTask.Stage.CLEAN:
+			return [["debris", "%d/6" % recovery.cleared.size()], ["hose", str(recovery.hose)]]
+		RestorationTask.Stage.REPAIR, RestorationTask.Stage.DESIGN:
+			return [["hose", str(recovery.hose)], ["can", "%d/2" % recovery.water]]
+	return [["garden", "%d/4" % recovery.planted.size()], ["hose", str(recovery.hose)], ["can", "%d/2" % recovery.water]]
+
+# --- Seta de objetivo (Missão 2) -------------------------------------------------------
+func _objective_ids() -> Array:
+	var ids: Array = []
+	match recovery.stage:
+		RestorationTask.Stage.BRIEFING, RestorationTask.Stage.REPORT:
+			ids.append("lia")
+		RestorationTask.Stage.INVESTIGATE:
+			# Com a fonte cercada pelas amostras, o próximo passo é registrar o cano.
+			if recovery.has_evidence(RestorationTask.SOURCE_SUSPECT):
+				ids.append("suspect:" + RestorationTask.SOURCE_SUSPECT)
+			elif recovery.strips == 0:
+				ids.append("strips")
+			else:
+				for i in RestorationTask.SAMPLE_Y.size():
+					if not recovery.sampled.has(i): ids.append("sample:%d" % i)
+		RestorationTask.Stage.CONTAIN:
+			if not recovery.valve_closed:
+				ids.append("valve")
+			else:
+				for i in RestorationTask.BARRIER_COUNT:
+					if not recovery.barriers.has(i): ids.append("barrier:%d" % i)
+		RestorationTask.Stage.CLEAN:
+			for id in DEBRIS_POSITIONS:
+				if not recovery.cleared.has(id): ids.append(id)
+		RestorationTask.Stage.REPAIR, RestorationTask.Stage.DESIGN:
+			ids.append("cistern")
+		RestorationTask.Stage.PLANT:
+			# Canteiro já semeado e regador vazio: primeiro reabastecer na cisterna.
+			for i in RestorationWorld.GARDENS.size():
+				if recovery.planted.has(i):
+					continue
+				if recovery.sown.has(i) and recovery.water <= 0:
+					if not ids.has("cistern"): ids.append("cistern")
+				else:
+					ids.append("garden:%d" % i)
+	return ids
+
+func _objective_style(id: String) -> Dictionary:
+	if id.begins_with("sample:"): return {"icon": "sample"}
+	if id.begins_with("suspect:"): return {"icon": "inspect"}
+	if id.begins_with("barrier:"): return {"icon": "barrier"}
+	if id.begins_with("garden:"): return {"icon": "garden", "anchor": Vector2(0, -54)}
+	if DEBRIS_POSITIONS.has(id): return {"icon": "debris"}
+	match id:
+		"strips": return {"icon": "strips"}
+		"valve": return {"icon": "valve"}
+		"cistern": return {"icon": "water" if recovery.stage == RestorationTask.Stage.PLANT else "tools" if recovery.stage == RestorationTask.Stage.REPAIR else "plan", "anchor": Vector2(0, -90)}
+	return super._objective_style(id)
 
 func _draw_actors() -> void:
 	for id in DEBRIS_POSITIONS:
