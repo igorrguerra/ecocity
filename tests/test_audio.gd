@@ -16,11 +16,17 @@ func settled() -> void:
 	await create_timer(2.6).timeout
 
 func run() -> void:
+	if "--rain-sample-only" in OS.get_cmdline_user_args():
+		write_rain_sample()
+		quit(failures)
+		return
 	manager = root.get_node("AudioManager")
 	# Nunca escreve nas preferências ou no save reais do jogador.
 	var original_path: String = manager.settings_path
 	var original_volume: float = manager.music_volume
 	var original_enabled: bool = manager.music_enabled
+	var original_ambience: float = manager.ambience_volume
+	var original_sound: bool = root.get_node("GameState").sound_enabled
 	manager.settings_path = "user://audio-test-settings.cfg"
 	manager.set_music_enabled(true)
 	for id in manager.TRACKS:
@@ -115,10 +121,114 @@ func run() -> void:
 	check(manager.current_id == "vila_spring_morning", "fase antiga seleciona Spring Morning")
 	level.queue_free()
 	await process_frame
+	await test_weather()
+	if "--rain-sample" in OS.get_cmdline_user_args():
+		write_rain_sample()
 	DirAccess.remove_absolute(manager.settings_path)
 	manager.settings_path = original_path
 	manager.music_volume = original_volume
 	manager.music_enabled = original_enabled
+	manager.ambience_volume = original_ambience
+	root.get_node("GameState").sound_enabled = original_sound
+	manager._update_ambience_bus()
 	manager._update_bus(true)
 	print("ÁUDIO: %d falha(s)" % failures)
 	quit(1 if failures > 0 else 0)
+
+func test_weather() -> void:
+	var gs := root.get_node("GameState")
+	gs.sound_enabled = true
+	await process_frame
+	manager.set_ambience_volume(0.65)
+	manager.set_calm(false)
+	manager.play_music("vila_spring_morning")
+	await settled()
+	check(not manager.rain_player.playing and not manager.rain_player.is_processing(), "tempo limpo não mantém player nem gerador de chuva ativos")
+	manager.set_rain(true)
+	await settled()
+	var music_bus := AudioServer.get_bus_index("Music")
+	var ambience_bus := AudioServer.get_bus_index("Ambience")
+	check(manager.rain_player.playing and manager.rain_player.generated_frames > 0, "set_rain(true) inicia síntese procedural")
+	check(manager.active_track == "vila_spring_morning_calm" and is_equal_approx(manager.rain_filter.cutoff_hz, 1200.0), "chuva troca para versão calma e passa-baixa de 1200 Hz")
+	check(AudioServer.is_bus_effect_enabled(music_bus, manager.rain_effect_index), "passa-baixa habilitado durante chuva")
+	var count: int = manager.rain_player.generated_frames
+	var child_count: int = manager.get_child_count()
+	await create_timer(2.0).timeout
+	check(manager.rain_player.generated_frames > count and manager.get_child_count() == child_count and manager.rain_player.peak_buffer_frames <= 8192, "chuva contínua usa buffer limitado e não acumula players")
+	check(manager.rain_player.get_stream_playback().get_skips() == 0, "buffer de chuva não sofreu underrun durante reprodução contínua")
+	# Mais 12,8 segundos de síntese sem esperar o relógio real: buffers descartados a cada bloco.
+	var max_peak := 0.0
+	var start := Time.get_ticks_usec()
+	for i in 200:
+		var frames: PackedVector2Array = manager.rain_player.render_frames(1024)
+		check_block_size(frames.size() == 1024)
+		for frame in frames:
+			max_peak = maxf(max_peak, maxf(absf(frame.x), absf(frame.y)))
+	var elapsed := Time.get_ticks_usec() - start
+	print("  Síntese de 12,8 s: %.1f ms de CPU/parede, %.2f%% de um núcleo estimado" % [elapsed / 1000.0, elapsed / 128000.0])
+	check(max_peak < 0.95 and manager.rain_player.drop_age.size() == 4, "síntese prolongada sem clipping e com quatro vozes fixas")
+	gs.sound_enabled = false
+	await process_frame
+	await process_frame
+	check(AudioServer.is_bus_mute(ambience_bus) and not manager.rain_player.playing, "Som geral desligado silencia ambiência e para a síntese")
+	count = manager.rain_player.generated_frames
+	await create_timer(0.1).timeout
+	check(count == manager.rain_player.generated_frames, "mudo não gera amostras")
+	gs.sound_enabled = true
+	await process_frame
+	await process_frame
+	check(manager.rain_player.playing, "religar Som geral retoma o clima ainda ativo")
+	manager.set_ambience_volume(0.35)
+	manager.ambience_volume = 1.0
+	manager.load_settings()
+	check(is_equal_approx(manager.ambience_volume, 0.35) and is_equal_approx(AudioServer.get_bus_volume_linear(ambience_bus), 0.35), "volume do ambiente persiste e se aplica ao bus")
+	manager.set_rain(false)
+	await settled()
+	check(not manager.rain_player.playing and not manager.rain_player.is_processing() and not AudioServer.is_bus_effect_enabled(music_bus, manager.rain_effect_index), "set_rain(false) para gerador e remove filtro")
+	check(manager.active_track == "vila_spring_morning", "fim da chuva restaura arranjo normal")
+	manager.set_weather("drizzle")
+	check(is_equal_approx(manager.rain_target, 0.3), "preset chuvisco tem intensidade 0,3")
+	manager.set_weather("storm", 0.8, 0.0, 4500.0, -3.0, true)
+	check(is_equal_approx(manager.rain_amount, 0.8) and manager.rain_player.thunder_enabled, "clima aceita intensidade, filtro e trovão opcionais por cena")
+	manager.set_weather("clear", 0.0, 0.0)
+	var scene = load("res://scenes/restoration.tscn").instantiate()
+	scene.persist_progress = false
+	root.add_child(scene)
+	scene.cutscene.skip()
+	scene.cutscene.start(scene, scene._storm_scene())
+	scene.set_rain(true)
+	await create_timer(1.4).timeout
+	check(absf(AudioServer.get_bus_volume_db(music_bus) - linear_to_db(manager.music_volume) + 8.0) < 0.1, "chuva na clareira reduz música em 8 dB")
+	scene.cutscene.skip()
+	await settled()
+	check(not scene.rain_on and not manager.rain_player.playing and not AudioServer.is_bus_effect_enabled(music_bus, manager.rain_effect_index), "pular cutscene real do temporal limpa chuva e passa-baixa")
+	check(is_equal_approx(AudioServer.get_bus_volume_linear(music_bus), manager.music_volume), "pular temporal restaura volume da música")
+	scene.set_rain(true)
+	await create_timer(0.2).timeout
+	scene.queue_free()
+	await settled()
+	check(not manager.rain_player.playing, "sair da cena durante chuva também limpa a ambiência")
+
+func check_block_size(valid: bool) -> void:
+	if not valid:
+		failures += 1
+
+func write_rain_sample() -> void:
+	var synth = load("res://scripts/autoload/rain_audio.gd").new()
+	synth.rng.seed = 20261119
+	var frames: PackedVector2Array = synth.render_frames(16000 * 8)
+	var bytes := PackedByteArray()
+	bytes.resize(frames.size() * 4)
+	for i in frames.size():
+		var gain := 0.8 * minf(1.0, minf(float(i) / 8000.0, float(frames.size() - 1 - i) / 8000.0))
+		bytes.encode_s16(i * 4, int(clampf(frames[i].x * gain, -1, 1) * 32767))
+		bytes.encode_s16(i * 4 + 2, int(clampf(frames[i].y * gain, -1, 1) * 32767))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = 16000
+	wav.stereo = true
+	wav.data = bytes
+	var path := "res://docs/previews/audio/chuva-amostra.wav"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
+	check(wav.save_to_wav(path) == OK, "amostra WAV de oito segundos gravada")
+	synth.free()
