@@ -1259,12 +1259,7 @@ func _draw_actors() -> void:
 		_marker(NURSERY_POSITION + Vector2(0, -16), "Kit de mudas")
 	elif task.stage == FirstTask.Stage.PLANT:
 		_marker(PLANT_POSITION + Vector2(0, -16), ["Preparar", "Plantar", "Regar"][mini(tutorial_plot, 2)])
-	var nearby := cached_nearby
-	if not handoff_active and not field_action.active and not cutscene_active() and not nearby.is_empty() and dialogue.is_empty() and not is_instance_valid(planner) and not is_instance_valid(modal):
-		var bubble := Rect2(player_position + Vector2(-25, -67), Vector2(50, 24))
-		bubble.position += _clear_of_signs(bubble, [Vector2(40, 22), Vector2(-40, 22), Vector2(0, -30)])
-		actors.draw_style_box(EcoTheme.panel(Color("f4eed2"), 4), bubble)
-		actors.draw_string(EcoTheme.FONT, bubble.position + Vector2(5, 17), "E", HORIZONTAL_ALIGNMENT_CENTER, 40, 16, EcoTheme.INK)
+	# O aviso "E" acima do jogador agora é o balão de interação do HUD (GameHud).
 
 func _marker(point: Vector2, text: String) -> void:
 	if handoff_active or field_action.active or cutscene_active():

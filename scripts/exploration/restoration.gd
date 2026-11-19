@@ -574,10 +574,7 @@ func _draw_actors() -> void:
 		for i in range(RestorationWorld.GARDENS.size()):
 			if not recovery.planted.has(i):
 				_marker(RestorationWorld.GARDENS[i], _garden_label(i))
-	var nearby := cached_nearby
-	if not cutscene_active() and not nearby.is_empty() and dialogue.is_empty() and not is_instance_valid(planner) and not is_instance_valid(modal) and not field_action.active:
-		actors.draw_style_box(EcoTheme.panel(Color("f4eed2"), 4), Rect2(player_position + Vector2(-25, -67), Vector2(50, 24)))
-		actors.draw_string(EcoTheme.FONT, player_position + Vector2(-20, -50), "E", HORIZONTAL_ALIGNMENT_CENTER, 40, 16, EcoTheme.INK)
+	# O aviso "E" acima do jogador agora é o balão de interação do HUD (GameHud).
 
 func _draw_stream_fx() -> void:
 	var clearing := world as RestorationWorld
