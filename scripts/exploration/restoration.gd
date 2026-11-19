@@ -208,7 +208,7 @@ func interact() -> void:
 		if recovery.strips <= 0:
 			_toast("Sem tiras de teste. Pegue mais no abrigo de campo, a oeste (isso pesa na avaliação).")
 		else:
-			_start_action("inspect", object.position, _open_sampler.bind(index))
+			_start_action("sample", object.position, _open_sampler.bind(index))
 	elif id.begins_with("suspect:"):
 		_examine_suspect(id.get_slice(":", 1))
 	elif id == "strips":
@@ -217,14 +217,14 @@ func interact() -> void:
 			_update_hud()
 			_toast("+%d tiras de teste. Use-as com cuidado." % RestorationTask.REFILL_STRIPS)
 	elif id == "valve":
-		_start_action("repair", object.position, _close_valve)
+		_start_action("valve", object.position, _close_valve)
 	elif id.begins_with("barrier:"):
 		_start_action("barrier", object.position, _place_barrier.bind(int(id.get_slice(":", 1))))
 	elif RestorationTask.DEBRIS.has(id):
 		_start_action("salvage", object.position, _collect_debris.bind(id))
 	elif id == "cistern":
 		if recovery.stage == RestorationTask.Stage.REPAIR:
-			_start_action("repair", RestorationWorld.CISTERN + Vector2(0, 10), _repair_cistern)
+			_start_action("filter", RestorationWorld.CISTERN + Vector2(0, 10), _repair_cistern)
 		elif recovery.stage == RestorationTask.Stage.DESIGN:
 			var irrigation := IrrigationPlanner.new()
 			irrigation.recovery = recovery
@@ -233,7 +233,7 @@ func interact() -> void:
 			planner.cancelled.connect(_close_planner)
 			hud.add_child(planner)
 		elif recovery.cistern_repaired and recovery.water < 2:
-			_start_action("water", object.position, _refill_can)
+			_start_action("fill", object.position, _refill_can)
 		else: _toast("O regador já está cheio.")
 	elif id.begins_with("garden:"):
 		var index := int(id.get_slice(":", 1))

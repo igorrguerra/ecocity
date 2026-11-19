@@ -1008,3 +1008,133 @@ static func draw_bridge_east_stub(canvas: CanvasItem, foot: Vector2) -> void:
 	canvas.draw_rect(Rect2(f + Vector2(-2, -17), Vector2(2, 8)), RUIN_WOOD_LIGHT)
 	canvas.draw_colored_polygon(PackedVector2Array([f + Vector2(-3, -18), f + Vector2(-1, -22), f + Vector2(1, -19), f + Vector2(3, -21), f + Vector2(3, -18)]), RUIN_WOOD_LIGHT)
 	_moss(canvas, f + Vector2(2, -10), 5)
+
+# --- Itens das animações de interação (FieldAction) ----------------------------------
+# Desenhados em vetor, pequenos (escala do sprite 32×48) e sem mexer no transform do canvas.
+const BOOM := [Color("e2b84a"), Color("f4dc86"), Color("8a6a2a")]
+const VALVE_RED := [Color("7a3a2a"), Color("b0583f"), Color("e08a6a")]
+
+## Elipse achatada (vista de cima) como polilinha, sem draw_set_transform.
+static func draw_flat_ring(canvas: CanvasItem, center: Vector2, radius: float, color: Color, squash := 0.42, width := 1.0) -> void:
+	var points := PackedVector2Array()
+	for i in range(19):
+		var a := float(i) / 18.0 * TAU
+		points.append(center + Vector2(cos(a) * radius, sin(a) * radius * squash))
+	canvas.draw_polyline(points, color, width)
+
+## Ondinha que abre na água (t de 0 a 1) e some.
+static func draw_ripple(canvas: CanvasItem, center: Vector2, t: float, size := 10.0) -> void:
+	if t <= 0.0 or t >= 1.0:
+		return
+	draw_flat_ring(canvas, center, 2.0 + t * size, Color("e7f8f7") * Color(1, 1, 1, 0.9 * (1.0 - t)))
+	if t > 0.25:
+		draw_flat_ring(canvas, center, 1.0 + (t - 0.25) * size * 0.8, Color("bfe4ea") * Color(1, 1, 1, 0.7 * (1.0 - t)))
+
+## Rolo de mangueira nas mãos: cresce com `amount` e gira com `angle`.
+static func draw_hose_reel(canvas: CanvasItem, center: Vector2, amount: float, angle: float, fade := 1.0) -> void:
+	var a := Color(1, 1, 1, fade)
+	var r := lerpf(2.5, 6.0, clampf(amount, 0.0, 1.0))
+	canvas.draw_circle(center, r + 1.0, OUTLINE * a)
+	canvas.draw_circle(center, r, HOSE[1] * a)
+	if r > 3.5:
+		canvas.draw_arc(center, r * 0.6, 0, TAU, 12, HOSE[2] * a, 1.0)
+	var spoke := Vector2.from_angle(angle)
+	canvas.draw_line(center + spoke * 1.2, center + spoke * r, HOSE[4] * a, 1.0)
+	canvas.draw_line(center - spoke * 1.2, center - spoke * r, HOSE[3] * a, 1.0)
+	canvas.draw_circle(center, 1.1, HOSE_GAP * a)
+
+## Trecho solto de mangueira entre dois pontos, com barriga para baixo.
+static func draw_loose_hose(canvas: CanvasItem, from: Vector2, to: Vector2, sag: float, fade := 1.0) -> void:
+	var points := PackedVector2Array()
+	for i in range(9):
+		var t := float(i) / 8.0
+		points.append(from.lerp(to, t) + Vector2(0, sin(t * PI) * sag))
+	canvas.draw_polyline(points, OUTLINE * Color(1, 1, 1, fade), 3.0)
+	canvas.draw_polyline(points, HOSE[2] * Color(1, 1, 1, fade), 1.4)
+
+## Saco de lixo pequeno (empurrado para o lado ao separar os resíduos).
+static func draw_small_bag(canvas: CanvasItem, foot: Vector2, fade := 1.0) -> void:
+	var a := Color(1, 1, 1, fade)
+	canvas.draw_circle(foot + Vector2(0, -4), 5.0, OUTLINE * a)
+	canvas.draw_circle(foot + Vector2(0, -4), 4.0, BAG[1] * a)
+	canvas.draw_circle(foot + Vector2(-1.5, -5.5), 1.6, BAG[2] * a)
+	canvas.draw_rect(Rect2(foot + Vector2(-1, -10), Vector2(2, 2)), Color("d8b44a") * a)
+
+## Barreira flutuante estendida de `from` a `to` (boias amarelas como as do córrego).
+static func draw_float_boom(canvas: CanvasItem, from: Vector2, to: Vector2, bob := 0.0, fade := 1.0) -> void:
+	var a := Color(1, 1, 1, fade)
+	canvas.draw_line(from, to, OUTLINE * a, 6.0)
+	canvas.draw_line(from, to, BOOM[0] * a, 4.0)
+	var count := maxi(1, int(from.distance_to(to) / 6.0))
+	for i in range(count + 1):
+		var p := from.lerp(to, float(i) / count) + Vector2(0, sin(bob + i * 1.3) * 0.6)
+		canvas.draw_rect(Rect2((p - Vector2(1.5, 1.5)).round(), Vector2(3, 3)), BOOM[1] * a)
+
+## Barreira enrolada em feixe, amarrada com corda (como é carregada).
+static func draw_boom_bundle(canvas: CanvasItem, center: Vector2) -> void:
+	for i in range(3):
+		var c := center + Vector2(0, (i - 1) * 3)
+		canvas.draw_rect(Rect2(c + Vector2(-6, -2), Vector2(12, 4)), OUTLINE)
+		canvas.draw_rect(Rect2(c + Vector2(-5, -1), Vector2(10, 2)), BOOM[0])
+		canvas.draw_rect(Rect2(c + Vector2(-2, -1), Vector2(2, 2)), BOOM[1])
+	canvas.draw_line(center + Vector2(2, -5), center + Vector2(2, 5), BOOM[2], 1.0)
+
+## Volante do registro: aro vermelho, três raios girando em `angle` e haste até `stem`.
+static func draw_valve_wheel(canvas: CanvasItem, center: Vector2, radius: float, angle: float, stem := Vector2.INF) -> void:
+	if stem != Vector2.INF:
+		canvas.draw_line(center, stem, OUTLINE, 4.0)
+		canvas.draw_line(center, stem, Color("6f6c64"), 2.0)
+	canvas.draw_arc(center, radius, 0, TAU, 18, OUTLINE, 3.5)
+	canvas.draw_arc(center, radius, 0, TAU, 18, VALVE_RED[1], 2.0)
+	for k in range(3):
+		canvas.draw_line(center, center + Vector2.from_angle(angle + k * TAU / 3.0) * (radius - 1.0), VALVE_RED[0], 1.5)
+	canvas.draw_circle(center + Vector2.from_angle(angle) * radius, 1.4, VALVE_RED[2])
+	canvas.draw_circle(center, 1.5, Color("e8dcae"))
+
+## Serrote preso à mão (cabo na origem, lâmina para +x).
+static func draw_saw(canvas: CanvasItem) -> void:
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(1, -3), Vector2(16, -1), Vector2(16, 2), Vector2(1, 3)]), Color("263d42"))
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(2, -2), Vector2(15, 0), Vector2(15, 1), Vector2(2, 2)]), Color("bdcfce"))
+	for x in range(4, 15, 3):
+		canvas.draw_rect(Rect2(x, 1, 1, 1), Color("263d42"))
+	canvas.draw_rect(Rect2(-3, -3, 5, 6), Color("263d42"))
+	canvas.draw_rect(Rect2(-2, -2, 3, 4), Color("bb8957"))
+
+## Chave de boca presa à mão (cabo na origem, boca para +x).
+static func draw_wrench(canvas: CanvasItem) -> void:
+	canvas.draw_line(Vector2(0, 0), Vector2(9, 0), Color("263d42"), 4.0)
+	canvas.draw_line(Vector2(0, 0), Vector2(9, 0), Color("bdcfce"), 2.0)
+	canvas.draw_rect(Rect2(8, -3, 4, 6), Color("263d42"))
+	canvas.draw_rect(Rect2(9, -2, 2, 4), Color("bdcfce"))
+	canvas.draw_rect(Rect2(11, -1, 1, 2), Color("263d42"))
+
+## Refil do filtro da cisterna: limpo (branco) ou sujo (marrom com manchas).
+static func draw_filter_cartridge(canvas: CanvasItem, center: Vector2, dirty: bool) -> void:
+	var body := Color("7b6a4c") if dirty else Color("e9efe9")
+	canvas.draw_rect(Rect2(center + Vector2(-4, -5), Vector2(8, 10)), OUTLINE)
+	canvas.draw_rect(Rect2(center + Vector2(-3, -4), Vector2(6, 8)), body)
+	canvas.draw_rect(Rect2(center + Vector2(-3, -4), Vector2(6, 1)), Color("8f9a96"))
+	canvas.draw_rect(Rect2(center + Vector2(-3, 3), Vector2(6, 1)), Color("8f9a96"))
+	if dirty:
+		canvas.draw_rect(Rect2(center + Vector2(-2, -2), Vector2(2, 2)), Color("4b3d28"))
+		canvas.draw_rect(Rect2(center + Vector2(1, 0), Vector2(1, 2)), Color("4b3d28"))
+	else:
+		canvas.draw_rect(Rect2(center + Vector2(-2, -3), Vector2(1, 6)), Color("ffffff"))
+
+## Tampa redonda da caixa do filtro: `open` 0 fechada (deitada), 1 erguida.
+static func draw_lid(canvas: CanvasItem, hinge: Vector2, open: float) -> void:
+	var h := lerpf(3.0, 9.0, clampf(open, 0.0, 1.0))
+	canvas.draw_rect(Rect2(hinge + Vector2(-7, -h - 1), Vector2(14, h + 2)), OUTLINE)
+	canvas.draw_rect(Rect2(hinge + Vector2(-6, -h), Vector2(12, h)), Color("8a9396"))
+	canvas.draw_rect(Rect2(hinge + Vector2(-6, -h), Vector2(12, 1)), Color("c3cbcc"))
+	canvas.draw_rect(Rect2(hinge + Vector2(-2, -h * 0.5 - 1), Vector2(4, 2)), Color("4a4842"))
+
+## Frasco de coleta com tampa azul; `fill` de 0 a 1 com a cor da água.
+static func draw_flask(canvas: CanvasItem, base: Vector2, fill: float, water: Color) -> void:
+	canvas.draw_rect(Rect2(base + Vector2(-3, -10), Vector2(6, 10)), OUTLINE)
+	canvas.draw_rect(Rect2(base + Vector2(-2, -9), Vector2(4, 8)), Color(0.86, 0.95, 0.97, 0.95))
+	var level := roundi(8.0 * clampf(fill, 0.0, 1.0))
+	if level > 0:
+		canvas.draw_rect(Rect2(base + Vector2(-2, -1 - level), Vector2(4, level)), water)
+	canvas.draw_rect(Rect2(base + Vector2(-1, -8), Vector2(1, 5)), Color(1, 1, 1, 0.7))
+	canvas.draw_rect(Rect2(base + Vector2(-3, -12), Vector2(6, 2)), Color("3c6ea4"))

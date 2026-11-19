@@ -117,10 +117,147 @@ func run() -> void:
 	scene._close_modal()
 	for art in VillageWorld.HOUSE_ART:
 		check(art.get_image().get_pixel(0, 0).a == 0, "casa usa fundo transparente: " + art.resource_path)
+	await check_kinds()
 	scene.queue_free()
 	await process_frame
 	print("AÇÕES DE CAMPO: %d falha(s)" % failures)
 	quit(failures)
+## Durações antes desta revisão (os kinds novos herdam a do kind que substituíram).
+const OLD_DURATIONS := {"pickup": 1.1, "salvage": 1.1, "barrier": 1.2, "dig": 1.8, "plant": 1.7, "water": 1.6, "repair": 2.2, "inspect": 1.2, "valve": 2.2, "filter": 2.2, "fill": 1.6, "sample": 1.2}
+## Quadros que cada interação precisa mostrar (coerentes com o gesto).
+const SIGNATURE := {
+	"pickup": ["pickup_1", "pickup_2", "pickup_3"],
+	"salvage": ["pickup_1", "reel_0", "reel_1", "pickup_3"],
+	"barrier": ["kneel_0", "reach_0", "kneel_1"],
+	"inspect": ["squat_0", "squat_1"],
+	"repair": ["tool_0", "tool_1", "saw_0", "saw_1"],
+	"valve": ["turn_0", "turn_1"],
+	"filter": ["squat_1", "pickup_3", "squat_0", "reel_0"],
+	"dig": ["tool_0", "dig_foot", "tool_2"],
+	"plant": ["kneel_0", "kneel_1"],
+	"water": ["water_0", "water_1"],
+	"fill": ["squat_0", "pickup_2", "pickup_3"],
+	"sample": ["kneel_0", "reach_0", "squat_0"],
+}
+## Item na mão no meio do gesto.
+const HELD_MID := {"pickup": "planks", "salvage": "hose_reel", "barrier": "boom", "inspect": "clipboard", "repair": "hammer", "valve": "valve_wheel", "filter": "old_filter", "dig": "shovel", "plant": "seedling", "water": "watering_can", "fill": "watering_can", "sample": "flask"}
+const HELD_AT := {"pickup": 0.6, "salvage": 0.5, "barrier": 0.45, "inspect": 0.5, "repair": 0.3, "valve": 0.5, "filter": 0.4, "dig": 0.5, "plant": 0.5, "water": 0.5, "fill": 0.8, "sample": 0.7}
+var drawn := 0
+
+func sequence(kind: String) -> Array:
+	var action := FieldAction.new()
+	action.start(kind, Vector2(20, 0), Callable())
+	var frames := []
+	for i in range(201):
+		action.elapsed = action.lead + action.gesture * i / 200.0
+		var name := action.frame()
+		if frames.is_empty() or frames[-1] != name:
+			frames.append(name)
+	return frames
+
+func check_kinds() -> void:
+	var sequences := {}
+	for kind in SIGNATURE:
+		check(FieldAction.DURATIONS.has(kind) and FieldAction.REACH.has(kind), "%s: kind mapeado (duração e alcance)" % kind)
+		var ratio: float = FieldAction.DURATIONS[kind] / OLD_DURATIONS[kind]
+		check(ratio >= 0.7 and ratio <= 1.3, "%s: duração %.1f s dentro de ±30%% da anterior" % [kind, FieldAction.DURATIONS[kind]])
+		var frames := sequence(kind)
+		sequences[kind] = frames
+		var known := true
+		for name in frames:
+			known = known and CharacterArt.ACTION_COLUMNS.has(name)
+		var missing := []
+		for name in SIGNATURE[kind]:
+			if not frames.has(name):
+				missing.append(name)
+		check(known and missing.is_empty(), "%s: quadros próprios da planilha %s (faltando %s)" % [kind, str(frames), str(missing)])
+		var action := FieldAction.new()
+		action.start(kind, Vector2(20, 0), Callable())
+		action.elapsed = action.lead + action.gesture * HELD_AT[kind]
+		check(action.held_item() == HELD_MID[kind], "%s: item na mão no meio do gesto é %s (%s)" % [kind, HELD_MID[kind], action.held_item()])
+		# Resultado só no fim, uma vez.
+		var calls := [0]
+		var early := false
+		action = FieldAction.new()
+		action.start(kind, Vector2(20, 0), func(): calls[0] += 1, Vector2(30, 0))
+		var guard := 0
+		while action.active and guard < 400:
+			guard += 1
+			if calls[0] > 0: early = true
+			action.advance(0.02)
+		check(not early and calls[0] == 1 and not action.active, "%s: resultado aplicado só no fim do gesto, uma única vez" % kind)
+		# Cancelar no meio não aplica nada.
+		calls[0] = 0
+		action.start(kind, Vector2(20, 0), func(): calls[0] += 1)
+		action.advance(action.duration * 0.6)
+		action.cancel()
+		action.advance(5.0)
+		check(calls[0] == 0 and not action.active, "%s: cancelar no meio preserva o estado" % kind)
+	var kinds := sequences.keys()
+	var distinct := true
+	for i in kinds.size():
+		for j in range(i + 1, kinds.size()):
+			if sequences[kinds[i]] == sequences[kinds[j]]:
+				distinct = false
+				printerr("    sequência igual: %s e %s" % [kinds[i], kinds[j]])
+	check(distinct, "cada interação tem a própria sequência de quadros")
+	# A barreira não fica parada segurando a peça atravessada: estende e solta na água.
+	var barrier := FieldAction.new()
+	barrier.start("barrier", Vector2(20, 0), Callable())
+	var standing := 0
+	for i in range(101):
+		barrier.elapsed = barrier.gesture * i / 100.0
+		if barrier.frame() == "pickup_3": standing += 1
+	barrier.elapsed = barrier.gesture * 0.9
+	check(standing <= 15 and barrier.held_item() == "boom_rope" and not sequences.barrier.has("tool_1"), "barreira: só um instante em pé, termina assentada na água com a corda na mão")
+	var inspect_frames: Array = sequences.inspect
+	check(not inspect_frames.has("tool_1") and inspect_frames.size() > 3, "inspecionar agacha e anota (não fica parado em pé)")
+	# Espécie da muda vem do callback do plantio (ipê no tutorial).
+	var plant := FieldAction.new()
+	plant.start("plant", Vector2.ZERO, (func(_i, _s): pass).bind(2, "Ingá"))
+	check(plant.species == "Ingá", "plantio mostra a muda da espécie escolhida")
+	plant.start("plant", Vector2.ZERO, Callable())
+	check(plant.species == FieldAction.DEFAULT_SPECIES, "sem espécie usa o ipê do tutorial")
+	# hold()/release(): pose mantida enquanto uma janela está aberta.
+	var sample := FieldAction.new()
+	var opened := [false]
+	sample.start("sample", Vector2(20, 0), func(): opened[0] = true; sample.hold())
+	sample.advance(5.0)
+	check(opened[0] and sample.active and sample.holding and sample.kind == "sample", "callback da amostra pode manter a pose com hold()")
+	sample.advance(30.0)
+	check(sample.active and is_equal_approx(sample.gesture_progress(), FieldAction.HOLD_AT.sample) and sample.frame() == "squat_0" and sample.held_item() == "flask", "pose de amostra mantida sem prazo (frasco erguido à frente)")
+	sample.release()
+	check(not sample.active and not sample.holding, "release() solta a pose")
+	sample.hold("sample", Vector2(5, 5))
+	sample.cancel()
+	check(not sample.active and not sample.holding, "Esc/cancel também solta a pose mantida")
+	var rest: String = FileAccess.get_file_as_string("res://scripts/exploration/restoration.gd")
+	for call in ['_start_action("sample", object.position, _open_sampler', '_start_action("valve", object.position, _close_valve)', '_start_action("filter", RestorationWorld.CISTERN', '_start_action("fill", object.position, _refill_can)']:
+		check(rest.contains(call), "restoration usa o kind novo: " + call)
+	# Todas as combinações desenham sem erro de script (4 direções × 12 instantes + hold).
+	var node := Node2D.new()
+	node.draw.connect(_draw_all.bind(node))
+	root.add_child(node)
+	await process_frame
+	await process_frame
+	var expected := SIGNATURE.size() * 4 * 13
+	check(drawn == expected, "desenho de todas as ações em 4 direções sem erro (%d/%d)" % [drawn, expected])
+	node.queue_free()
+
+func _draw_all(canvas: CanvasItem) -> void:
+	drawn = 0
+	for kind in SIGNATURE:
+		for facing in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2.UP]:
+			var action := FieldAction.new()
+			action.start(kind, FieldAction.stand_point(kind, Vector2.ZERO, facing) * -1.0, Callable())
+			for i in range(12):
+				action.elapsed = action.lead + action.gesture * i / 11.0
+				action.draw(canvas, i % 2 == 0, facing)
+				drawn += 1
+			action.hold()
+			action.draw(canvas, true, facing)
+			drawn += 1
+
 func check(condition: bool, message: String) -> void:
 	if condition: print("  ✓ " + message)
 	else:

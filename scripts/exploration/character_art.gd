@@ -9,18 +9,18 @@ const LIA_SHEET = preload("res://assets/art/raw/lia_spritesheet_96x192.png")
 const PLAYER_WALK = preload("res://assets/art/player_walk8.png")
 const PLAYER_WALK_BARE = preload("res://assets/art/player_walk8_sem_mochila.png")
 const LIA_WALK = preload("res://assets/art/lia_walk8.png")
-## Ações: 11 colunas (ACTION_COLUMNS) × 4 linhas (baixo, esquerda, direita, cima).
+## Ações: 21 colunas (ACTION_COLUMNS) × 4 linhas (baixo, esquerda, direita, cima).
 const PLAYER_ACTIONS = preload("res://assets/art/player_actions.png")
 const PLAYER_ACTIONS_BARE = preload("res://assets/art/player_actions_sem_mochila.png")
 const WALK_COLUMNS := 5
 const DIRECTION_ROWS := [Vector2(0, 1), Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, -1)]
-const ACTION_COLUMNS := ["pickup_0", "pickup_1", "pickup_2", "pickup_3", "tool_0", "tool_1", "tool_2", "water_0", "water_1", "kneel_0", "kneel_1"]
+const ACTION_COLUMNS := ["pickup_0", "pickup_1", "pickup_2", "pickup_3", "tool_0", "tool_1", "tool_2", "water_0", "water_1", "kneel_0", "kneel_1", "squat_0", "squat_1", "reel_0", "reel_1", "turn_0", "turn_1", "saw_0", "saw_1", "reach_0", "dig_foot"]
 ## Ponto da mão (relativo ao pé) de cada quadro de ação, por linha da planilha.
 const ACTION_HANDS := [
-	[Vector2(0, -10), Vector2(0, -3), Vector2(0, -4), Vector2(0, -14), Vector2(6, -21), Vector2(0, -14), Vector2(0, -9), Vector2(0, -15), Vector2(2, -14), Vector2(0, -3), Vector2(0, -3)],
-	[Vector2(-5, -11), Vector2(-8, -4), Vector2(-7, -5), Vector2(-6, -16), Vector2(-6, -23), Vector2(-8, -18), Vector2(-8, -10), Vector2(-7, -18), Vector2(-8, -16), Vector2(-9, -5), Vector2(-10, -3)],
-	[Vector2(4, -11), Vector2(7, -4), Vector2(6, -5), Vector2(5, -16), Vector2(5, -23), Vector2(7, -18), Vector2(7, -10), Vector2(6, -18), Vector2(7, -16), Vector2(8, -5), Vector2(9, -3)],
-	[Vector2(0, -10), Vector2(0, -3), Vector2(0, -4), Vector2(0, -14), Vector2(6, -21), Vector2(0, -14), Vector2(0, -9), Vector2(0, -15), Vector2(2, -14), Vector2(0, -3), Vector2(0, -3)],
+	[Vector2(0, -10), Vector2(0, -3), Vector2(0, -4), Vector2(0, -14), Vector2(6, -21), Vector2(0, -14), Vector2(0, -9), Vector2(0, -15), Vector2(2, -14), Vector2(0, -3), Vector2(0, -3), Vector2(0, -11), Vector2(-1, -9), Vector2(0, -9), Vector2(0, -9), Vector2(0, -16), Vector2(0, -16), Vector2(0, -12), Vector2(0, -16), Vector2(0, -4), Vector2(0, -19)],
+	[Vector2(-5, -11), Vector2(-8, -4), Vector2(-7, -5), Vector2(-6, -16), Vector2(-6, -23), Vector2(-8, -18), Vector2(-8, -10), Vector2(-7, -18), Vector2(-8, -16), Vector2(-9, -5), Vector2(-10, -3), Vector2(-7, -13), Vector2(-8, -11), Vector2(-9, -14), Vector2(-7, -8), Vector2(-8, -20), Vector2(-8, -14), Vector2(-10, -16), Vector2(-5, -15), Vector2(-13, -7), Vector2(-6, -20)],
+	[Vector2(4, -11), Vector2(7, -4), Vector2(6, -5), Vector2(5, -16), Vector2(5, -23), Vector2(7, -18), Vector2(7, -10), Vector2(6, -18), Vector2(7, -16), Vector2(8, -5), Vector2(9, -3), Vector2(6, -13), Vector2(7, -11), Vector2(8, -14), Vector2(6, -8), Vector2(7, -20), Vector2(7, -14), Vector2(9, -16), Vector2(4, -15), Vector2(12, -7), Vector2(5, -20)],
+	[Vector2(0, -10), Vector2(0, -3), Vector2(0, -4), Vector2(0, -14), Vector2(6, -21), Vector2(0, -14), Vector2(0, -9), Vector2(0, -15), Vector2(2, -14), Vector2(0, -3), Vector2(0, -3), Vector2(0, -11), Vector2(-1, -9), Vector2(0, -9), Vector2(0, -9), Vector2(0, -16), Vector2(0, -16), Vector2(0, -12), Vector2(0, -16), Vector2(0, -4), Vector2(0, -19)],
 ]
 static var contact_shadow: GradientTexture2D
 static var unequipped_player: Texture2D
