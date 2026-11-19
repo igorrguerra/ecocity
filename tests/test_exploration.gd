@@ -71,7 +71,16 @@ func run() -> void:
 		scene.player_position = scene.PACK_POSITIONS[id]
 		scene.interact()
 		scene.field_action.advance(3)
-	check(scene.task.inspect("bank") and scene.task.inspect("support") and scene.task.repair_tools(), "etapas de inspeção e reparo concluídas")
+	check(scene.task.inspect("bank") and scene.task.inspect("support"), "etapas de inspeção concluídas")
+	# Reparo dentro da oficina: entra pelo portão, usa a bancada e sai pelo capacho.
+	scene.player_position = scene.WORKSHOP_DOOR + Vector2(0, 8)
+	check(scene.nearest_interaction().get("id") == "workshop_door", "portão da oficina oferece entrada")
+	scene.enter_workshop(true)
+	scene.player_position = scene.interior.bench_point() + Vector2(0, 14)
+	scene.interact()
+	scene.field_action.advance(3)
+	scene.exit_workshop(true)
+	check(scene.task.repaired_tools and not scene.inside_workshop, "ferramentas recuperadas na bancada da oficina")
 	check(scene.task.planks == 10 and scene.task.stage == FirstTask.Stage.PLAN, "coleta por proximidade avança missão")
 	scene.player_position = Vector2(900, 576)
 	scene.interact()

@@ -100,7 +100,7 @@ func objective() -> String:
 		Stage.MEET_LIA: return "Encontre a Lia na praça e converse com ela."
 		Stage.COLLECT: return "Recolha os materiais reaproveitáveis: %d/6." % collected.size()
 		Stage.INSPECT: return "Inspecione os dois pontos de apoio da passagem: %d/2." % inspected.size()
-		Stage.REPAIR: return "Leve 2 tábuas à oficina para recuperar as ferramentas."
+		Stage.REPAIR: return "Entre na oficina e recupere as ferramentas na bancada (2 tábuas)."
 		Stage.PLAN: return "Use o painel perto do rio para planejar a passagem."
 		Stage.REACH_NURSERY: return "Atravesse a passagem e visite o armário do viveiro."
 		Stage.PLANT: return "Plante sua primeira muda no canteiro do viveiro."
