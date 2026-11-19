@@ -37,15 +37,38 @@ func run() -> void:
 	var view := Rect2(0, 0, 1280, 720)
 	var visible_items: Array = []
 	for button in menu.items.get_children():
-		if button.visible: visible_items.append(button)
+		if button is Button and button.visible: visible_items.append(button)
 	for i in visible_items.size():
-		check(view.encloses(visible_items[i].get_global_rect()), "item dentro da tela: " + visible_items[i].text)
-		if i > 0: check(not visible_items[i].get_global_rect().intersects(visible_items[i - 1].get_global_rect()), "itens não se sobrepõem: " + visible_items[i].text)
-	var title_font: Font = menu.title_label.get_theme_font("font")
-	var text_width: float = title_font.get_string_size(menu.title_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, menu.title_label.get_theme_font_size("font_size")).x * menu.title_label.scale.x
-	var text_left: float = menu.title_label.position.x + (menu.title_label.size.x * menu.title_label.scale.x - text_width) * 0.5
-	check(text_left >= 16 and menu.subtitle_label.position.y + 50 < menu.menu_panel.position.y, "logo no topo, dentro da tela e sem invadir o menu")
-	check(not menu.info_card.get_global_rect().intersects(menu.menu_panel.get_global_rect()), "cartão do capítulo não cobre o menu")
+		var rect: Rect2 = visible_items[i].get_global_rect()
+		check(view.encloses(rect), "item dentro da tela: " + visible_items[i].text)
+		check(absf(rect.get_center().x - 640) < 2 and is_equal_approx(visible_items[i].size.x, menu.MENU_WIDTH), "botão na coluna central com largura uniforme: " + visible_items[i].text)
+		if i > 0: check(not rect.intersects(visible_items[i - 1].get_global_rect()), "itens não se sobrepõem: " + visible_items[i].text)
+	var logo_rect: Rect2 = menu.logo_text_rect()
+	var logo_scale: float = menu.logo.scale.x
+	var logo_left: float = 640 + (logo_rect.position.x - 640) * logo_scale
+	var logo_right: float = 640 + (logo_rect.end.x - 640) * logo_scale
+	check(absf((logo_left + logo_right) * 0.5 - 640) < 2 and logo_left >= 16 and logo_rect.size.x * logo_scale > 420, "logo grande e centralizado")
+	var plaque: Rect2 = menu.subtitle_label.get_global_rect()
+	check(absf(plaque.get_center().x - 640) < 4 and plaque.end.y <= menu.menu_panel.get_global_rect().position.y, "placa Vila do Ipê centralizada e acima do menu")
+	check(not menu.continue_button.visible and not menu.info_card.visible, "sem save não há Continuar nem rótulo de capítulo")
+	check(menu.footer.visible and view.encloses(menu.footer.get_global_rect()), "rodapé discreto dentro da tela")
+	var signs := 0
+	for prop in menu.village.depth_props():
+		if prop.kind == "sign": signs += 1
+	check(signs > 0 and not menu.village.get_meta("with_signs", true) and menu.village.find_children("*", "Label", true, false).is_empty() and not menu.find_children("*", "Label", true, false).any(func(l): return l.is_visible_in_tree() and l.text in ["Oficina comunitária", "Trilha do viveiro →", "Viveiro"]), "fundo da vila sem placas nem rótulos do mundo")
+	var down := InputEventKey.new()
+	down.keycode = KEY_TAB
+	down.pressed = true
+	menu.quit_button.grab_focus()
+	menu._input(down)
+	check(menu.play_button.has_focus(), "Tab no último item volta ao primeiro")
+	var escape_menu := InputEventKey.new()
+	escape_menu.keycode = KEY_ESCAPE
+	escape_menu.pressed = true
+	menu._input(escape_menu)
+	check(menu.quit_button.has_focus() and menu.screen == menu.Screen.MENU, "Esc no menu leva o foco a Sair")
+	check(menu.quit_button.focus_neighbor_bottom == menu.quit_button.get_path_to(menu.play_button), "seta para baixo no último item volta ao primeiro")
+	menu.play_button.grab_focus()
 	menu._help()
 	await process_frame
 	check(is_instance_valid(menu.overlay), "como jogar abre instruções")
@@ -70,6 +93,7 @@ func run() -> void:
 	await process_frame
 	check(menu.continue_button.visible and menu.play_button == menu.continue_button, "com progresso, Continuar vem primeiro")
 	menu._open_menu()
+	check(menu.continue_button.has_focus() and menu.info_card.visible and menu.info_card.get_index() == menu.continue_button.get_index() + 1 and menu.info_card.text.begins_with("Capítulo 2"), "foco inicial em Continuar com o capítulo atual logo abaixo")
 	menu._new_game()
 	await process_frame
 	check(is_instance_valid(menu.overlay) and not game_state.transitioning, "Novo jogo pede confirmação antes de apagar progresso")
@@ -89,6 +113,7 @@ func run() -> void:
 	game_state.restoration_progress = old_progress.r
 	await menu_windows()
 	await focus_trap_checks()
+	await chapter_preview_checks()
 	print("INTERFACE E SAVE: %d falha(s)" % failures)
 	quit(failures)
 
@@ -254,3 +279,73 @@ func focus_trap_checks() -> void:
 	menu._close_overlay()
 	menu.queue_free()
 	await process_frame
+
+func previews(menu) -> Array:
+	var result: Array = []
+	for card in (menu.overlay.get_meta("cards") as Control).get_children():
+		result.append(card.find_child("Preview", true, false))
+	return result
+
+func settle_previews() -> void:
+	for i in 4:
+		await process_frame
+
+## Prévias reais dos mapas: geradas uma vez, cacheadas, estados aplicados, sem mundo por quadro.
+func chapter_preview_checks() -> void:
+	var game_state := root.get_node("GameState")
+	var old := {"e": game_state.exploration_completed, "r": game_state.restoration_completed, "v": game_state.village_progress.duplicate(true), "p": game_state.restoration_progress.duplicate(true)}
+	ChapterPreview.cache.clear()
+	ChapterPreview.render_count = 0
+	game_state.exploration_completed = false
+	game_state.restoration_completed = false
+	game_state.village_progress = {"task": {"backpack": true}}
+	game_state.restoration_progress = {}
+	var menu = load("res://scenes/main_menu.tscn").instantiate()
+	root.add_child(menu)
+	await process_frame
+	menu._open_menu()
+	menu._chapters()
+	await process_frame
+	var list := previews(menu)
+	check(list.size() == 2 and list[0] is ChapterPreview and list[1] is ChapterPreview, "cada cartão tem uma prévia do mapa")
+	check(list[0].state == "progress" and list[0].objective != "", "Capítulo 1 em andamento mostra o objetivo atual")
+	check(list[1].state == "locked" and list[1].map.material != null, "Capítulo 2 bloqueado usa a miniatura dessaturada")
+	check(list[0].custom_minimum_size == Vector2(ChapterPreview.MAP_SIZE) + Vector2.ONE * ChapterPreview.BORDER * 2 and list[0].map.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "prévia mantém proporção e filtro nítido")
+	await settle_previews()
+	check(ChapterPreview.render_count == 2 and ChapterPreview.cache.has("vila:aberta") and ChapterPreview.cache.has("clareira:poluida"), "cada prévia renderiza o mundo uma vez e vai para o cache")
+	check(menu.overlay.find_children("*", "SubViewport", true, false).is_empty() and menu.overlay.find_children("*", "VillageWorld", true, false).is_empty(), "depois do cache não sobra mundo nem viewport na janela")
+	check(list[0].map.texture is ImageTexture and list[1].map.texture is ImageTexture, "prévias exibem a textura cacheada")
+	for i in 5:
+		await process_frame
+	check(ChapterPreview.render_count == 2, "nenhum redesenho do mundo por quadro")
+	menu._close_overlay()
+	await create_timer(0.3).timeout
+	menu._chapters()
+	await process_frame
+	check(is_instance_valid(menu.overlay) and ChapterPreview.render_count == 2, "reabrir Capítulos reutiliza o cache")
+	menu._input(key(KEY_ESCAPE))
+	check(not is_instance_valid(menu.overlay), "Esc fecha a janela Capítulos")
+	await create_timer(0.3).timeout
+	game_state.exploration_completed = true
+	game_state.village_progress = {}
+	menu._chapters()
+	await process_frame
+	list = previews(menu)
+	check(list[0].state == "done" and list[1].state == "new" and list[1].map.material == null, "Capítulo 1 concluído e Capítulo 2 liberado em cores vivas")
+	await settle_previews()
+	menu._close_overlay()
+	await create_timer(0.3).timeout
+	game_state.restoration_completed = true
+	menu._chapters()
+	await process_frame
+	list = previews(menu)
+	check(list[0].state == "done" and list[1].state == "done", "ambos concluídos mostram o selo")
+	await settle_previews()
+	check(ChapterPreview.cache.has("vila:concluida") and ChapterPreview.cache.has("clareira:limpa") and ChapterPreview.render_count == 4, "estado concluído usa o mapa recuperado (vila plantada, córrego limpo)")
+	menu._close_overlay()
+	menu.queue_free()
+	await process_frame
+	game_state.exploration_completed = old.e
+	game_state.restoration_completed = old.r
+	game_state.village_progress = old.v
+	game_state.restoration_progress = old.p

@@ -4,7 +4,7 @@ RPG ambiental em Godot 4.5+ com dois capítulos, exploração, ferramentas, cuts
 
 ## Jogar
 
-Importe `project.godot` e pressione F5. O jogo abre na **tela de título**: a vila ao fundo com câmera em movimento, pétalas de ipê e o logo. Pressione Enter ou clique para abrir o menu:
+Importe `project.godot` e pressione F5. O jogo abre na **tela de título**: o logo "EcoCity" grande no centro, com uma flor de ipê no "i", e a placa de madeira "Vila do Ipê" logo abaixo. Ao fundo, a própria vila (rio, ponte, casas, Lia e o jogador, sem placas) com pan lento da câmera, luz dourada de manhã e flores de ipê caindo. Pressione Enter ou clique para abrir o menu de madeira centralizado sob o logo:
 
 - **Continuar** aparece quando há progresso salvo e retoma o capítulo atual.
 - **Novo jogo** começa do Capítulo 1 e pede confirmação antes de apagar o progresso.
@@ -13,7 +13,7 @@ Importe `project.godot` e pressione F5. O jogo abre na **tela de título**: a vi
 
 O menu funciona por teclado (setas, Enter, Esc) e mouse.
 
-| Tecla | Ação |
+O menu funciona por teclado (setas e Tab circulam pelos itens, Enter confirma, Esc leva o foco a "Sair") e mouse. Com save, o capítulo atual aparece numa linha pequena logo abaixo de Continuar. As capturas da tela de título estão em `docs/previews/menu-principal/titulo-*.png` e saem de `tests/capture_title.gd`.
 | --- | --- |
 | WASD / setas | Caminhar |
 | Shift | Correr |
@@ -112,6 +112,21 @@ Todas as janelas do menu principal usam a mesma moldura da pausa (`EcoTheme.wood
 - **Tela:** interruptor **Tela cheia**, que acompanha o estado real da janela, inclusive quando F11 ou Alt+Enter mudam o modo.
 
 **Como jogar** reutiliza a tabela de teclas da aba Controles (`PauseMenu.controls_table`). **Créditos** se divide nas seções Jogo, Arte e Fonte, com a música num cartão em destaque. As capturas antes/depois estão em `docs/previews/menu-principal/` e saem de `tests/capture_main_menu.gd`.
+
+### Prévias dos capítulos
+
+A janela **Capítulos** mostra uma miniatura real de cada mapa (`scripts/ui/chapter_preview.gd`). O próprio mundo (`VillageWorld` ou `RestorationWorld`, com água, props, Lia e o jogador, sem placas) é desenhado uma única vez num `SubViewport`. A imagem vai para um cache estático e o viewport é liberado; depois disso, abrir e fechar a janela não redesenha mais o mundo.
+
+- **Capítulo 1:** a oficina, o rio com contorno orgânico, a ponte e o viveiro. Concluído, aparece o ipê plantado.
+- **Capítulo 2:** a cisterna, um canteiro, a oficina fechada e o córrego, poluído até o capítulo terminar e limpo depois, com as mudas crescidas.
+
+Cada prévia reflete o estado do capítulo:
+
+- **Bloqueado:** miniatura dessaturada e escurecida por shader, com vinheta, cadeado de latão e a faixa "Conclua o capítulo anterior".
+- **Em andamento:** realce dourado e o objetivo atual do save numa faixa de pergaminho.
+- **Concluído:** selo de latão; no Capítulo 2, as estrelas da avaliação.
+
+A moldura é de madeira, com rebites, e a textura é exibida 1:1 com filtro nearest. As capturas estão em `docs/previews/capitulos/` e saem de `tests/capture_chapters.gd`.
 
 ## Arte e animação
 
