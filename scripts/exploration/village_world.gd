@@ -18,6 +18,12 @@ const SIGNS := [
 	{"position": Vector2(1112, 596), "text": "Viveiro  →"},
 ]
 const BEDS := [Rect2(1168, 640, 80, 40), Rect2(1408, 576, 80, 40), Rect2(1312, 608, 80, 72)]
+## Contorno orgânico do rio, em degraus de 8–16 px: [y inicial, esquerda, direita].
+## Sob a ponte (y 496–592) o leito fica reto, entre as cabeceiras.
+const RIVER_SEGMENTS := [[0, 984, 1096], [48, 992, 1096], [96, 1000, 1088], [160, 992, 1080], [224, 984, 1088], [288, 976, 1096], [352, 984, 1104], [416, 992, 1096], [480, 992, 1088], [600, 984, 1096], [672, 976, 1104], [760, 968, 1112], [832, 960, 1120], [896, 952, 1112], [960, 960, 1104], [1024, 976, 1096], [1064, 984, 1096]]
+## Deque de madeira na margem oeste, perto da coleta "margem": pode ser pisado.
+const PIER := Rect2(956, 716, 48, 16)
+const PIER_POSTS := [Vector2(986, 732), Vector2(999, 732)]
 const TRAILS := [Rect2(64, 496, 928, 80), Rect2(400, 512, 80, 330), Rect2(242, 360, 61, 170), Rect2(688, 336, 80, 528), Rect2(288, 784, 624, 64), Rect2(1088, 512, 336, 64), Rect2(1216, 448, 96, 128), Rect2(1280, 560, 96, 152)]
 var props: Array[Dictionary] = []
 var bridge_built := false
@@ -27,6 +33,7 @@ var water_layer: Node2D
 var water_overlay: Node2D
 var water_surfaces: Array[WaterSurface] = []
 var river_water: WaterSurface
+var river_shape := WaterShape.build("vila:rio", 0, WORLD.size.y, RIVER_SEGMENTS, false)
 
 func _init() -> void:
 	for tree in TREES:
@@ -66,7 +73,7 @@ func _ready() -> void:
 	draw.connect(_sync_water)
 
 func _build_water() -> void:
-	river_water = add_water(WaterSurface.create(RIVER, WaterSurface.FLOW_SHADER, {"speed": 38.0}))
+	river_water = add_water(WaterSurface.create_body(river_shape, {"speed": 38.0}))
 
 func add_water(surface: WaterSurface) -> WaterSurface:
 	water_surfaces.append(surface)
@@ -76,26 +83,31 @@ func add_water(surface: WaterSurface) -> WaterSurface:
 ## Chamado sempre que o cenário estático é redesenhado (mudança de missão).
 func _sync_water() -> void:
 	if is_instance_valid(river_water):
-		var top := BRIDGE.position.y - RIVER.position.y
-		var bottom := BRIDGE.end.y - RIVER.position.y
-		var none := Vector4(0, 0, -1, 0)
+		var origin := river_shape.bounds.position
+		var top := BRIDGE.position.y - origin.y
+		var bottom := BRIDGE.end.y - origin.y
+		var left := RIVER.position.x - origin.x
 		if bridge_built:
 			# Duas pilastras sob o tabuleiro: a espuma aparece rio abaixo da ponte.
-			river_water.set_param("obstacle_a", Vector4(26, top + 4, 6, bottom - top - 6))
-			river_water.set_param("obstacle_b", Vector4(64, top + 4, 6, bottom - top - 6))
+			river_water.set_param("obstacle_a", Vector4(left + 26, top + 4, 6, bottom - top - 6))
+			river_water.set_param("obstacle_b", Vector4(left + 64, top + 4, 6, bottom - top - 6))
 			river_water.set_param("shadow_band", Vector2(bottom, bottom + 6))
 		else:
 			# Apoios antigos nas margens: a água bate e forma espuma junto às bordas.
-			river_water.set_param("obstacle_a", Vector4(-4, top + 2, 6, bottom - top - 4))
-			river_water.set_param("obstacle_b", Vector4(RIVER.size.x - 2, top + 2, 6, bottom - top - 4))
+			river_water.set_param("obstacle_a", Vector4(left - 4, top + 2, 6, bottom - top - 4))
+			river_water.set_param("obstacle_b", Vector4(left + RIVER.size.x - 2, top + 2, 6, bottom - top - 4))
 			river_water.set_param("shadow_band", Vector2(-1, -1))
-		river_water.set_param("obstacle_c", none)
-		river_water.set_param("obstacle_d", none)
+		# Estacas do deque: ondinhas e espuma rio abaixo.
+		for i in PIER_POSTS.size():
+			var post: Vector2 = PIER_POSTS[i] - origin
+			river_water.set_param(["obstacle_c", "obstacle_d"][i], Vector4(post.x - 2, post.y - 4, 5, 8))
 	if is_instance_valid(water_overlay):
 		water_overlay.queue_redraw()
 
 func _draw_water_overlay() -> void:
 	var canvas := water_overlay
+	_draw_river_details(canvas)
+	WorldProps.draw_pier(canvas, PIER, true, PIER_POSTS)
 	if bridge_built:
 		for x in [1018, 1056]:
 			canvas.draw_rect(Rect2(x, 574, 6, 5), Color("5f4b35"))
@@ -108,6 +120,33 @@ func _draw_water_overlay() -> void:
 		for x in [968, 1096]:
 			canvas.draw_rect(Rect2(x, 514, 8, 60), Color("856343"))
 			canvas.draw_rect(Rect2(x, 532, 8, 6), Color("ebd78c"))
+
+## Vegetação aquática, pedras e um tronco submerso; tudo estático.
+func _draw_river_details(canvas: CanvasItem) -> void:
+	for pad in [[Vector2(1104, 806), 6.0, true], [Vector2(1094, 822), 4.0, false], [Vector2(970, 916), 6.0, false], [Vector2(984, 936), 5.0, true], [Vector2(1010, 302), 5.0, false], [Vector2(1078, 668), 4.0, false]]:
+		WorldProps.draw_lily_pad(canvas, pad[0], pad[1], pad[2])
+	WorldProps.draw_submerged_log(canvas, Rect2(1022, 858, 36, 6))
+	for rock in [[Vector2(1062, 420), 6.0], [Vector2(1010, 1000), 7.0], [Vector2(1040, 150), 5.0]]:
+		WorldProps.draw_rock_shadow(canvas, rock[0], rock[1])
+	# Juncos, capim, seixos maiores e florzinhas na areia das margens, longe da ponte e das trilhas.
+	var index := 0
+	for y in range(24, 1080, 72):
+		index += 1
+		if y > 470 and y < 620:
+			continue
+		var span := river_shape.span_at(y)
+		if index % 2 == 0:
+			WorldProps.draw_reeds(canvas, Vector2(span.x - 5, y + 6), 3, index)
+		else:
+			WorldProps.draw_grass_tuft(canvas, Vector2(span.x - 10, y + 6))
+		if index % 3 == 0:
+			WorldProps.draw_reeds(canvas, Vector2(span.y + 5, y + 30), 2, index + 3)
+		else:
+			WorldProps.draw_grass_tuft(canvas, Vector2(span.y + 10, y + 30))
+		if index % 4 == 1:
+			WorldProps.draw_flower(canvas, Vector2(span.y + 14, y + 12), Color("f2dc91") if index % 8 == 1 else Color("e4a196"))
+	for rock in [[Vector2(968, 140), 5.0], [Vector2(1114, 994), 6.0], [Vector2(1112, 252), 4.0]]:
+		WorldProps.draw_bank_rock(canvas, rock[0], rock[1])
 
 func _add_tree(base: Vector2, small: bool = false) -> void:
 	var factor := 0.75 if small else 1.0
@@ -125,7 +164,8 @@ func can_stand(point: Vector2) -> bool:
 		return false
 	# Só a parte do corpo sobre a água precisa estar na ponte; exigir o corpo inteiro
 	# travava o jogador na cabeceira quando um passo cruzava a borda do rio.
-	if RIVER.intersects(body) and not (bridge_built and BRIDGE.encloses(RIVER.intersection(body))):
+	var wet := river_shape.overlap(body)
+	if wet.has_area() and not (bridge_built and BRIDGE.encloses(wet)) and not PIER.encloses(wet):
 		return false
 	for house in HOUSES:
 		if house.intersects(body):
@@ -156,15 +196,10 @@ func _draw() -> void:
 				draw_rect(Rect2(x + 20, y + 22, 2, 4), Color("9bca79"))
 			if noise > 91 and x < 960:
 				_flower(Vector2(x + 12, y + 14), Color("f2dc91") if noise % 2 else Color("e4a196"))
+	# Areia, barranco e leito seguem o contorno orgânico (river_shape). A água
+	# animada vem de WaterLayer; ponte, deque e plantas, de WaterOverlay.
+	river_shape.draw_banks(self)
 	_paths(TRAILS)
-	for i in range(68):
-		var y := i * 16
-		var edge := (y * 17 + i * 3) % 7
-		draw_rect(Rect2(978 - edge, y, 14 + edge, 16), Color("a8b782"))
-		draw_rect(Rect2(1088, y, 14 + edge, 16), Color("a8b782"))
-	# Cor de base do leito; correnteza, margens e espuma vêm da camada WaterLayer
-	# e a ponte, de WaterOverlay (ver _ready).
-	draw_rect(RIVER, Color("67a5b1"))
 	_house(HOUSES[0], Color("c77962"), "Casa da praça")
 	_house(HOUSES[1], Color("6c8f97"), "Oficina comunitária")
 	_house(HOUSES[2], Color("ad9662"), "Associação")

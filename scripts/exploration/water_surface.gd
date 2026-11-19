@@ -4,6 +4,7 @@ extends ColorRect
 ## quadro: o cenário estático continua em cache e nada aqui chama queue_redraw().
 const FLOW_SHADER := preload("res://assets/shaders/river_flow.gdshader")
 const STILL_SHADER := preload("res://assets/shaders/still_water.gdshader")
+const BODY_SHADER := preload("res://assets/shaders/water_body.gdshader")
 var flow_time := 0.0
 var animated := true
 
@@ -19,6 +20,12 @@ static func create(area: Rect2, shader: Shader, params: Dictionary = {}) -> Wate
 	surface.set_param("origin", area.position)
 	for key in params:
 		surface.set_param(key, params[key])
+	return surface
+
+## Água recortada pelo contorno orgânico de `shape` (máscara cacheada).
+static func create_body(shape: WaterShape, params: Dictionary = {}) -> WaterSurface:
+	var surface := create(shape.bounds, BODY_SHADER, params)
+	surface.set_param("mask", shape.mask())
 	return surface
 
 func set_param(param: StringName, value: Variant) -> void:
