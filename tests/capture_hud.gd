@@ -47,6 +47,13 @@ func run() -> void:
 		task.collect_pack(id)
 	task.inspect("bank")
 	task.inspect("support")
+	scene._update_hud()
+	if scene.has_method("enter_workshop"):
+		scene.player_position = Vector2(560, 560)
+		await shot("vila-reparo-portao")
+		scene.enter_workshop(true)
+		await shot("oficina-bancada")
+		scene.exit_workshop(true)
 	task.repair_tools()
 	scene._update_hud()
 	scene.player_position = Vector2(300, 520)
