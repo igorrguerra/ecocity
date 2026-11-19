@@ -65,15 +65,454 @@ static func draw_tool(canvas: CanvasItem, kind: String) -> void:
 			for y in [3, 6, 9]:
 				canvas.draw_rect(Rect2(2, y, 6, 1), Color("788879"))
 
-static func draw_hose(canvas: CanvasItem, point: Vector2, fade := 1.0) -> void:
-	canvas.draw_arc(point + Vector2(0, -5), 9, 0, TAU, 18, Color("365952") * Color(1, 1, 1, fade), 4, true)
-	canvas.draw_arc(point + Vector2(0, -5), 6, 1.2, 6.8, 16, Color("87ada0") * Color(1, 1, 1, fade), 2, true)
-	canvas.draw_rect(Rect2(point + Vector2(7, -1), Vector2(5, 4)), Color("c3aa76") * Color(1, 1, 1, fade))
 
-static func draw_debris(canvas: CanvasItem) -> void:
-	canvas.draw_style_box(EcoTheme.panel(Color("827559"), 8), Rect2(-25, -8, 51, 17))
-	for i in range(3):
-		var offset := Vector2(i * 9 - 21, -13 + (i % 2) * 5)
-		canvas.draw_rect(Rect2(offset, Vector2(11, 9)), Color("656d60"))
-		canvas.draw_rect(Rect2(offset + Vector2(1, 1), Vector2(8, 3)), Color("a4ae9c"))
-	draw_hose(canvas, Vector2(11, 1))
+# --- Depósitos de resíduos (Capítulo 2) ------------------------------------------------
+# Cada depósito é uma pequena pixel-art (1 texel = 1 px do mundo) montada uma vez por id
+# e guardada em cache: saco de lixo amarrado, latas, garrafa PET, madeira/balde e um rolo
+# de mangueira de jardim em espiral com engate de latão. Cada objeto ganha contorno escuro
+# próprio e luz do alto-esquerda; a sombra de contato suave é desenhada por baixo.
+const DEBRIS_SIZE := Vector2i(100, 60)
+const DEBRIS_FOOT := Vector2i(50, 46)
+const DEBRIS_SHADOW := {"lata": Vector2(78, 20), "bobina": Vector2(76, 22), "tubos": Vector2(88, 20), "deposito": Vector2(82, 22), "encosta": Vector2(86, 22), "trilha": Vector2(92, 18)}
+const OUTLINE := Color("1b2420")
+const HOSE := [Color("1f5226"), Color("2f7a33"), Color("49a443"), Color("82d063"), Color("c4f095")]
+const HOSE_GAP := Color("173a1d")
+const BRASS := [Color("7a5a22"), Color("c49a3c"), Color("f2d77c")]
+const BAG := [Color("23292f"), Color("3a434d"), Color("5d6976"), Color("94a1ad")]
+const BAG_BLUE := [Color("1f3247"), Color("2f4f70"), Color("4f7aa0"), Color("96bdd8")]
+const WOOD := [Color("5e3b22"), Color("94623a"), Color("c38f58"), Color("3a2414")]
+const BUCKET := [Color("8a3f17"), Color("cc6a2a"), Color("f0a15c"), Color("4a2410")]
+const PVC := [Color("7f8b89"), Color("c9d2ce"), Color("f2f6f3"), Color("434d4b")]
+const DIRT := [Color("5d4329"), Color("8a6843"), Color("b18a5a"), Color("cfae7c")]
+const CAN_COLORS := [[Color("7d2a25"), Color("bf463b"), Color("ea7a66")], [Color("2a5f38"), Color("3f8f52"), Color("7ac68a")], [Color("27486e"), Color("3c6ea4"), Color("80b0dc")], [Color("6f7a7c"), Color("a9b4b4"), Color("e2e9e6")]]
+const STEEL := [Color("5f6a6c"), Color("a9b4b4"), Color("e2e9e6")]
+const PET := [Color("4f8a9a"), Color("93cad6"), Color("dff5f7"), Color("2d63b0")]
+static var _debris_cache := {}
+static var _soft_shadow_texture: GradientTexture2D
+
+static func draw_debris(canvas: CanvasItem, id: String = "deposito") -> void:
+	var shadow: Vector2 = DEBRIS_SHADOW.get(id, Vector2(80, 20))
+	canvas.draw_texture_rect(_soft_shadow(), Rect2(Vector2(-shadow.x * 0.5, -shadow.y * 0.5 - 2), shadow), false)
+	canvas.draw_texture(debris_texture(id), -Vector2(DEBRIS_FOOT))
+
+## Textura em cache do depósito `id` (o pé do monte fica em DEBRIS_FOOT).
+static func debris_texture(id: String) -> ImageTexture:
+	if _debris_cache.has(id):
+		return _debris_cache[id]
+	var img := _layer()
+	var f := Vector2(DEBRIS_FOOT)
+	match id:
+		"lata":
+			_paint_bag(img, f + Vector2(-16, -3), Vector2(18, 16), BAG, Color("d8b44a"))
+			_paint_coil(img, f + Vector2(13, -9), 13.0, PackedVector2Array([Vector2(26, -6), Vector2(33, -2), Vector2(38, 2)]))
+			_paint_can(img, f + Vector2(-30, -2), CAN_COLORS[0], false, true)
+			_paint_can(img, f + Vector2(-26, -10), CAN_COLORS[0], true, true)
+			_paint_bottle(img, f + Vector2(-8, 3), false)
+			_paint_can(img, f + Vector2(4, 4), CAN_COLORS[1], false, false)
+			_paint_can(img, f + Vector2(-20, 5), CAN_COLORS[2], false, true)
+			_paint_can(img, f + Vector2(26, 5), CAN_COLORS[0], false, false)
+			_paint_cap(img, f + Vector2(14, 7), Color("d94a3a"))
+		"bobina":
+			_paint_bag(img, f + Vector2(26, -6), Vector2(16, 14), BAG_BLUE, Color("e0e0d0"))
+			_paint_coil(img, f + Vector2(-2, -10), 19.0, PackedVector2Array([Vector2(-20, -6), Vector2(-28, -1), Vector2(-31, 4), Vector2(-27, 7)]))
+			_paint_can(img, f + Vector2(19, 4), CAN_COLORS[2], false, true)
+			_paint_bottle(img, f + Vector2(-34, -10), true)
+			_paint_scrap(img, f + Vector2(30, 3))
+		"tubos":
+			_paint_crate(img, Rect2i(int(f.x) + 8, int(f.y) - 21, 16, 12), true)
+			_paint_pipe(img, f + Vector2(-38, -8), f + Vector2(14, -13), 3.0)
+			_paint_pipe(img, f + Vector2(-34, -1), f + Vector2(22, -4), 3.0)
+			_paint_elbow(img, f + Vector2(-12, 4))
+			_paint_coil(img, f + Vector2(30, -7), 11.0, PackedVector2Array([Vector2(40, -3), Vector2(44, 3), Vector2(39, 7)]))
+			_paint_pipe(img, f + Vector2(-26, 6), f + Vector2(4, 8), 2.0)
+			_paint_cap(img, f + Vector2(14, 6), Color("e2e9e6"))
+		"deposito":
+			_paint_crate(img, Rect2i(int(f.x) - 34, int(f.y) - 21, 20, 15), true)
+			_paint_bag(img, f + Vector2(-4, -4), Vector2(22, 20), BAG, Color("d8b44a"))
+			_paint_bag(img, f + Vector2(-22, 2), Vector2(16, 13), BAG_BLUE, Color("e0e0d0"))
+			_paint_bucket(img, f + Vector2(18, -6))
+			_paint_coil(img, f + Vector2(24, 3), 10.0, PackedVector2Array([Vector2(33, 6), Vector2(38, 4), Vector2(41, 0)]))
+			_paint_can(img, f + Vector2(4, 6), CAN_COLORS[0], false, true)
+		"encosta":
+			_paint_mound(img, f + Vector2(0, -2), Vector2(40, 12), false)
+			_paint_bucket(img, f + Vector2(-18, -8))
+			_paint_pipe(img, f + Vector2(8, -16), f + Vector2(-4, -8), 2.6)
+			_paint_bottle(img, f + Vector2(18, -8), true)
+			_paint_mound(img, f + Vector2(0, -2), Vector2(40, 12), true)
+			_paint_coil(img, f + Vector2(22, -1), 11.0, PackedVector2Array([Vector2(12, 2), Vector2(4, 6), Vector2(-4, 7)]))
+			_paint_can(img, f + Vector2(-30, 3), CAN_COLORS[3], false, true)
+			_paint_scrap(img, f + Vector2(-8, 4))
+		_:  # "trilha": lixo espalhado ao longo do caminho
+			_paint_bag(img, f + Vector2(-30, -2), Vector2(15, 13), BAG, Color("d8b44a"))
+			_paint_scrap(img, f + Vector2(-40, 4))
+			_paint_can(img, f + Vector2(-17, 4), CAN_COLORS[1], false, true)
+			_paint_planks(img, f + Vector2(-6, -9))
+			_paint_coil(img, f + Vector2(12, -6), 11.0, PackedVector2Array([Vector2(23, -4), Vector2(30, 2), Vector2(38, 1), Vector2(43, 5)]))
+			_paint_bottle(img, f + Vector2(-2, 5), false)
+			_paint_can(img, f + Vector2(32, -9), CAN_COLORS[0], true, true)
+			_paint_cap(img, f + Vector2(22, 7), Color("2d63b0"))
+			_paint_scrap(img, f + Vector2(42, -6))
+	var texture := ImageTexture.create_from_image(img)
+	_debris_cache[id] = texture
+	return texture
+
+## Mosquinhas discretas sobre o depósito: indicam que ele é interagível.
+static func debris_flies(id: String) -> Node2D:
+	var flies := DebrisFlies.new()
+	flies.phase = float(id.hash() % 628) / 100.0
+	return flies
+
+class DebrisFlies extends Node2D:
+	var phase := 0.0
+	var time := 0.0
+	var tick := 0.0
+	func _process(delta: float) -> void:
+		time += delta
+		tick += delta
+		if tick >= 0.09 and is_visible_in_tree():
+			tick = 0.0
+			queue_redraw()
+	func _draw() -> void:
+		for i in range(3):
+			var a := time * (2.3 + i * 0.8) + phase + i * 2.1
+			var p := Vector2(cos(a) * (6.0 + i * 4.0) - 4.0, sin(a * 1.7) * 3.0 - 28.0 - i * 3.0).round()
+			draw_rect(Rect2(p, Vector2(2, 1) if int(time * 14.0 + i) % 2 == 0 else Vector2(1, 1)), Color(0.07, 0.09, 0.08, 0.8))
+
+## Rolo de mangueira carregado pelo jogador (mesma espiral verde do depósito, em vetor
+## para escalar bem durante o gesto de levantar).
+static func draw_hose(canvas: CanvasItem, point: Vector2, fade := 1.0) -> void:
+	var alpha := Color(1, 1, 1, fade)
+	var center := point + Vector2(0, -6)
+	var side := PackedVector2Array()
+	var top := PackedVector2Array()
+	for i in range(41):
+		var t := float(i) / 40.0
+		side.append(center + Vector2(cos(t * TAU) * 10.0, sin(t * TAU) * 7.0 + 2.5))
+	for i in range(97):
+		var t := float(i) / 96.0
+		var angle := t * TAU * 2.6 + 0.6
+		var radius := 3.0 + t * 7.0
+		top.append(center + Vector2(cos(angle) * radius, sin(angle) * radius * 0.7))
+	canvas.draw_polyline(side, OUTLINE * alpha, 5.0, true)
+	canvas.draw_polyline(side, HOSE[0] * alpha, 3.0, true)
+	canvas.draw_polyline(top, OUTLINE * alpha, 4.2, true)
+	canvas.draw_polyline(top, HOSE[2] * alpha, 2.4, true)
+	var shine := PackedVector2Array()
+	for p in top:
+		var d := p - center
+		if d.x + d.y < -4.0 and d.length() > 4.0: shine.append(p + Vector2(-0.4, -0.5))
+		elif shine.size() > 1:
+			canvas.draw_polyline(shine, HOSE[3] * alpha, 1.0, true)
+			shine.clear()
+		else:
+			shine.clear()
+	if shine.size() > 1: canvas.draw_polyline(shine, HOSE[3] * alpha, 1.0, true)
+	var tail := PackedVector2Array([top[top.size() - 1], center + Vector2(13, 3), center + Vector2(15, 8)])
+	canvas.draw_polyline(tail, OUTLINE * alpha, 4.2, true)
+	canvas.draw_polyline(tail, HOSE[2] * alpha, 2.4, true)
+	var nozzle := center + Vector2(15, 8)
+	canvas.draw_rect(Rect2(nozzle + Vector2(-2.5, -0.5), Vector2(5, 5)), OUTLINE * alpha)
+	canvas.draw_rect(Rect2(nozzle + Vector2(-1.5, 0.5), Vector2(3, 3)), BRASS[1] * alpha)
+	canvas.draw_rect(Rect2(nozzle + Vector2(-1.5, 0.5), Vector2(1, 2)), BRASS[2] * alpha)
+
+# --- Pintura em pixel (camadas com contorno automático) ---------------------------------
+static func _soft_shadow() -> GradientTexture2D:
+	if _soft_shadow_texture == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(0.08, 0.16, 0.12, 0.34))
+		gradient.set_color(1, Color(0.08, 0.16, 0.12, 0.0))
+		gradient.add_point(0.55, Color(0.08, 0.16, 0.12, 0.2))
+		_soft_shadow_texture = GradientTexture2D.new()
+		_soft_shadow_texture.width = 64
+		_soft_shadow_texture.height = 16
+		_soft_shadow_texture.gradient = gradient
+		_soft_shadow_texture.fill = GradientTexture2D.FILL_RADIAL
+		_soft_shadow_texture.fill_from = Vector2(0.5, 0.5)
+		_soft_shadow_texture.fill_to = Vector2(1, 0.5)
+	return _soft_shadow_texture
+
+static func _layer() -> Image:
+	return Image.create_empty(DEBRIS_SIZE.x, DEBRIS_SIZE.y, false, Image.FORMAT_RGBA8)
+
+static func _put(img: Image, x: int, y: int, color: Color) -> void:
+	if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
+		img.set_pixel(x, y, color)
+
+static func _box(img: Image, x: int, y: int, w: int, h: int, color: Color) -> void:
+	for yy in range(y, y + h):
+		for xx in range(x, x + w):
+			_put(img, xx, yy, color)
+
+static func _oval(img: Image, center: Vector2, radii: Vector2, color: Color, lower_only := false) -> void:
+	for y in range(floori(center.y - radii.y) - 1, ceili(center.y + radii.y) + 1):
+		if lower_only and y + 0.5 < center.y:
+			continue
+		for x in range(floori(center.x - radii.x) - 1, ceili(center.x + radii.x) + 1):
+			var d := Vector2((x + 0.5 - center.x) / radii.x, (y + 0.5 - center.y) / radii.y)
+			if d.length_squared() <= 1.0:
+				_put(img, x, y, color)
+
+static func _stroke(img: Image, a: Vector2, b: Vector2, radius: float, color: Color) -> void:
+	var steps := maxi(1, ceili(a.distance_to(b) * 2.0))
+	for i in range(steps + 1):
+		_oval(img, a.lerp(b, float(i) / steps), Vector2(radius, radius), color)
+
+static func _poly(img: Image, points: PackedVector2Array, color: Color) -> void:
+	var area := Rect2(points[0], Vector2.ZERO)
+	for p in points: area = area.expand(p)
+	for y in range(floori(area.position.y), ceili(area.end.y) + 1):
+		for x in range(floori(area.position.x), ceili(area.end.x) + 1):
+			if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), points):
+				_put(img, x, y, color)
+
+static func _same(a: Color, b: Color) -> bool:
+	return a.a > 0.5 and absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) < 0.03
+
+## Reaplica luz do alto-esquerda nos pixels da cor base de uma forma arredondada.
+static func _shade(img: Image, center: Vector2, radii: Vector2, base: Color, light: Color, dark: Color, high := 0.38, low := -0.32) -> void:
+	var area := img.get_used_rect()
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			if not _same(img.get_pixel(x, y), base):
+				continue
+			var n := Vector2((x + 0.5 - center.x) / radii.x, (y + 0.5 - center.y) / radii.y)
+			var lit := -(n.x + n.y) * 0.7071
+			if lit > high: img.set_pixel(x, y, light)
+			elif lit < low: img.set_pixel(x, y, dark)
+
+## Contorna a camada (1 px por fora) e a funde sobre o depósito.
+static func _stamp(dst: Image, layer: Image) -> void:
+	var area := layer.get_used_rect().grow(1).intersection(Rect2i(Vector2i.ZERO, layer.get_size()))
+	var edge: Array[Vector2i] = []
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			if layer.get_pixel(x, y).a > 0.5:
+				continue
+			for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var q: Vector2i = Vector2i(x, y) + o
+				if q.x >= 0 and q.y >= 0 and q.x < layer.get_width() and q.y < layer.get_height() and layer.get_pixelv(q).a > 0.5:
+					edge.append(Vector2i(x, y))
+					break
+	for p in edge:
+		layer.set_pixelv(p, OUTLINE)
+	dst.blend_rect(layer, Rect2i(Vector2i.ZERO, layer.get_size()), Vector2i.ZERO)
+
+## Rolo de mangueira: espiral de várias voltas, lateral empilhada, ponta solta e engate.
+static func _paint_coil(dst: Image, center: Vector2, r_out: float, tail: PackedVector2Array) -> void:
+	var layer := _layer()
+	var squash := 0.68
+	var spacing := 4.2
+	var tube := 3.0
+	var r_in := maxf(3.2, r_out - 3.0 * spacing)
+	for k in range(3, 0, -1):
+		var c := center + Vector2(0, k)
+		for y in range(floori(c.y - r_out * squash) - 1, ceili(c.y + r_out * squash) + 1):
+			for x in range(floori(c.x - r_out) - 1, ceili(c.x + r_out) + 1):
+				var rr := Vector2(x + 0.5 - c.x, (y + 0.5 - c.y) / squash).length()
+				if rr <= r_out and rr >= r_in - 0.4:
+					_put(layer, x, y, HOSE[0] if k == 2 else HOSE[1])
+	for y in range(floori(center.y - r_out * squash) - 1, ceili(center.y + r_out * squash) + 1):
+		for x in range(floori(center.x - r_out) - 1, ceili(center.x + r_out) + 1):
+			var d := Vector2(x + 0.5 - center.x, (y + 0.5 - center.y) / squash)
+			var rr := d.length()
+			if rr > r_out or rr < r_in - 0.4:
+				continue
+			var t := (atan2(d.y, d.x) + PI) / TAU
+			var phase := fposmod(rr - r_in - t * spacing, spacing)
+			if phase >= tube:
+				_put(layer, x, y, HOSE_GAP)
+				continue
+			var across := 1.0 - absf(phase / tube - 0.5) * 2.0
+			var lit := -(d.x + d.y) / maxf(rr, 0.01) * 0.7071
+			var v := lit * 0.55 + across * 0.7 - 0.25
+			_put(layer, x, y, HOSE[4] if v > 0.72 else HOSE[3] if v > 0.38 else HOSE[2] if v > -0.02 else HOSE[1])
+	# Ponta solta: sai da volta externa e termina num engate de latão.
+	var points := PackedVector2Array()
+	if tail.size() > 0:
+		var first := Vector2(DEBRIS_FOOT) + tail[0]
+		var aim := atan2((first.y - center.y) / squash, first.x - center.x)
+		points.append(center + Vector2(cos(aim) * (r_out - 1.5), sin(aim) * (r_out - 1.5) * squash))
+		for p in tail: points.append(Vector2(DEBRIS_FOOT) + p)
+	for i in range(points.size() - 1):
+		_stroke(layer, points[i] + Vector2(0, 0.6), points[i + 1] + Vector2(0, 0.6), 1.5, HOSE[1])
+	for i in range(points.size() - 1):
+		_stroke(layer, points[i] + Vector2(0, -0.3), points[i + 1] + Vector2(0, -0.3), 0.9, HOSE[2])
+	for i in range(points.size() - 1):
+		_stroke(layer, points[i] + Vector2(-0.3, -0.9), points[i + 1] + Vector2(-0.3, -0.9), 0.45, HOSE[3])
+	_stamp(dst, layer)
+	if points.size() > 1:
+		var end := points[points.size() - 1]
+		var dir := (end - points[points.size() - 2]).normalized()
+		var nozzle := _layer()
+		_stroke(nozzle, end, end + dir * 4.5, 2.0, BRASS[1])
+		_stroke(nozzle, end + dir * 4.5, end + dir * 7.0, 1.2, BRASS[0])
+		_stroke(nozzle, end + dir * 1.0 + Vector2(-0.4, -0.8), end + dir * 3.5 + Vector2(-0.4, -0.8), 0.45, BRASS[2])
+		_stroke(nozzle, end + dir * 2.2 + Vector2(0, -1.5), end + dir * 2.2 + Vector2(0, 1.5), 0.45, BRASS[0])
+		_stamp(dst, nozzle)
+
+## Saco de lixo preto/azul amarrado, com nó e fitilho.
+static func _paint_bag(dst: Image, foot: Vector2, size: Vector2, tones: Array, tie: Color) -> void:
+	var layer := _layer()
+	var center := foot - Vector2(0, size.y * 0.45)
+	_oval(layer, center, Vector2(size.x * 0.5, size.y * 0.45), tones[1])
+	_oval(layer, foot - Vector2(0, size.y * 0.22), Vector2(size.x * 0.54, size.y * 0.22), tones[1])
+	var top := foot - Vector2(0, size.y * 0.9)
+	_oval(layer, top + Vector2(0, -1), Vector2(1.6, 2.2), tones[1])
+	_poly(layer, PackedVector2Array([top + Vector2(-1, -1), top + Vector2(-5, -5), top + Vector2(-2, -4), top + Vector2(0, -2)]), tones[1])
+	_poly(layer, PackedVector2Array([top + Vector2(1, -1), top + Vector2(5, -6), top + Vector2(3, -2)]), tones[1])
+	_shade(layer, center, Vector2(size.x * 0.5, size.y * 0.5), tones[1], tones[2], tones[0])
+	_stroke(layer, top + Vector2(0, 3), top + Vector2(-3, 8), 0.45, tones[0])
+	_stroke(layer, top + Vector2(1, 3), top + Vector2(4, 7), 0.45, tones[0])
+	_stroke(layer, foot + Vector2(size.x * 0.1, -size.y * 0.35), foot + Vector2(size.x * 0.25, -size.y * 0.15), 0.45, tones[0])
+	_oval(layer, center + Vector2(-size.x * 0.22, -size.y * 0.15), Vector2(1.3, 2.0), tones[3])
+	_box(layer, roundi(top.x) - 2, roundi(top.y) + 1, 4, 1, tie)
+	_stamp(dst, layer)
+
+## Lata de alumínio deitada ou em pé, amassada ou não.
+static func _paint_can(dst: Image, center: Vector2, tones: Array, standing: bool, crushed: bool) -> void:
+	var layer := _layer()
+	var x := roundi(center.x)
+	var y := roundi(center.y)
+	if standing:
+		_box(layer, x - 3, y - 4, 6, 8, tones[1])
+		_box(layer, x - 3, y - 4, 1, 8, tones[2])
+		_box(layer, x + 2, y - 4, 1, 8, tones[0])
+		_box(layer, x - 3, y - 6, 6, 2, STEEL[1])
+		_box(layer, x - 2, y - 6, 3, 1, STEEL[2])
+		_box(layer, x - 3, y - 1, 6, 2, Color(1, 1, 1, 0.9))
+		if crushed:
+			_box(layer, x - 3, y, 2, 2, Color(0, 0, 0, 0))
+			_box(layer, x - 1, y - 1, 1, 3, tones[0])
+	else:
+		_box(layer, x - 4, y - 2, 8, 5, tones[1])
+		_box(layer, x - 4, y - 2, 8, 1, tones[2])
+		_box(layer, x - 4, y + 2, 8, 1, tones[0])
+		_box(layer, x - 1, y - 1, 2, 3, Color("f1ede0"))
+		_box(layer, x - 5, y - 2, 1, 5, STEEL[1])
+		_box(layer, x - 5, y - 2, 1, 1, STEEL[2])
+		_box(layer, x + 4, y - 2, 1, 5, STEEL[0])
+		_put(layer, x + 4, y, OUTLINE)
+		if crushed:
+			_box(layer, x + 1, y - 2, 2, 1, Color(0, 0, 0, 0))
+			_box(layer, x + 1, y - 1, 1, 3, tones[0])
+	_stamp(dst, layer)
+
+## Garrafa PET deitada (ou inclinada), com rótulo e tampa azul.
+static func _paint_bottle(dst: Image, center: Vector2, tilted: bool) -> void:
+	var layer := _layer()
+	var dir := Vector2(1, -0.35).normalized() if tilted else Vector2.RIGHT
+	var body_a := center - dir * 6.0
+	var body_b := center + dir * 3.0
+	_stroke(layer, body_a, body_b, 2.4, PET[1])
+	_stroke(layer, body_b, body_b + dir * 3.0, 1.4, PET[1])
+	_stroke(layer, body_b + dir * 3.5, body_b + dir * 5.0, 1.2, PET[3])
+	_stroke(layer, body_a + Vector2(0.5, -1.3), body_b + Vector2(0, -1.3), 0.5, PET[2])
+	_stroke(layer, body_a + Vector2(0, 1.6), body_b + Vector2(0, 1.6), 0.5, PET[0])
+	_stroke(layer, center - dir * 2.5 + Vector2(0, -2), center - dir * 2.5 + Vector2(0, 2), 0.9, Color("d0473c"))
+	_stamp(dst, layer)
+
+static func _paint_cap(dst: Image, center: Vector2, color: Color) -> void:
+	var layer := _layer()
+	_box(layer, roundi(center.x) - 1, roundi(center.y) - 1, 3, 2, color)
+	_put(layer, roundi(center.x) - 1, roundi(center.y) - 1, color.lightened(0.4))
+	_stamp(dst, layer)
+
+## Papel/plástico amassado.
+static func _paint_scrap(dst: Image, center: Vector2) -> void:
+	var layer := _layer()
+	_poly(layer, PackedVector2Array([center + Vector2(-3, -1), center + Vector2(0, -3), center + Vector2(3, -1), center + Vector2(2, 2), center + Vector2(-2, 2)]), Color("e9e4d2"))
+	_put(layer, roundi(center.x), roundi(center.y), Color("a8a28d"))
+	_put(layer, roundi(center.x) + 1, roundi(center.y) - 1, Color("a8a28d"))
+	_stamp(dst, layer)
+
+## Caixote de madeira com tábua quebrada.
+static func _paint_crate(dst: Image, front: Rect2i, broken: bool) -> void:
+	var layer := _layer()
+	var x := front.position.x
+	var y := front.position.y
+	_box(layer, x + 1, y - 4, front.size.x - 1, 4, WOOD[2])
+	_box(layer, x + 1, y - 4, front.size.x - 1, 1, WOOD[2].lightened(0.2))
+	_box(layer, x, y, front.size.x, front.size.y, WOOD[1])
+	for row in range(y + 4, y + front.size.y, 4):
+		_box(layer, x, row, front.size.x, 1, WOOD[0])
+	_box(layer, x, y, 2, front.size.y, WOOD[0])
+	_box(layer, x + front.size.x - 2, y, 2, front.size.y, WOOD[0])
+	_box(layer, x + 2, y + 1, front.size.x - 4, 1, WOOD[2])
+	if broken:
+		var hx := x + front.size.x / 2 - 2
+		_poly(layer, PackedVector2Array([Vector2(hx, y + 5), Vector2(hx + 6, y + 4), Vector2(hx + 5, y + 7), Vector2(hx + 7, y + 8), Vector2(hx, y + 8)]), WOOD[3])
+		_box(layer, x + 2, y - 4, 3, 4, Color(0, 0, 0, 0))
+	_stamp(dst, layer)
+
+## Tábuas soltas no chão (trilha).
+static func _paint_planks(dst: Image, origin: Vector2) -> void:
+	var layer := _layer()
+	_poly(layer, PackedVector2Array([origin + Vector2(-9, 1), origin + Vector2(10, -3), origin + Vector2(11, 0), origin + Vector2(-8, 4)]), WOOD[1])
+	_stroke(layer, origin + Vector2(-8, 1.2), origin + Vector2(10, -2.6), 0.4, WOOD[2])
+	_put(layer, roundi(origin.x) + 4, roundi(origin.y) - 1, WOOD[3])
+	_stamp(dst, layer)
+	layer = _layer()
+	_poly(layer, PackedVector2Array([origin + Vector2(-4, 5), origin + Vector2(12, 4), origin + Vector2(12, 7), origin + Vector2(-4, 8)]), WOOD[1])
+	_box(layer, roundi(origin.x) - 4, roundi(origin.y) + 5, 16, 1, WOOD[2])
+	_box(layer, roundi(origin.x) + 9, roundi(origin.y) + 5, 1, 3, WOOD[0])
+	_stamp(dst, layer)
+
+## Balde plástico tombado e rachado.
+static func _paint_bucket(dst: Image, center: Vector2) -> void:
+	var layer := _layer()
+	_poly(layer, PackedVector2Array([center + Vector2(-7, -6), center + Vector2(6, -4), center + Vector2(6, 4), center + Vector2(-7, 6)]), BUCKET[1])
+	_shade(layer, center, Vector2(7, 6), BUCKET[1], BUCKET[2], BUCKET[0], 0.5, -0.4)
+	_oval(layer, center + Vector2(-7, 0), Vector2(2.6, 6.2), BUCKET[2])
+	_oval(layer, center + Vector2(-7, 0.4), Vector2(1.6, 4.8), BUCKET[3])
+	_stroke(layer, center + Vector2(0, -5), center + Vector2(2, -1), 0.45, BUCKET[0])
+	_stroke(layer, center + Vector2(2, -1), center + Vector2(0, 2), 0.45, BUCKET[0])
+	_box(layer, roundi(center.x) - 4, roundi(center.y) + 6, 7, 1, Color("8c9493"))
+	_stamp(dst, layer)
+
+## Cano de PVC deitado, com a boca aparente na ponta `b`.
+static func _paint_pipe(dst: Image, a: Vector2, b: Vector2, radius: float) -> void:
+	var layer := _layer()
+	_stroke(layer, a, b, radius, PVC[1])
+	var up := (b - a).orthogonal().normalized()
+	if up.y > 0: up = -up
+	_stroke(layer, a + up * radius * 0.5, b + up * radius * 0.5, maxf(0.5, radius * 0.3), PVC[2])
+	_stroke(layer, a - up * radius * 0.65, b - up * radius * 0.65, 0.5, PVC[0])
+	_oval(layer, b, Vector2(radius * 0.7, radius), PVC[2])
+	_oval(layer, b + Vector2(0.3, 0.3), Vector2(radius * 0.4, radius * 0.6), PVC[3])
+	_stamp(dst, layer)
+
+## Joelho de PVC laranja (conexão de esgoto).
+static func _paint_elbow(dst: Image, corner: Vector2) -> void:
+	var layer := _layer()
+	_stroke(layer, corner + Vector2(-8, 0), corner, 2.6, BUCKET[1])
+	_stroke(layer, corner, corner + Vector2(0, -7), 2.6, BUCKET[1])
+	_stroke(layer, corner + Vector2(-8, -1.3), corner + Vector2(-1, -1.3), 0.6, BUCKET[2])
+	_stroke(layer, corner + Vector2(-1.3, -1), corner + Vector2(-1.3, -7), 0.6, BUCKET[2])
+	_box(layer, roundi(corner.x) - 3, roundi(corner.y) - 9, 6, 2, BUCKET[2])
+	_oval(layer, corner + Vector2(0, -9), Vector2(1.6, 0.8), BUCKET[3])
+	_stamp(dst, layer)
+
+## Monte de terra; `front` desenha só a borda da frente, que cobre o entulho enterrado.
+static func _paint_mound(dst: Image, center: Vector2, radii: Vector2, front: bool) -> void:
+	var layer := _layer()
+	var k := radii / Vector2(40, 12)
+	if front:
+		for p in [Vector2(-29, 1), Vector2(-14, 2), Vector2(1, 1), Vector2(16, 2), Vector2(30, 0)]:
+			_oval(layer, center + p * k, Vector2(9.5, 4.6) * k, DIRT[1])
+		_shade(layer, center + Vector2(0, -2), Vector2(radii.x, 6), DIRT[1], DIRT[2], DIRT[0], 0.5, -0.45)
+		for p in [Vector2(-26, 0), Vector2(-9, 2), Vector2(8, 1), Vector2(28, -1)]:
+			_box(layer, roundi(center.x + p.x * k.x), roundi(center.y + p.y), 2, 1, DIRT[3])
+		for p in [Vector2(-18, 3), Vector2(14, 4), Vector2(34, 1)]:
+			_put(layer, roundi(center.x + p.x * k.x), roundi(center.y + p.y), DIRT[0])
+	else:
+		_oval(layer, center + Vector2(0, -4) * k, Vector2(40, 10) * k, DIRT[1])
+		_oval(layer, center + Vector2(-14, -9) * k, Vector2(13, 8) * k, DIRT[1])
+		_oval(layer, center + Vector2(9, -11) * k, Vector2(14, 8) * k, DIRT[1])
+		_oval(layer, center + Vector2(27, -6) * k, Vector2(9, 6) * k, DIRT[1])
+		_shade(layer, center + Vector2(0, -8) * k, Vector2(40, 14) * k, DIRT[1], DIRT[2], DIRT[0], 0.3, -0.35)
+		for p in [Vector2(-22, -14), Vector2(4, -17), Vector2(18, -15)]:
+			_box(layer, roundi(center.x + p.x * k.x), roundi(center.y + p.y * k.y), 2, 1, DIRT[3])
+		for p in [Vector2(-34, -8), Vector2(30, -10), Vector2(-6, -18)]:
+			_box(layer, roundi(center.x + p.x * k.x), roundi(center.y + p.y * k.y), 1, 2, Color("6f9a49"))
+			_put(layer, roundi(center.x + p.x * k.x) + 1, roundi(center.y + p.y * k.y), Color("8fb85c"))
+	_stamp(dst, layer)
