@@ -215,7 +215,7 @@ func interact() -> void:
 		if recovery.refill_strips():
 			_chime(600)
 			_update_hud()
-			_toast("+2 tiras de teste. Use-as com cuidado.")
+			_toast("+%d tiras de teste. Use-as com cuidado." % RestorationTask.REFILL_STRIPS)
 	elif id == "valve":
 		_start_action("repair", object.position, _close_valve)
 	elif id.begins_with("barrier:"):
