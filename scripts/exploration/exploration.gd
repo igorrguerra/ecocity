@@ -103,6 +103,7 @@ var rain_time := 0.0
 var tint: CanvasModulate
 
 func _ready() -> void:
+	tree_exiting.connect(AudioManager.set_weather.bind("clear"))
 	AudioManager.play_music("clareira_firefly_night" if get_script().resource_path.ends_with("restoration.gd") else "vila_spring_morning")
 	AudioManager.set_calm(false)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -1476,6 +1477,7 @@ func world_tint() -> Color:
 
 func set_rain(on: bool) -> void:
 	rain_on = on
+	AudioManager.set_rain(on)
 
 func _draw_weather() -> void:
 	if rain_alpha <= 0:

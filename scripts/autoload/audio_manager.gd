@@ -1,4 +1,5 @@
 extends Node
+const RainAudio = preload("res://scripts/autoload/rain_audio.gd")
 ## Música independente do save da campanha. Dois players, fades lineares e loops importados.
 const TRACKS := {
 	"menu_evening_at_the_bar": "res://assets/audio/music/menu_evening_at_the_bar.ogg",
@@ -18,6 +19,17 @@ var active_player := 0
 var fading := false
 var fade: Tween
 var duck: Tween
+var ambience_volume := 0.7
+var rain_player: RainAudio
+var rain_filter: AudioEffectLowPassFilter
+var rain_effect_index := -1
+var weather := "clear"
+var rain_amount := 0.0
+var rain_target := 0.0
+var rain_speed := 0.8
+var rain_cutoff := 3600.0
+var rain_duck_db := -4.0
+var general_sound := true
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -32,9 +44,90 @@ func _ready() -> void:
 		player.volume_linear = 0.0
 		add_child(player)
 		players.append(player)
+	if AudioServer.get_bus_index("Ambience") < 0:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, "Ambience")
+		AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	var music_bus := AudioServer.get_bus_index("Music")
+	for index in AudioServer.get_bus_effect_count(music_bus):
+		if AudioServer.get_bus_effect(music_bus, index) is AudioEffectLowPassFilter:
+			rain_effect_index = index
+			rain_filter = AudioServer.get_bus_effect(music_bus, index)
+			break
+	if rain_filter == null:
+		rain_filter = AudioEffectLowPassFilter.new()
+		rain_effect_index = AudioServer.get_bus_effect_count(music_bus)
+		AudioServer.add_bus_effect(music_bus, rain_filter)
+	rain_player = RainAudio.new()
+	add_child(rain_player)
+	general_sound = GameState.sound_enabled
 	load_settings()
+	_apply_rain()
+
+func _process(delta: float) -> void:
+	if general_sound != GameState.sound_enabled:
+		general_sound = GameState.sound_enabled
+		_update_ambience_bus()
+		_sync_rain_player()
+	if rain_amount != rain_target:
+		rain_amount = move_toward(rain_amount, rain_target, rain_speed * delta)
+		_apply_rain()
+
+## Clima reutilizável: drizzle/rain/storm são presets de intensidade 0,3/0,65/1.
+## A música continua inteligível por padrão; cutscenes podem pedir cutoff=1200, duck=-8.
+func set_weather(kind: String, intensity := -1.0, fade_s := 1.25, cutoff_hz := 3600.0, music_db := -4.0, thunder := false) -> void:
+	if kind not in ["clear", "rain", "drizzle", "storm"]:
+		push_warning("Clima desconhecido: " + kind)
+		return
+	weather = kind
+	# Limpar o clima preserva o tratamento vigente até a intensidade chegar a zero.
+	if kind != "clear":
+		rain_cutoff = clampf(cutoff_hz, 600.0, 18000.0)
+		rain_duck_db = clampf(music_db, -16.0, 0.0)
+	rain_player.thunder_enabled = thunder
+	var presets := {"clear": 0.0, "drizzle": 0.3, "rain": 0.65, "storm": 1.0}
+	rain_target = 0.0 if kind == "clear" else clampf(float(presets[kind]) if intensity < 0.0 else intensity, 0.0, 1.0)
+	rain_speed = absf(rain_target - rain_amount) / maxf(0.01, fade_s)
+	if fade_s <= 0.0:
+		rain_amount = rain_target
+	_apply_rain()
+	_update_music()
+
+func set_rain(on: bool) -> void:
+	var destination := 1.0 if on else 0.0
+	set_weather("rain" if on else "clear", 1.0, absf(destination - rain_amount) / 0.8, 1200.0, -8.0)
+
+func _apply_rain() -> void:
+	var music_bus := AudioServer.get_bus_index("Music")
+	rain_filter.cutoff_hz = exp(lerpf(log(20000.0), log(rain_cutoff), rain_amount))
+	AudioServer.set_bus_effect_enabled(music_bus, rain_effect_index, rain_amount > 0.001)
+	rain_player.intensity = maxf(rain_amount, 0.05)
+	rain_player.volume_linear = rain_amount * 0.8
+	_sync_rain_player()
+	_update_bus(true)
+	if _target_track() != active_track:
+		_update_music()
+
+func _sync_rain_player() -> void:
+	if (rain_target > 0.0 or rain_amount > 0.0) and general_sound and ambience_volume > 0.0:
+		rain_player.start_rain()
+	else:
+		rain_player.stop_rain()
+
+func _update_ambience_bus() -> void:
+	var bus := AudioServer.get_bus_index("Ambience")
+	AudioServer.set_bus_volume_linear(bus, ambience_volume)
+	AudioServer.set_bus_mute(bus, not general_sound)
+
+func set_ambience_volume(value: float) -> void:
+	ambience_volume = clampf(value, 0.0, 1.0)
+	_update_ambience_bus()
+	_sync_rain_player()
+	_save_settings()
 
 func _exit_tree() -> void:
+	rain_player.stop_rain()
+	rain_player.stream = null
 	if fade != null and fade.is_valid():
 		fade.kill()
 	if duck != null and duck.is_valid():
@@ -64,7 +157,8 @@ func set_calm(value: bool) -> void:
 	_update_music()
 
 func _target_track() -> String:
-	return "vila_spring_morning_calm" if calm and current_id == "vila_spring_morning" else current_id
+	# Só a chuva que começou altera o arranjo; ligar/desligar no mesmo quadro é neutro.
+	return "vila_spring_morning_calm" if (calm or rain_amount > 0.0) and current_id == "vila_spring_morning" else current_id
 
 func _update_music() -> void:
 	_update_bus()
@@ -107,8 +201,10 @@ func _update_bus(immediate := false) -> void:
 	if bus < 0:
 		return
 	var target := music_volume if music_enabled else 0.0
-	if calm and current_id != "vila_spring_morning":
-		target *= db_to_linear(-6.0)
+	var reduction := -6.0 if calm and current_id != "vila_spring_morning" else 0.0
+	if current_id != "vila_spring_morning":
+		reduction = minf(reduction, rain_duck_db * rain_amount)
+	target *= db_to_linear(reduction)
 	if duck != null and duck.is_valid():
 		duck.kill()
 	if immediate:
@@ -122,13 +218,17 @@ func load_settings() -> void:
 	if config.load(settings_path) == OK:
 		music_volume = clampf(float(config.get_value("audio", "music_volume", 0.7)), 0.0, 1.0)
 		music_enabled = bool(config.get_value("audio", "music_enabled", true))
+		ambience_volume = clampf(float(config.get_value("audio", "ambience_volume", 0.7)), 0.0, 1.0)
 	_update_bus(true)
+	_update_ambience_bus()
+	_sync_rain_player()
 
 func _save_settings() -> void:
 	var config := ConfigFile.new()
 	config.load(settings_path)
 	config.set_value("audio", "music_volume", music_volume)
 	config.set_value("audio", "music_enabled", music_enabled)
+	config.set_value("audio", "ambience_volume", ambience_volume)
 	var error := config.save(settings_path)
 	if error != OK:
 		push_warning("Não foi possível salvar as preferências de música: %s" % error)
