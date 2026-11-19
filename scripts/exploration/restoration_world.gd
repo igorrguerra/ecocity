@@ -41,6 +41,86 @@ var pond_water: WaterSurface
 var wetland_water: WaterSurface
 var cistern_water: WaterSurface
 var tap_water: WaterSurface
+## Leitura (%) de cada estaca já coletada: {índice: leitura}. Define fita, selo e plaquinha.
+var sample_readings: Dictionary = {}
+
+## Estado visual da estaca: "pending" (não coletada), "clean" ou "dirty".
+static func stake_state(reading: int) -> String:
+	if reading < 0:
+		return "pending"
+	return "clean" if RestorationTask.is_clean(reading) else "dirty"
+
+## Estaca de medição: tronco de madeira com régua de nível, placa numerada pintada,
+## fita sinalizadora (amarela, verde ou laranja) e, depois da coleta, selo e plaquinha
+## pendurada com a leitura. `point` é o ponto de coleta; a estaca fica na beira d'água.
+static func draw_sample_stake(canvas: CanvasItem, point: Vector2, number: int, reading: int = -1) -> void:
+	var state := stake_state(reading)
+	var base := point + Vector2(16, 0)
+	var outline := Color("2f1d12")
+	# Sombra de contato e terra revolvida no pé.
+	canvas.draw_rect(Rect2(base + Vector2(-8, -1), Vector2(18, 4)), Color(0.12, 0.10, 0.06, 0.35))
+	canvas.draw_rect(Rect2(base + Vector2(-6, -2), Vector2(14, 2)), Color("6d5434"))
+	# Tronco (7 px), com luz à esquerda e veios.
+	var post := Rect2(base + Vector2(-3, -40), Vector2(7, 40))
+	canvas.draw_rect(post.grow(1), outline)
+	canvas.draw_rect(post, Color("8a5a33"))
+	canvas.draw_rect(Rect2(post.position, Vector2(2, post.size.y)), Color("b07a45"))
+	canvas.draw_rect(Rect2(post.position + Vector2(5, 0), Vector2(2, post.size.y)), Color("5c3a21"))
+	# Régua de nível d'água pintada na face do tronco (branco e vermelho).
+	for k in 5:
+		var y := base.y - 4 - k * 4
+		canvas.draw_rect(Rect2(base.x - 1, y - 3, 4, 3), Color("f4efe0") if k % 2 == 0 else Color("c4432f"))
+		canvas.draw_rect(Rect2(base.x + 3, y - 1, 2, 1), Color("2f1d12"))
+	# Fita sinalizadora amarrada abaixo da placa, com pontas ao vento.
+	var tape := {"pending": Color("f0c63c"), "clean": Color("5fae4c"), "dirty": Color("e2782e")}[state] as Color
+	var tape_y := base.y - 27
+	canvas.draw_rect(Rect2(base.x - 4, tape_y, 9, 4), tape)
+	canvas.draw_rect(Rect2(base.x - 4, tape_y, 9, 1), tape.lightened(0.3))
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(base.x + 5, tape_y), Vector2(base.x + 15, tape_y + 2), Vector2(base.x + 12, tape_y + 5), Vector2(base.x + 5, tape_y + 4)]), tape.darkened(0.12))
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(base.x + 5, tape_y + 2), Vector2(base.x + 13, tape_y + 8), Vector2(base.x + 9, tape_y + 9), Vector2(base.x + 5, tape_y + 4)]), tape)
+	if state == "pending":
+		for x in [base.x - 2, base.x + 2]:
+			canvas.draw_rect(Rect2(x, tape_y, 1, 4), Color("2f1d12"))
+	# Placa numerada no topo: tábua clara com número grande pintado.
+	var board := Rect2(base + Vector2(-10, -56), Vector2(21, 18))
+	canvas.draw_rect(board.grow(1), outline)
+	canvas.draw_rect(board, Color("ecdcae"))
+	canvas.draw_rect(Rect2(board.position, Vector2(board.size.x, 2)), Color("fbf2d9"))
+	canvas.draw_rect(Rect2(board.position + Vector2(0, board.size.y - 2), Vector2(board.size.x, 2)), Color("c9b07a"))
+	for nail in [board.position + Vector2(2, 2), board.position + Vector2(board.size.x - 4, 2)]:
+		canvas.draw_rect(Rect2(nail, Vector2(2, 2)), Color("6b5a44"))
+	var label := str(number)
+	var font_size := 16
+	var width := EcoTheme.DISPLAY.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var baseline := board.position.y + (board.size.y - EcoTheme.DISPLAY.get_height(font_size)) * 0.5 + EcoTheme.DISPLAY.get_ascent(font_size)
+	canvas.draw_string(EcoTheme.DISPLAY, Vector2(board.get_center().x - width * 0.5, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("24402f"))
+	if state == "pending":
+		return
+	# Selo da coleta no canto da placa (✓ verde ou ! laranja).
+	var seal := board.position + Vector2(board.size.x, 0)
+	canvas.draw_circle(seal, 5.5, outline)
+	canvas.draw_circle(seal, 4.5, tape)
+	if state == "clean":
+		canvas.draw_line(seal + Vector2(-2.5, 0), seal + Vector2(-0.5, 2), Color("fbf2d9"), 1.5)
+		canvas.draw_line(seal + Vector2(-0.5, 2), seal + Vector2(2.5, -2.5), Color("fbf2d9"), 1.5)
+	else:
+		canvas.draw_rect(Rect2(seal + Vector2(-0.5, -3), Vector2(1.5, 3.5)), Color("fbf2d9"))
+		canvas.draw_rect(Rect2(seal + Vector2(-0.5, 1.5), Vector2(1.5, 1.5)), Color("fbf2d9"))
+	# Plaquinha da leitura pendurada num prego, do lado da terra.
+	var text := "%d%%" % reading
+	var tag_font := 12
+	var tag_w := maxf(EcoTheme.DISPLAY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_font).x + 8, 26)
+	var nail_point := base + Vector2(-4, -22)
+	var tag := Rect2(Vector2(nail_point.x - tag_w - 2, nail_point.y + 3), Vector2(tag_w, 14))
+	canvas.draw_line(nail_point, tag.position + Vector2(tag_w * 0.3, 0), Color("4a2e1b"), 1)
+	canvas.draw_line(nail_point, tag.position + Vector2(tag_w * 0.7, 0), Color("4a2e1b"), 1)
+	canvas.draw_rect(Rect2(nail_point + Vector2(-1, -1), Vector2(2, 2)), Color("c9a24e"))
+	var paint := Color("d7efcf") if state == "clean" else Color("f6c7a4")
+	canvas.draw_rect(tag.grow(1), outline)
+	canvas.draw_rect(tag, paint)
+	canvas.draw_rect(Rect2(tag.position, Vector2(3, tag.size.y)), tape)
+	var tb := tag.position.y + (tag.size.y - EcoTheme.DISPLAY.get_height(tag_font)) * 0.5 + EcoTheme.DISPLAY.get_ascent(tag_font)
+	canvas.draw_string(EcoTheme.DISPLAY, Vector2(tag.position.x + 3, tb), text, HORIZONTAL_ALIGNMENT_CENTER, tag_w - 3, tag_font, Color("24402f") if state == "clean" else Color("6a2412"))
 
 func _init() -> void:
 	props.clear()
@@ -276,12 +356,9 @@ func _draw_water_overlay() -> void:
 	canvas.draw_rect(Rect2(pipe + Vector2(28, -13), Vector2(8, 18)), Color("4a4842"))
 	canvas.draw_circle(pipe + Vector2(-30, -16), 7, Color("4e9a6a") if valve_closed else Color("b0583f"))
 	canvas.draw_line(pipe + Vector2(-36, -16), pipe + Vector2(-24, -16), Color("e8dcae"), 2)
-	# Pontos de coleta: estacas numeradas na margem oeste.
+	# Pontos de coleta: estacas de medição numeradas na margem oeste.
 	for i in RestorationTask.SAMPLE_Y.size():
-		var point := Vector2(SAMPLE_X, RestorationTask.SAMPLE_Y[i])
-		canvas.draw_rect(Rect2(point + Vector2(14, -26), Vector2(4, 26)), Color("8b6b47"))
-		canvas.draw_rect(Rect2(point + Vector2(8, -34), Vector2(16, 10)), Color("e8dcae"))
-		canvas.draw_string(EcoTheme.FONT, point + Vector2(11, -25), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("34503f"))
+		draw_sample_stake(canvas, Vector2(SAMPLE_X, RestorationTask.SAMPLE_Y[i]), i + 1, int(sample_readings.get(i, -1)))
 	# Barreiras absorventes: boias amarelas atravessando o córrego.
 	for i in barriers_placed:
 		var y: float = BARRIER_POINTS[i].y

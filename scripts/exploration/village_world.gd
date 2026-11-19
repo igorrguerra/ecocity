@@ -290,25 +290,68 @@ func _flower(point: Vector2, color: Color) -> void:
 func _sign(point: Vector2, title: String, canvas: CanvasItem = null) -> void:
 	if canvas == null:
 		canvas = self
+	# Placa de madeira pixel-art: duas tábuas com veios, moldura, pregos, postes com
+	# sombra de contato, seta entalhada (quando o texto tem → ou ←) e letreiro claro
+	# com contorno escuro. Mesma área de antes (ver Exploration.sign_board).
+	var arrow := 1 if title.contains("→") else -1 if title.contains("←") else 0
+	var text := title.replace("→", "").replace("←", "").strip_edges()
+	var arrow_space := 14.0 if arrow != 0 else 0.0
 	var font_size := 12
-	var text_width := EcoTheme.DISPLAY.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	while text_width > 94 and font_size > 8:
+	var text_width := EcoTheme.DISPLAY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	while text_width > 92 - arrow_space and font_size > 8:
 		font_size -= 1
-		text_width = EcoTheme.DISPLAY.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var width := clampf(text_width + 16, 60, 110)
-	var left := point + Vector2((104.0 - width) * 0.5, -10)
-	CharacterArt.draw_shadow(canvas, point + Vector2(52, 16))
-	for x in [15.0, 89.0]:
-		var post := left + Vector2(width * x / 104.0, 15)
-		canvas.draw_rect(Rect2(post, Vector2(5, 15)), Color("755438"))
-		canvas.draw_rect(Rect2(post, Vector2(2, 14)), Color("9e754a"))
-	canvas.draw_style_box(EcoTheme.panel(Color("554237"), 4), Rect2(left + Vector2(0, 2), Vector2(width, 23)))
-	canvas.draw_style_box(EcoTheme.panel(Color("35594a"), 4), Rect2(left, Vector2(width, 22)))
-	canvas.draw_line(left + Vector2(5, 2), left + Vector2(width - 5, 2), Color("79927a"), 1)
-	for x in [5.0, width - 5.0]:
-		canvas.draw_rect(Rect2(left + Vector2(x, 10), Vector2(2, 2)), Color("d2aa6e"))
-	var baseline := (22.0 - EcoTheme.DISPLAY.get_height(font_size)) * 0.5 + EcoTheme.DISPLAY.get_ascent(font_size)
-	canvas.draw_string(EcoTheme.DISPLAY, left + Vector2((width - text_width) * 0.5, baseline), title, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("f7ebcb"))
+		text_width = EcoTheme.DISPLAY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var width := clampf(text_width + 18 + arrow_space, 60, 110)
+	var height := 24.0
+	var left := point + Vector2((104.0 - width) * 0.5, -11)
+	var outline := EcoTheme.WOOD_OUTLINE
+	# Postes fincados, com sombra de contato no chão.
+	CharacterArt.draw_shadow(canvas, point + Vector2(52, 17))
+	for x in [width * 0.18, width * 0.82 - 5.0]:
+		var post := Rect2(left + Vector2(x, height - 2), Vector2(5, 33 - height))
+		canvas.draw_rect(Rect2(post.position.x - 2, post.end.y - 1, 9, 3), Color(0.10, 0.08, 0.05, 0.35))
+		canvas.draw_rect(post.grow(1), outline)
+		canvas.draw_rect(post, EcoTheme.WOOD_SHADOW)
+		canvas.draw_rect(Rect2(post.position, Vector2(2, post.size.y)), EcoTheme.WOOD)
+	# Moldura escura e tábuas.
+	var board := Rect2(left, Vector2(width, height))
+	canvas.draw_rect(board.grow(1), outline)
+	canvas.draw_rect(board, EcoTheme.WOOD_SHADOW)
+	var inner := board.grow(-2)
+	var seam := inner.position.y + floorf(inner.size.y * 0.5)
+	canvas.draw_rect(inner, EcoTheme.WOOD)
+	canvas.draw_rect(Rect2(inner.position, Vector2(inner.size.x, 1)), EcoTheme.WOOD_HIGHLIGHT)
+	canvas.draw_rect(Rect2(inner.position.x, seam, inner.size.x, 1), EcoTheme.WOOD_OUTLINE.lerp(EcoTheme.WOOD_SHADOW, 0.5))
+	canvas.draw_rect(Rect2(inner.position.x, seam + 1, inner.size.x, 1), EcoTheme.WOOD_LIGHT)
+	# Veios determinísticos (mesmo desenho a cada redraw).
+	var seed := absi(hash(title))
+	for k in 7:
+		var gx := inner.position.x + 3 + float((seed >> k) % int(maxf(inner.size.x - 18, 1)))
+		var gy := inner.position.y + 3 + (k % 2) * floorf(inner.size.y * 0.5) + float((seed >> (k + 3)) % 5)
+		canvas.draw_rect(Rect2(gx, gy, 6 + (k * 3) % 9, 1), EcoTheme.WOOD_GRAIN)
+	canvas.draw_rect(Rect2(inner.position.x, inner.end.y - 1, inner.size.x, 1), EcoTheme.WOOD_GRAIN)
+	# Pregos de latão nos cantos.
+	for nail in [inner.position + Vector2(1, 1), Vector2(inner.end.x - 3, inner.position.y + 1), Vector2(inner.position.x + 1, inner.end.y - 3), inner.end - Vector2(3, 3)]:
+		canvas.draw_rect(Rect2(nail, Vector2(2, 2)), EcoTheme.BRASS)
+		canvas.draw_rect(Rect2(nail, Vector2(1, 1)), EcoTheme.BRASS_LIGHT)
+	# Seta entalhada na ponta indicada: sulco escuro com luz na borda de baixo.
+	var text_left := inner.position.x + (inner.size.x - arrow_space - text_width) * 0.5
+	if arrow != 0:
+		var tip_x := inner.end.x - 4.0 if arrow > 0 else inner.position.x + 4.0
+		var cy := inner.get_center().y
+		var back := tip_x - 10.0 * arrow
+		var shape := PackedVector2Array([Vector2(back, cy - 1.5), Vector2(tip_x - 5.0 * arrow, cy - 1.5), Vector2(tip_x - 5.0 * arrow, cy - 4.5), Vector2(tip_x, cy), Vector2(tip_x - 5.0 * arrow, cy + 4.5), Vector2(tip_x - 5.0 * arrow, cy + 1.5), Vector2(back, cy + 1.5)])
+		var lit := PackedVector2Array()
+		for v in shape: lit.append(v + Vector2(0, 1))
+		canvas.draw_colored_polygon(lit, EcoTheme.WOOD_HIGHLIGHT)
+		canvas.draw_colored_polygon(shape, Color("3b2415"))
+		if arrow < 0:
+			text_left += arrow_space
+	# Letreiro pintado: claro, com contorno escuro para ler sobre a madeira.
+	var baseline := inner.position.y + (inner.size.y - EcoTheme.DISPLAY.get_height(font_size)) * 0.5 + EcoTheme.DISPLAY.get_ascent(font_size)
+	var at := Vector2(roundf(text_left), roundf(baseline))
+	canvas.draw_string_outline(EcoTheme.DISPLAY, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 3, outline)
+	canvas.draw_string(EcoTheme.DISPLAY, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("fbefcf"))
 
 func _bench(point: Vector2, canvas: CanvasItem = null) -> void:
 	if canvas == null:
