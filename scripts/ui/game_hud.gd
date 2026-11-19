@@ -341,10 +341,11 @@ func _build_interaction() -> void:
 	row.add_child(context_label)
 	interaction.visible = false
 	interaction.draw.connect(func() -> void:
-		# Ponta do balão apontando para o jogador, acima.
+		# Ponta do balão apontando para baixo, para a cabeça do jogador.
 		var c := floorf(interaction.size.x * 0.5)
-		interaction.draw_colored_polygon(PackedVector2Array([Vector2(c - 9, 2), Vector2(c + 9, 2), Vector2(c, -8)]), EcoTheme.WOOD_OUTLINE)
-		interaction.draw_colored_polygon(PackedVector2Array([Vector2(c - 6, 3), Vector2(c + 6, 3), Vector2(c, -4)]), EcoTheme.PARCHMENT_PAGE))
+		var b := interaction.size.y
+		interaction.draw_colored_polygon(PackedVector2Array([Vector2(c - 9, b - 2), Vector2(c + 9, b - 2), Vector2(c, b + 8)]), EcoTheme.WOOD_OUTLINE)
+		interaction.draw_colored_polygon(PackedVector2Array([Vector2(c - 6, b - 5), Vector2(c + 6, b - 5), Vector2(c, b + 3)]), EcoTheme.PARCHMENT_PAGE))
 
 static func balloon_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -448,11 +449,15 @@ func _process(delta: float) -> void:
 	hints.visible = hints_alpha > 0.01
 	hints.size = hints.get_combined_minimum_size()
 	hints.position = Vector2(MARGIN, view.y - MARGIN - hints.size.y)
-	# Balão de interação no rodapé, centralizado e acima da faixa das dicas.
+	# Balão de interação: tampa E + ação próxima.
 	interaction.visible = interaction_allowed and context_label.text != ""
 	if interaction.visible:
 		interaction.size = interaction.get_combined_minimum_size()
-		interaction.position = Vector2(floorf((view.x - interaction.size.x) * 0.5), view.y - MARGIN - 6 - interaction.size.y)
+		# Acima da cabeça do jogador (onde ficava o aviso "E"), sem cobrir placas do chão.
+		var canvas := get_viewport().get_canvas_transform()
+		var head: Vector2 = canvas * ((host.player_position as Vector2) + Vector2(0, -56))
+		var at := Vector2(floorf(head.x - interaction.size.x * 0.5), floorf(head.y - 10 - interaction.size.y))
+		interaction.position = Vector2(clampf(at.x, MARGIN, view.x - MARGIN - interaction.size.x), clampf(at.y, MARGIN, view.y - MARGIN - interaction.size.y))
 	# Toast no topo, entre o painel de missão e os botões.
 	var showing := toast_label.visible and toast_label.text != ""
 	if showing and toast_label.text != last_toast:
