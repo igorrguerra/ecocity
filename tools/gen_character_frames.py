@@ -11,7 +11,7 @@ Saídas (células 32×48, pé em (16, 47)):
   assets/art/player_walk8.png              5 colunas × 8 linhas
   assets/art/player_walk8_sem_mochila.png  idem, sem a mochila
   assets/art/lia_walk8.png                 idem para a Lia
-  assets/art/player_actions.png            11 colunas × 4 linhas
+  assets/art/player_actions.png            21 colunas × 4 linhas
   assets/art/player_actions_sem_mochila.png
   assets/art/player_actions_hands.json     ponto da mão de cada quadro de ação
 Layout documentado em docs/animacao-personagens.md.
@@ -33,7 +33,9 @@ T = (0, 0, 0, 0)
 # Linhas das planilhas: as quatro primeiras repetem a ordem da planilha antiga.
 DIRS = ["down", "left", "right", "up", "down_left", "down_right", "up_left", "up_right"]
 ACTION_COLUMNS = ["pickup_0", "pickup_1", "pickup_2", "pickup_3", "tool_0", "tool_1", "tool_2",
-                  "water_0", "water_1", "kneel_0", "kneel_1"]
+                  "water_0", "water_1", "kneel_0", "kneel_1",
+                  "squat_0", "squat_1", "reel_0", "reel_1", "turn_0", "turn_1", "saw_0", "saw_1",
+                  "reach_0", "dig_foot"]
 
 
 def hexc(value: str) -> tuple:
@@ -431,6 +433,32 @@ SIDE_POSES = {
                 "legs": [((14, 42), (11, 45), (7, 45)), ((16, 42), (21, 41), (21, 45))]},
     "kneel_1": {"bend": 4, "drop": 8, "lean": 3, "arm": ((18, 33), (22, 39), (25, 44)),
                 "legs": [((14, 43), (11, 45), (7, 45)), ((16, 43), (21, 42), (21, 45))]},
+    # Agachado com as mãos à altura do peito (prancheta, frasco, regador no chão).
+    "squat_0": {"bend": 2, "drop": 6, "lean": 2, "arm": ((17, 31), (19, 37), (22, 34)),
+                "legs": [((14, 41), (14, 44), (10, 45)), ((16, 41), (21, 41), (19, 45))]},
+    "squat_1": {"bend": 2, "drop": 6, "lean": 2, "arm": ((17, 31), (20, 37), (23, 36)),
+                "legs": [((14, 41), (14, 44), (10, 45)), ((16, 41), (21, 41), (19, 45))]},
+    # Enrolar mangueira / girar chave: a mão percorre um círculo à frente do joelho.
+    "reel_0": {"bend": 3, "drop": 5, "lean": 2, "arm": ((17, 30), (21, 33), (24, 33)),
+               "legs": [((14, 40), (15, 43), (11, 45)), ((16, 40), (21, 41), (19, 45))]},
+    "reel_1": {"bend": 3, "drop": 5, "lean": 2, "arm": ((17, 30), (19, 36), (22, 39)),
+               "legs": [((14, 40), (15, 43), (11, 45)), ((16, 40), (21, 41), (19, 45))]},
+    # Girar o volante do registro: mão no alto / embaixo do aro.
+    "turn_0": {"bend": 1, "drop": 1, "lean": 1, "arm": ((16, 27), (19, 31), (23, 27)),
+               "legs": [((14, 37), (12, 41), (11, 45)), ((16, 37), (19, 41), (20, 45))]},
+    "turn_1": {"bend": 2, "drop": 2, "lean": 1, "arm": ((16, 28), (19, 33), (23, 33)),
+               "legs": [((14, 38), (12, 41), (11, 45)), ((16, 38), (19, 41), (20, 45))]},
+    # Serrar na bancada: braço estendido / recolhido.
+    "saw_0": {"bend": 2, "drop": 1, "lean": 1, "arm": ((16, 27), (20, 31), (25, 31)),
+              "legs": [((14, 37), (12, 41), (11, 45)), ((16, 37), (19, 41), (20, 45))]},
+    "saw_1": {"bend": 1, "drop": 1, "lean": 0, "arm": ((16, 27), (16, 32), (20, 32)),
+              "legs": [((14, 37), (12, 41), (11, 45)), ((16, 37), (19, 41), (20, 45))]},
+    # Ajoelhado, braços estendidos à frente (encaixar a barreira / mergulhar o frasco).
+    "reach_0": {"bend": 5, "drop": 8, "lean": 3, "arm": ((18, 33), (23, 37), (28, 40)),
+                "legs": [((14, 43), (11, 45), (7, 45)), ((16, 43), (21, 42), (21, 45))]},
+    # Pé da frente sobre a lâmina da pá, mãos no cabo.
+    "dig_foot": {"drop": 0, "lean": 0, "arm": ((15, 26), (18, 30), (21, 27)),
+                 "legs": [((14, 36), (13, 41), (12, 45)), ((16, 36), (20, 38), (22, 41))]},
 }
 FRONT_POSES = {
     "pickup_0": {"drop": 2, "arms": [((9, 27), (9, 32), (11, 37)), ((22, 27), (22, 32), (20, 37))],
@@ -455,6 +483,26 @@ FRONT_POSES = {
                 "legs": [((13, 43), (10, 45), (11, 45)), ((18, 43), (22, 42), (20, 45))]},
     "kneel_1": {"drop": 8, "arms": [((9, 33), (10, 39), (14, 44)), ((22, 33), (21, 39), (17, 44))],
                 "legs": [((13, 44), (10, 45), (11, 45)), ((18, 44), (22, 43), (20, 45))]},
+    "squat_0": {"drop": 6, "arms": [((9, 31), (9, 37), (13, 36)), ((22, 31), (22, 37), (18, 36))],
+                "legs": [((13, 42), (9, 43), (11, 45)), ((18, 42), (22, 43), (20, 45))]},
+    "squat_1": {"drop": 6, "arms": [((9, 31), (9, 37), (13, 37)), ((22, 31), (21, 36), (17, 38))],
+                "legs": [((13, 42), (9, 43), (11, 45)), ((18, 42), (22, 43), (20, 45))]},
+    "reel_0": {"drop": 5, "arms": [((9, 30), (8, 35), (12, 36)), ((22, 30), (23, 36), (19, 40))],
+               "legs": [((13, 41), (9, 43), (11, 45)), ((18, 41), (22, 43), (20, 45))]},
+    "reel_1": {"drop": 5, "arms": [((9, 30), (8, 36), (12, 40)), ((22, 30), (23, 35), (19, 36))],
+               "legs": [((13, 41), (9, 43), (11, 45)), ((18, 41), (22, 43), (20, 45))]},
+    "turn_0": {"drop": 1, "arms": [((9, 26), (9, 31), (12, 29)), ((22, 26), (23, 31), (19, 33))],
+               "legs": [((13, 37), (12, 41), (11, 45)), ((18, 37), (19, 41), (20, 45))]},
+    "turn_1": {"drop": 1, "arms": [((9, 26), (8, 31), (12, 33)), ((22, 26), (23, 30), (19, 29))],
+               "legs": [((13, 37), (12, 41), (11, 45)), ((18, 37), (19, 41), (20, 45))]},
+    "saw_0": {"drop": 1, "arms": [((9, 26), (10, 31), (15, 35)), ((22, 26), (22, 31), (17, 35))],
+              "legs": [((13, 37), (12, 41), (11, 45)), ((18, 37), (19, 41), (20, 45))]},
+    "saw_1": {"drop": 1, "arms": [((9, 26), (9, 30), (14, 31)), ((22, 26), (22, 30), (17, 31))],
+              "legs": [((13, 37), (12, 41), (11, 45)), ((18, 37), (19, 41), (20, 45))]},
+    "reach_0": {"drop": 8, "arms": [((9, 33), (7, 38), (10, 43)), ((22, 33), (24, 38), (21, 43))],
+                "legs": [((13, 44), (10, 45), (11, 45)), ((18, 44), (22, 43), (20, 45))]},
+    "dig_foot": {"drop": 0, "arms": [((9, 25), (12, 29), (15, 28)), ((22, 25), (21, 29), (17, 27))],
+                 "legs": [((13, 36), (12, 41), (12, 45)), ((18, 36), (20, 39), (20, 42))]},
 }
 
 
@@ -491,7 +539,7 @@ def compose_front(torso: Image.Image, pose: dict, pal: dict, back: bool) -> tupl
 
 
 def action_sheet(frames: dict) -> tuple:
-    """Planilha 11 colunas × 4 linhas (baixo, esquerda, direita, cima) e pontos de mão."""
+    """Planilha 21 colunas × 4 linhas (baixo, esquerda, direita, cima) e pontos de mão."""
     front = front_torso(frames[0, 1])
     back = back_torso(frames[3, 1])
     side = side_torso(frames[2, 1])
