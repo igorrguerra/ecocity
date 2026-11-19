@@ -393,11 +393,56 @@ func _choose_seed(index: int) -> void:
 	for child in modal_column.get_children():
 		if child is Button:
 			child.custom_minimum_size.y = 36
+			if child.text in RestorationTask.SPECIES:
+				_add_seed_icon(child, child.text)
+
+const SEED_ICON_HEIGHT := 50.0
+const SEED_ICON_SCALE := 1.0
+
+## Ícone da muda (mesmo desenho do canteiro) à esquerda do botão da espécie.
+func _add_seed_icon(button: Button, species: String) -> void:
+	button.custom_minimum_size.y = SEED_ICON_HEIGHT
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style := button.get_theme_stylebox(state).duplicate() as StyleBox
+		style.content_margin_left = 64
+		button.add_theme_stylebox_override(state, style)
+	var icon := Control.new()
+	icon.name = "SeedIcon"
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.position = Vector2(32, SEED_ICON_HEIGHT - 5)
+	icon.draw.connect(func() -> void:
+		icon.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * SEED_ICON_SCALE)
+		WorldProps.draw_seedling(icon, species, "recovered", 0.67, 0)
+		icon.draw_set_transform(Vector2.ZERO))
+	button.add_child(icon)
+
+func _seed_button(species: String) -> Button:
+	if not is_instance_valid(modal_column):
+		return null
+	for child in modal_column.get_children():
+		if child is Button and child.text == species:
+			return child
+	return null
 
 func _select_seed(index: int, species: String) -> void:
+	var button := _seed_button(species)
 	if species != RestorationTask.SPECIES[index]:
-		modal_body.text = "Escolha incompatível. Este canteiro é: " + RestorationTask.SOILS[index] + ".\nIpê: seco. Ingá: úmido. Embaúba: degradado. Aroeira: pedregoso."
+		# Erro: botão vermelho com X, card treme, explicação em vermelho; a muda não é gasta.
+		if is_instance_valid(modal_body):
+			modal_body.text = "Escolha incompatível. Este canteiro é: " + RestorationTask.SOILS[index] + ".\nIpê: seco. Ingá: úmido. Embaúba: degradado. Aroeira: pedregoso."
+			modal_body.add_theme_color_override("font_color", EcoTheme.ERROR_INK)
+		if button != null:
+			EcoTheme.flag_button(button, false, 1.0)
+		if is_instance_valid(modal):
+			EcoTheme.shake(modal.get_child(1), 8.0, 0.35)
+		_chime(196)
 		return
+	# Acerto: destaque verde no botão enquanto o modal se fecha e o plantio começa.
+	if button != null:
+		EcoTheme.flag_button(button, true, 0.6)
+	_chime(784)
 	_close_modal()
 	_start_action("plant", RestorationWorld.GARDENS[index], _sow_bed.bind(index, species))
 
