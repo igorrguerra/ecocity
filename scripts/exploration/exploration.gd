@@ -465,6 +465,11 @@ func objective_targets() -> Array:
 		if wanted.has(option.id):
 			var style := _objective_style(option.id)
 			targets.append({"id": option.id, "position": option.position, "anchor": option.position + style.get("anchor", Vector2.ZERO), "icon": style.icon})
+	# Dentro da oficina com o próximo objetivo lá fora: aponta para a saída (capacho).
+	if targets.is_empty() and not wanted.is_empty() and inside_workshop:
+		for option in _current_candidates():
+			if option.id == "workshop_exit":
+				targets.append({"id": option.id, "position": option.position, "anchor": option.position, "icon": "flag"})
 	return targets
 
 ## Alvo pendente mais próximo do jogador ({} quando não há objetivo no mapa).
