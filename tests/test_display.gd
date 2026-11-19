@@ -85,7 +85,9 @@ func run() -> void:
 	await process_frame
 	check(scene.planner.selected.has(0) and scene.planner.selected.has(1), "cliques reais selecionam os dois trechos do desvio")
 	scene.planner._test()
-	await create_timer(4.0).timeout
+	for i in 50:
+		if scene.planner.approved: break
+		await create_timer(0.2).timeout
 	check(scene.planner.approved, "carrinho percorre caminho durante a simulação gráfica")
 	key(KEY_F11)
 	key(KEY_F11, false)

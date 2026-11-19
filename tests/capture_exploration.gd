@@ -46,7 +46,7 @@ func run() -> void:
 	scene.planner._toggle(1)
 	await shot("planner")
 	scene.planner._test()
-	for i in 120:
+	for i in 200:
 		scene.planner._process(0.05)
 	await shot("tested")
 	scene.planner._apply()

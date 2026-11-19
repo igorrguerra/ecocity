@@ -51,6 +51,22 @@ A ponte caída deixou ruínas no mesmo trecho onde a nova é construída (`Villa
 
 Capturas em `docs/previews/apoios/`, geradas por `tests/capture_apoios.gd` (sufixo `-antes` = pontos e postes antigos).
 
+### Painel do rio: a maquete da passagem
+
+O desafio do painel (`scripts/exploration/route_planner.gd`) é uma maquete em pixel art sobre uma base de madeira: grama com textura, clareiras de terra batida nos apoios, rio com margem orgânica, areia, seixos, juncos e vitórias-régias, e árvores no mesmo desenho das árvores da vila. A partida é uma placa com bandeirinha, o viveiro é uma placa com uma mudinha, e os apoios intermediários (N, T, B, C) são estacas com a letra.
+
+- **Trecho vazio:** trilha de terra pisada, linha de giz tracejada e estacas com corda.
+- **Trecho escolhido:** passarela de tábuas transversais com pregos, vigas e sombra. Cada tábua tem um tom de madeira levemente diferente. Sobre o rio, a passarela vira ponte, com pilares e corrimão.
+- **Selo do trecho:** a pilha de tábuas com o número mostra o custo, e o escudo verde (R3) ou vermelho (R1) mostra a resistência. As árvores que o atalho derrubaria aparecem com um X vermelho discreto, que fica mais forte quando o trecho está escolhido ou sob o mouse. O trecho sob o mouse ganha um destaque dourado.
+- **Teste animado:** ao clicar em **Testar carrinho**, o jogador sai da partida e monta cada trecho do caminho tábua por tábua. Ele anda (com a próxima tábua debaixo do braço), ajoelha (`kneel_0 → kneel_1`), a tábua aparece com um pouco de poeira e ele martela (`tool_0 → tool_2`, com martelo na mão de `ACTION_HANDS`). Com o trecho montado, ele sai da passarela e a Lia empurra o carrinho de mudas (madeira, dois caixotes de mudas e rodas que giram) até o fim do trecho. Depois o jogador monta o próximo.
+  - **Resistência insuficiente:** no meio do primeiro trecho fraco, a tábua range, racha e cede. O carrinho afunda e balança, voam lascas e o ponto fica marcado com um anel vermelho e a placa "Cedeu! R1 < 3". O jogador não monta nada depois desse ponto. Se o trecho fraco estiver fora do caminho mais barato, o teste vai até ele.
+  - **Caminho aprovado:** o carrinho chega ao viveiro com uma chuva de folhinhas, e o jogador comemora.
+  - O teste leva cerca de 6 s no ritmo normal. O botão **Ritmo do teste** alterna para "rápido" (2×), e Esc, Enter ou um clique pulam a animação. Fora do teste, Esc continua voltando à vila.
+- **Regras e mensagens:** não mudaram. Continuam em `FirstTask.evaluate` (rotas, custos, resistência mínima 3, árvores e limite de tábuas), e as mensagens de Carlos são as mesmas. O atalho que corta árvores, o caminho desconectado e o excesso de tábuas são reprovados na hora, sem animação. Só a reprovação por resistência é animada, e a mensagem dela aparece ao final (ou ao pular). Testar continua sem gastar tábuas.
+- **Desempenho:** o terreno é pintado uma única vez numa textura em meia resolução, desenhada em 2× e compartilhada entre aberturas. O fundo fica numa camada própria que nunca é redesenhada. As passarelas, selos e placas só são redesenhados quando o projeto muda ou quando uma tábua entra. A cada quadro, apenas os personagens, o carrinho e as partículas são redesenhados, e a animação para quando termina.
+
+Os testes ficam em `tests/test_exploration.gd` (`planner_animation_checks`): ordem das tábuas, carrinho esperando o trecho ficar pronto, trecho fraco correto, pular com o mesmo resultado, regras e mensagens inalteradas e fundo pintado uma vez. As capturas ficam em `docs/previews/minigame-ponte/` (antes e depois, em 1280×720 e 960×540) e são geradas por `tests/capture_minigame_ponte.gd`.
+
 ### Interior da Oficina comunitária
 
 O portão da oficina (`VillageWorld.HOUSES[1]`) tem a interação **Entrar na oficina** em qualquer etapa. Um fade curto leva a um cômodo único em 3/4 (`scripts/exploration/workshop_interior.gd`): parede alta de tábuas, piso de madeira com entrada de tijolos, janela com feixe de luz, lampião, bancada com morsa e serragem, painel de ferramentas com silhuetas pintadas, prateleiras com latas e potes, armário, barril, balde, caixotes, cavalete com tábua e serrote, rolo de corda, vassoura, sacos de areia, tapete de entrada e capacho. Toda a arte é original, desenhada por código.
