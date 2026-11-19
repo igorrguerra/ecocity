@@ -95,7 +95,7 @@ Todas as janelas do menu principal usam a mesma moldura da pausa (`EcoTheme.wood
 
 **Opções** é um único componente (`scripts/ui/options_panel.gd`), usado tanto na janela do menu quanto na aba Opções da pausa. Ele tem duas seções:
 
-- **Áudio:** interruptor de madeira **Música**; slider **Volume da música** (trilho entalhado, preenchimento verde-folha, pino de latão, valor em %, ←/→ de 5 em 5); interruptor **Efeitos sonoros**. Este último controla `GameState.sound_enabled`, que liga e desliga os sons de interface e de interação; não é um mudo geral.
+- **Áudio:** interruptor de madeira **Música**; sliders **Volume da música** e **Volume do ambiente** (trilho entalhado, preenchimento verde-folha, pino de latão, valor em %, ←/→ de 5 em 5); interruptor **Efeitos sonoros**. Este último controla `GameState.sound_enabled`, que liga e desliga os sons de interface, de interação e de ambiente; não é um mudo geral.
 - **Tela:** interruptor **Tela cheia**, que acompanha o estado real da janela, inclusive quando F11 ou Alt+Enter mudam o modo.
 
 **Como jogar** reutiliza a tabela de teclas da aba Controles (`PauseMenu.controls_table`). **Créditos** se divide nas seções Jogo, Arte e Fonte, com a música num cartão em destaque. As capturas antes/depois estão em `docs/previews/menu-principal/` e saem de `tests/capture_main_menu.gd`.
@@ -165,7 +165,7 @@ Licenças, durações, preparação do loop do menu e validação: [créditos mu
 
 ### Clima e ambiência (também para a Fase 3)
 
-A chuva é sintetizada continuamente pelo jogo, sem gravações ou downloads: ruído colorido estéreo, respingos e pingos graves, com variação lenta aleatória. Não há um loop curto que se repete. **Volume do ambiente** nas Opções ajusta o bus Ambience e fica salvo em `user://settings.cfg`; o controle geral **Som** também silencia a ambiência. Música e ambiente têm volumes independentes.
+A chuva é sintetizada continuamente pelo jogo, sem gravações ou downloads: ruído colorido estéreo, respingos e pingos graves, com variação lenta aleatória. Não há um loop curto que se repete. **Volume do ambiente** no OptionsPanel compartilhado ajusta o bus Ambience e fica salvo em `user://settings.cfg`; o interruptor **Efeitos sonoros** também silencia a ambiência. Música e ambiente têm volumes independentes.
 
 Uma cena futura pode manter chuva durante a fase inteira:
 

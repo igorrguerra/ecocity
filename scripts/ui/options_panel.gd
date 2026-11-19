@@ -6,6 +6,8 @@ extends VBoxContainer
 var music_switch: Button
 var music_slider: HSlider
 var music_percent: Label
+var ambience_slider: HSlider
+var ambience_percent: Label
 var effects_switch: Button
 var fullscreen_switch: Button
 var save_effects := true
@@ -46,10 +48,23 @@ func _build() -> void:
 	music_percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	volume.add_child(music_percent)
 	add_child(EcoTheme.option_row("Volume da música", volume, "← → ajustam de 5 em 5"))
+	var ambience := HBoxContainer.new()
+	ambience.add_theme_constant_override("separation", 10)
+	ambience_slider = EcoTheme.wood_slider(roundf(audio.ambience_volume * 100))
+	ambience_slider.name = "AmbienceVolume"
+	ambience_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ambience_slider.value_changed.connect(_on_ambience_volume)
+	ambience.add_child(ambience_slider)
+	ambience_percent = EcoTheme.label("", 18, EcoTheme.BROWN_INK)
+	ambience_percent.add_theme_font_override("font", EcoTheme.DISPLAY)
+	ambience_percent.custom_minimum_size.x = 52
+	ambience_percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ambience.add_child(ambience_percent)
+	add_child(EcoTheme.option_row("Volume do ambiente", ambience, "Chuva e sons do clima"))
 	effects_switch = EcoTheme.wood_switch(_game().sound_enabled)
 	effects_switch.name = "SoundEffects"
 	effects_switch.pressed.connect(_toggle_effects)
-	add_child(EcoTheme.option_row("Efeitos sonoros", effects_switch, "Sons de interface e de interação"))
+	add_child(EcoTheme.option_row("Efeitos sonoros", effects_switch, "Interface, interação e ambiente"))
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 4
 	add_child(gap)
@@ -66,6 +81,8 @@ func refresh() -> void:
 	EcoTheme.set_switch(music_switch, audio.music_enabled)
 	music_slider.set_value_no_signal(roundf(audio.music_volume * 100))
 	music_percent.text = "%d%%" % roundi(music_slider.value)
+	ambience_slider.set_value_no_signal(roundf(audio.ambience_volume * 100))
+	ambience_percent.text = "%d%%" % roundi(ambience_slider.value)
 	EcoTheme.set_switch(effects_switch, _game().sound_enabled)
 	EcoTheme.set_switch(fullscreen_switch, is_fullscreen())
 
@@ -86,6 +103,10 @@ func _on_volume(value: float) -> void:
 	_audio().set_music_volume(value / 100.0)
 	music_percent.text = "%d%%" % roundi(value)
 
+func _on_ambience_volume(value: float) -> void:
+	_audio().set_ambience_volume(value / 100.0)
+	ambience_percent.text = "%d%%" % roundi(value)
+
 func _toggle_effects() -> void:
 	var game := _game()
 	game.sound_enabled = not game.sound_enabled
@@ -102,7 +123,8 @@ func first_control() -> Control:
 
 ## ←/→ no slider em foco ajustam de 5 em 5. Devolve true quando a tecla foi usada.
 func handle_key(event: InputEventKey) -> bool:
-	if music_slider != null and music_slider.has_focus() and event.keycode in [KEY_LEFT, KEY_RIGHT]:
-		music_slider.value += -music_slider.step if event.keycode == KEY_LEFT else music_slider.step
-		return true
+	for slider in [music_slider, ambience_slider]:
+		if slider != null and slider.has_focus() and event.keycode in [KEY_LEFT, KEY_RIGHT]:
+			slider.value += -slider.step if event.keycode == KEY_LEFT else slider.step
+			return true
 	return false

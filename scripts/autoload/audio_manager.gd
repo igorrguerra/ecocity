@@ -69,7 +69,7 @@ func _process(delta: float) -> void:
 		general_sound = GameState.sound_enabled
 		_update_ambience_bus()
 		_sync_rain_player()
-	if not is_equal_approx(rain_amount, rain_target):
+	if rain_amount != rain_target:
 		rain_amount = move_toward(rain_amount, rain_target, rain_speed * delta)
 		_apply_rain()
 
@@ -80,8 +80,10 @@ func set_weather(kind: String, intensity := -1.0, fade_s := 1.25, cutoff_hz := 3
 		push_warning("Clima desconhecido: " + kind)
 		return
 	weather = kind
-	rain_cutoff = clampf(cutoff_hz, 600.0, 18000.0)
-	rain_duck_db = clampf(music_db, -16.0, 0.0)
+	# Limpar o clima preserva o tratamento vigente até a intensidade chegar a zero.
+	if kind != "clear":
+		rain_cutoff = clampf(cutoff_hz, 600.0, 18000.0)
+		rain_duck_db = clampf(music_db, -16.0, 0.0)
 	rain_player.thunder_enabled = thunder
 	var presets := {"clear": 0.0, "drizzle": 0.3, "rain": 0.65, "storm": 1.0}
 	rain_target = 0.0 if kind == "clear" else clampf(float(presets[kind]) if intensity < 0.0 else intensity, 0.0, 1.0)
@@ -103,7 +105,7 @@ func _apply_rain() -> void:
 	rain_player.volume_linear = rain_amount * 0.8
 	_sync_rain_player()
 	_update_bus(true)
-	if rain_amount == 0.0 and rain_target == 0.0:
+	if _target_track() != active_track:
 		_update_music()
 
 func _sync_rain_player() -> void:
@@ -122,27 +124,6 @@ func set_ambience_volume(value: float) -> void:
 	_update_ambience_bus()
 	_sync_rain_player()
 	_save_settings()
-
-## Uma linha de UI, usando os helpers existentes para não conflitar com o redesign.
-func ambience_controls() -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	var caption := EcoTheme.label("Volume do ambiente", 19, EcoTheme.BROWN_INK)
-	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(caption)
-	var percent := EcoTheme.label("%d%%" % roundi(ambience_volume * 100), 19, EcoTheme.BROWN_INK)
-	percent.custom_minimum_size.x = 48
-	var minus := EcoTheme.wood_button("−", func() -> void:
-		set_ambience_volume(ambience_volume - 0.05)
-		percent.text = "%d%%" % roundi(ambience_volume * 100))
-	var plus := EcoTheme.wood_button("+", func() -> void:
-		set_ambience_volume(ambience_volume + 0.05)
-		percent.text = "%d%%" % roundi(ambience_volume * 100))
-	for button in [minus, plus]: button.custom_minimum_size = Vector2(44, 38)
-	row.add_child(minus)
-	row.add_child(percent)
-	row.add_child(plus)
-	return row
 
 func _exit_tree() -> void:
 	rain_player.stop_rain()
@@ -176,7 +157,8 @@ func set_calm(value: bool) -> void:
 	_update_music()
 
 func _target_track() -> String:
-	return "vila_spring_morning_calm" if (calm or rain_target > 0.0 or rain_amount > 0.0) and current_id == "vila_spring_morning" else current_id
+	# Só a chuva que começou altera o arranjo; ligar/desligar no mesmo quadro é neutro.
+	return "vila_spring_morning_calm" if (calm or rain_amount > 0.0) and current_id == "vila_spring_morning" else current_id
 
 func _update_music() -> void:
 	_update_bus()
