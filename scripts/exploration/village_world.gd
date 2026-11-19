@@ -10,7 +10,8 @@ const BOARD_POSITION := Vector2(900, 542)
 const NURSERY_POSITION := Vector2(1256, 476)
 const SIGNS := [
 	{"position": Vector2(180, 386), "text": "Casa da praça"},
-	{"position": Vector2(660, 370), "text": "Oficina comunitária"},
+	# Ao lado do portão (não na frente): a porta da oficina fica livre para entrar.
+	{"position": Vector2(586, 370), "text": "Oficina comunitária"},
 	{"position": Vector2(148, 898), "text": "Associação"},
 	{"position": Vector2(1432, 470), "text": "Viveiro"},
 	{"position": Vector2(520, 688), "text": "Trilha do viveiro  →"},
@@ -305,12 +306,6 @@ func draw_prop(canvas: CanvasItem, prop: Dictionary) -> void:
 			canvas.draw_rect(Rect2(point + Vector2(-24, -38), Vector2(48, 34)), Color("ae9261"))
 			canvas.draw_rect(Rect2(point + Vector2(-20, -34), Vector2(40, 25)), Color("e5dfb5"))
 			canvas.draw_line(point + Vector2(-14, -17), point + Vector2(12, -27), Color("6b8c68"), 3)
-		"toolbox":
-			canvas.draw_style_box(EcoTheme.panel(Color("414d4b"), 4), Rect2(point + Vector2(-17, -15), Vector2(34, 17)))
-			canvas.draw_style_box(EcoTheme.panel(Color("8a553b"), 3), Rect2(point + Vector2(-15, -13), Vector2(30, 12)))
-			canvas.draw_set_transform(point + Vector2(-5, -10), -0.4, Vector2.ONE * 0.75)
-			WorldProps.draw_tool(canvas, "repair")
-			canvas.draw_set_transform(Vector2.ZERO)
 		"chest":
 			canvas.draw_rect(Rect2(point + Vector2(-18, -28), Vector2(36, 30)), Color("b5945f"))
 			canvas.draw_rect(Rect2(point + Vector2(-14, -24), Vector2(28, 8)), Color("e0c78d"))
