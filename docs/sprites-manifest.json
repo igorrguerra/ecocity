@@ -227,8 +227,8 @@
       "format": "svg",
       "width": 224,
       "height": 208,
-      "sha256": "3ab76dd993e6e1dad43e74379e9f4489662ec680cd99e3825134334bc6a938bf",
-      "bytes": 4745
+      "sha256": "11f12ebc588652cc36d1713adc0855ae129973b8bf7950ecf7a69828e75cab3a",
+      "bytes": 6289
     },
     {
       "file": "assets/world/house_workshop.svg",
@@ -239,8 +239,8 @@
       "format": "svg",
       "width": 224,
       "height": 208,
-      "sha256": "c1241ba691d6793ee5a8ba11e8bf4619a47e36d016848874010397b59e96c68f",
-      "bytes": 4745
+      "sha256": "fb61d490bb3e9a041bb4bcdfd9ef5235dfce8186cbeaea0c1afbf8e020df2e49",
+      "bytes": 5838
     },
     {
       "file": "assets/world/house_association.svg",
@@ -251,8 +251,8 @@
       "format": "svg",
       "width": 224,
       "height": 208,
-      "sha256": "e33a250fbee154822f15a6866a6435b10fdabd32a8ca41ae241c48a1384e2740",
-      "bytes": 4745
+      "sha256": "4c31bfdbc7ab8a33fd2a8869b68be313f3f468e93151e0775bb54db8407f4531",
+      "bytes": 5939
     },
     {
       "file": "assets/world/house_nursery.svg",
@@ -263,8 +263,8 @@
       "format": "svg",
       "width": 224,
       "height": 208,
-      "sha256": "bdd20735f6dc2378e264fe8da3119cddc7aaa9748cffc1a6ef951cece6f3442a",
-      "bytes": 4745
+      "sha256": "574ae9260cf4887857eb73a746f5eefed0f873a0159280462fd945e189cb7da9",
+      "bytes": 6346
     },
     {
       "file": "assets/praca-tutorial.png",
