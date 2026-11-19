@@ -121,6 +121,16 @@ static func draw_sample_stake(canvas: CanvasItem, point: Vector2, number: int, r
 	canvas.draw_rect(Rect2(tag.position, Vector2(3, tag.size.y)), tape)
 	var tb := tag.position.y + (tag.size.y - EcoTheme.DISPLAY.get_height(tag_font)) * 0.5 + EcoTheme.DISPLAY.get_ascent(tag_font)
 	canvas.draw_string(EcoTheme.DISPLAY, Vector2(tag.position.x + 3, tb), text, HORIZONTAL_ALIGNMENT_CENTER, tag_w - 3, tag_font, Color("24402f") if state == "clean" else Color("6a2412"))
+## Chuva (0..1): mudas balançam e a água corre mais agitada.
+var rain_intensity := 0.0
+var sway_time := 0.0
+var sway_step := 0
+var seedling_layer: Node2D
+const SWAY_STEP := 0.06
+## Rede de irrigação ao longo das trilhas (ver irrigation_route): tronco na borda norte
+## da trilha leste-oeste e, para os canteiros 1-3, a descida pela trilha de cada um (x).
+const IRRIGATION_TRUNK_Y := 446.0
+const IRRIGATION_LANES := [0.0, 2042.0, 1252.0, 1746.0]
 
 func _init() -> void:
 	props.clear()
@@ -258,18 +268,14 @@ func _draw_gardens() -> void:
 				draw_rect(Rect2(garden + p + Vector2(-3, 2), Vector2(6, 1)), Color("5f5848"))
 		if irrigated:
 			_draw_drip_line(garden)
-		# Seis covas; cada uma com uma variante da espécie do canteiro.
-		var stage := seedling_stage(i)
-		var spots := seedling_spots(i)
-		for k in spots.size():
-			var foot: Vector2 = spots[k]
-			if stage.is_empty():
+		# Covas vazias; as mudas ficam em SeedlingLayer (balançam com o vento na chuva).
+		if seedling_stage(i).is_empty():
+			for foot: Vector2 in seedling_spots(i):
 				draw_line(foot + Vector2(-5, 0), foot + Vector2(5, -8), Color("684d3b"), 2)
-			else:
-				WorldProps.draw_seedling(self, garden_species(i), stage, seedling_growth(i), k, foot)
 	if irrigated:
-		for garden in GARDENS:
-			_draw_supply_pipe(garden)
+		_draw_irrigation()
+	if is_instance_valid(seedling_layer):
+		seedling_layer.queue_redraw()
 
 ## Mangueira de gotejamento entre as fileiras, com um gotejador por coluna.
 func _draw_drip_line(garden: Vector2) -> void:
@@ -278,21 +284,108 @@ func _draw_drip_line(garden: Vector2) -> void:
 	for x in [-24, 0, 24]:
 		draw_rect(Rect2(garden.x + x - 1, y - 1, 3, 3), Color("94c6c8"))
 
-## Cano da cisterna: desce, corre abaixo do canteiro, sobe pela esquerda e entra na
-## moldura por um registro ligado à mangueira de gotejamento (nada termina solto).
-func _draw_supply_pipe(garden: Vector2) -> void:
-	var color := Color("3e7180")
-	var side_x := garden.x - BED_FRAME.x - 14
-	var low_y := garden.y + BED_FRAME.y + 16
-	var entry := Vector2(side_x, garden.y + 8)
-	draw_line(CISTERN + Vector2(0, 30), Vector2(CISTERN.x, low_y), color, 5)
-	draw_line(Vector2(CISTERN.x, low_y), Vector2(side_x, low_y), color, 5)
-	draw_line(Vector2(side_x, low_y + 2), entry + Vector2(0, -2), color, 5)
-	draw_line(entry + Vector2(-2, 0), Vector2(garden.x - BED_FRAME.x, entry.y), color, 5)
-	draw_line(Vector2(side_x - 1, low_y), Vector2(side_x - 1, entry.y), Color("6fa3ad"), 1)
-	# Registro sobre a moldura, onde o cano vira mangueira de gotejamento.
-	draw_rect(Rect2(garden.x - BED_FRAME.x - 4, entry.y - 5, 8, 10), Color("2c4f59"))
-	draw_rect(Rect2(garden.x - BED_FRAME.x - 3, entry.y - 4, 6, 2), Color("94c6c8"))
+## Registro na moldura esquerda do canteiro, onde a rede vira mangueira de gotejamento.
+static func garden_valve(index: int) -> Vector2:
+	return GARDENS[index] + Vector2(-BED_FRAME.x, 8)
+
+## Trajeto da rede (polilinha) da cisterna até o registro do canteiro `index`: tronco
+## pela borda norte da trilha leste-oeste (y = 446), descida pela trilha do canteiro e
+## um trecho curto pela calçada até o registro. Nada atravessa grama ou canteiros.
+static func irrigation_route(index: int) -> PackedVector2Array:
+	var garden: Vector2 = GARDENS[index]
+	var valve := garden_valve(index)
+	var side_x := valve.x - 14.0
+	var top := garden.y - BED_FRAME.y - 12.0
+	var trunk := [Vector2(CISTERN.x, CISTERN.y + 30), Vector2(CISTERN.x, IRRIGATION_TRUNK_Y)]
+	match index:
+		0:
+			# Canteiro logo acima do tronco: sobe pela calçada até o registro.
+			return PackedVector2Array(trunk + [Vector2(side_x, IRRIGATION_TRUNK_Y), Vector2(side_x, valve.y), valve])
+		_:
+			var lane: float = IRRIGATION_LANES[index]
+			return PackedVector2Array(trunk + [Vector2(lane, IRRIGATION_TRUNK_Y), Vector2(lane, top), Vector2(side_x, top), Vector2(side_x, valve.y), valve])
+
+## Rede semienterrada: vala escura com a mangueira aparecendo em trechos e brilho de
+## 1 px; o último trecho até o registro fica exposto. (Antes: retas de 5 px da cisterna
+## até cada canteiro, duas delas atravessando a tela inteira na cena do temporal.)
+func _draw_irrigation() -> void:
+	var drawn := {}
+	for i in GARDENS.size():
+		var route := irrigation_route(i)
+		for k in range(route.size() - 1):
+			var key := [route[k], route[k + 1]]
+			if drawn.has(key):
+				continue
+			drawn[key] = true
+			_draw_hose(route[k], route[k + 1], k >= route.size() - 3)
+		# Registro sobre a moldura, ligado à mangueira de gotejamento.
+		var valve := garden_valve(i)
+		draw_rect(Rect2(valve.x - 4, valve.y - 5, 8, 10), Color("2c4f59"))
+		draw_rect(Rect2(valve.x - 3, valve.y - 4, 6, 2), Color("94c6c8"))
+
+func _draw_hose(a: Vector2, b: Vector2, exposed: bool) -> void:
+	var horizontal := absf(b.x - a.x) > absf(b.y - a.y)
+	var trench := Rect2(a, b - a).abs().grow(2.0)
+	draw_rect(trench, Color(0.42, 0.33, 0.22, 0.35))
+	if exposed:
+		var line := Rect2(a, b - a).abs().grow(1.0)
+		draw_rect(line, Color("3e6f7c"))
+		draw_rect(Rect2(line.position, Vector2(line.size.x, 1) if horizontal else Vector2(1, line.size.y)), Color("8fbfc4"))
+		return
+	var length := trench.size.x if horizontal else trench.size.y
+	for offset in range(0, int(length) - 4, 18):
+		var piece := Rect2(trench.position + (Vector2(offset + 2, 1) if horizontal else Vector2(1, offset + 2)), Vector2(10, 2) if horizontal else Vector2(2, 10))
+		draw_rect(piece, Color("3e6f7c"))
+		draw_rect(Rect2(piece.position, Vector2(piece.size.x, 1) if horizontal else Vector2(1, piece.size.y)), Color("8fbfc4"))
+
+func set_rain_intensity(value: float) -> void:
+	rain_intensity = clampf(value, 0.0, 1.0)
+	set_process(rain_intensity > 0.0 or sway_step != 0)
+
+func _process(delta: float) -> void:
+	# Chuva: o córrego e o lago correm mais rápido (avança o relógio do shader sem
+	# mudar a velocidade, então o desenho da água não salta) e as mudas balançam.
+	sway_time += delta
+	for surface in [wetland_water, pond_water]:
+		if is_instance_valid(surface) and surface.animated:
+			surface.flow_time += delta * rain_intensity * (1.1 if surface == wetland_water else 0.6)
+	var step := roundi(seedling_sway(0) / SWAY_STEP)
+	if step != sway_step:
+		sway_step = step
+		seedling_layer.queue_redraw()
+	if rain_intensity <= 0.0 and sway_step == 0:
+		set_process(false)
+
+## Inclinação (cisalhamento) das mudas; cada cova tem uma fase própria.
+func seedling_sway(index: int) -> float:
+	if rain_intensity <= 0.0:
+		return 0.0
+	var gust := 0.55 + 0.45 * sin(sway_time * 0.9 + index * 0.37)
+	return rain_intensity * (0.10 * sin(sway_time * 3.1 + index * 0.8) + 0.12 * gust)
+
+func _draw_seedlings() -> void:
+	for i in range(GARDENS.size()):
+		var stage := seedling_stage(i)
+		if stage.is_empty():
+			continue
+		# Seis covas; cada uma com uma variante da espécie do canteiro.
+		var spots := seedling_spots(i)
+		for k in spots.size():
+			# Balanço quantizado em degraus: lê como animação pixel-art, não borrão.
+			var skew := roundf(seedling_sway(i * 6 + k) / SWAY_STEP) * SWAY_STEP
+			seedling_layer.draw_set_transform_matrix(Transform2D(0.0, Vector2.ONE, -skew, spots[k]))
+			WorldProps.draw_seedling(seedling_layer, garden_species(i), stage, seedling_growth(i), k, Vector2.ZERO)
+	seedling_layer.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+func _ready() -> void:
+	super._ready()
+	seedling_layer = Node2D.new()
+	seedling_layer.name = "SeedlingLayer"
+	# Acima das poças da chuva (z -1999), abaixo dos respingos (z -1997).
+	seedling_layer.z_index = 2
+	seedling_layer.draw.connect(_draw_seedlings)
+	add_child(seedling_layer)
+	set_process(false)
 
 func bounds() -> Rect2:
 	return REGION

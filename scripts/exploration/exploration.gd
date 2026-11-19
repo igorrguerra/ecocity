@@ -93,6 +93,8 @@ var cutscene: Cutscene
 var cine_cam := Vector2.ZERO
 var cine_zoom := 1.5
 var cine_shake := 0.0
+## Relógio do tremor: o ruído recomeça a cada impacto.
+var cine_shake_time := 0.0
 var cinema: CanvasLayer
 var cinema_bars: Array[ColorRect] = []
 var cinema_title: Label
@@ -102,7 +104,7 @@ var cinema_title_duration := 0.0
 var cinema_skip: Label
 var hud_chrome: Array[CanvasItem] = []
 var hud_chrome_state: Array[bool] = []
-var weather: Node2D
+var weather: RainLayer
 var rain_on := false
 var rain_alpha := 0.0
 var rain_time := 0.0
@@ -234,9 +236,7 @@ func _process(delta: float) -> void:
 		walking = false
 		lia_walking = false
 		cutscene.advance(delta)
-		var shake := Vector2(sin(rain_time * 53.0), cos(rain_time * 47.0)) * cine_shake
-		camera.zoom = Vector2.ONE * cine_zoom
-		camera.position = (cine_cam + shake).round()
+		_apply_cine_camera()
 		_sync_visuals()
 		return
 	var had_action := field_action.active
@@ -1570,9 +1570,9 @@ func _build_cinema() -> void:
 	var sky := CanvasLayer.new()
 	sky.layer = 1
 	add_child(sky)
-	weather = Node2D.new()
-	weather.draw.connect(_draw_weather)
-	sky.add_child(weather)
+	weather = RainLayer.new()
+	weather.name = "RainLayer"
+	weather.setup(self, sky, self, _rain_puddle_rects())
 	cinema = CanvasLayer.new()
 	cinema.layer = 2
 	add_child(cinema)
@@ -1656,8 +1656,11 @@ func _update_cinema(delta: float) -> void:
 	cinema_title.modulate.a = fade
 	cinema_sub.modulate.a = fade
 	rain_time += delta
-	rain_alpha = move_toward(rain_alpha, 1.0 if rain_on else 0.0, delta * 0.8)
-	weather.queue_redraw()
+	cine_shake_time += delta
+	weather.advance(delta)
+	rain_alpha = weather.amount
+	if world.has_method("set_rain_intensity") and (rain_on or weather.amount > 0.0 or weather.wetness > 0.0):
+		world.set_rain_intensity(weather.density())
 
 func _abort_dialogue() -> void:
 	AudioManager.set_calm(is_instance_valid(modal))
@@ -1692,14 +1695,76 @@ func world_tint() -> Color:
 
 func set_rain(on: bool) -> void:
 	rain_on = on
+	weather.set_raining(on)
 	AudioManager.set_rain(on)
 
-func _draw_weather() -> void:
-	if rain_alpha <= 0:
-		return
-	weather.draw_rect(Rect2(0, 0, 1280, 720), Color(0.12, 0.18, 0.24, 0.18 * rain_alpha))
-	for i in range(170):
-		var seed := float(i) * 12.9898
-		var x := fposmod(fposmod(sin(seed) * 43758.5, 1.0) * 1400.0 - rain_time * 140.0, 1400.0) - 60.0
-		var y := fmod(fposmod(cos(seed * 1.7) * 24634.6, 1.0) * 760.0 + rain_time * (620.0 + float(i % 5) * 60.0), 760.0) - 20.0
-		weather.draw_line(Vector2(x, y), Vector2(x - 6, y + 18), Color(0.80, 0.88, 0.95, 0.45 * rain_alpha), 1.5)
+## Relâmpago visual (o trovão vem do passo "sfx" logo em seguida na cena).
+func rain_flash(strength := 1.0) -> void:
+	weather.strike(strength)
+
+## Esc: chuva, poças, clarão, tremor e som da chuva vão direto ao estado final.
+func cinema_settle() -> void:
+	cine_shake = 0.0
+	weather.settle()
+	rain_alpha = weather.amount
+	if world.has_method("set_rain_intensity"):
+		world.set_rain_intensity(1.0 if rain_on else 0.0)
+	if not rain_on:
+		AudioManager.set_weather("clear", -1.0, 0.0)
+
+## Respingos que caem na água do mapa viram anéis maiores.
+func rain_hits_water(point: Vector2) -> bool:
+	var probe := Rect2(point - Vector2.ONE, Vector2(2, 2))
+	for key in ["stream_shape", "pond_shape", "river_shape"]:
+		var shape = world.get(key)
+		if shape is WaterShape and shape.intersects(probe):
+			return true
+	return false
+
+## Onde as poças podem surgir: trilhas de terra e as bordas dos canteiros.
+func _rain_puddle_rects() -> Array:
+	var constants: Dictionary = world.get_script().get_script_constant_map()
+	var rects: Array = []
+	for key in ["CLEARING_TRAILS", "TRAILS"]:
+		if constants.has(key):
+			for trail: Rect2 in constants[key]:
+				rects.append(trail.grow(-6))
+			break
+	for garden: Vector2 in constants.get("GARDENS", []):
+		rects.append(Rect2(garden - Vector2(34, 26), Vector2(68, 12)))
+		rects.append(Rect2(garden + Vector2(-34, 14), Vector2(68, 12)))
+	return rects
+
+## Câmera da cena: tremor amortecido, limites do mapa e pixel da TELA estável.
+func _apply_cine_camera() -> void:
+	camera.zoom = Vector2.ONE * cine_zoom
+	camera.position = cine_snap(cine_clamp(cine_cam + cine_shake_offset(), cine_zoom), cine_zoom)
+
+## Ruído suave (duas frequências por eixo) com amplitude cine_shake.
+func cine_shake_offset() -> Vector2:
+	if cine_shake <= 0.0:
+		return Vector2.ZERO
+	var t := cine_shake_time
+	return Vector2(sin(t * 31.0) * 0.6 + sin(t * 17.3 + 1.1) * 0.4, cos(t * 27.0) * 0.6 + sin(t * 13.1 + 2.3) * 0.4) * cine_shake
+
+## Centro de câmera que mostra só o mapa no zoom dado (mesma regra dos limites da
+## Camera2D, aplicada antes: o movimento desacelera em vez de bater na borda).
+func cine_clamp(point: Vector2, zoom: float) -> Vector2:
+	var area := cine_range(zoom)
+	return point.clamp(area.position, area.end)
+
+## Faixa de centros válidos da câmera no zoom dado (tamanho 0 se o mapa é menor que a tela).
+func cine_range(zoom: float) -> Rect2:
+	var area := Rect2(camera.limit_left, camera.limit_top, camera.limit_right - camera.limit_left, camera.limit_bottom - camera.limit_top)
+	var half := Vector2(1280, 720) / maxf(zoom, 0.01) * 0.5
+	var low := area.position + half
+	var high := area.end - half
+	for axis in 2:
+		if low[axis] > high[axis]:
+			low[axis] = (low[axis] + high[axis]) * 0.5
+			high[axis] = low[axis]
+	return Rect2(low, high - low)
+
+## Arredonda no pixel da TELA (não no do mundo): com zoom 1,6 não há degraus de 1,6 px.
+static func cine_snap(point: Vector2, zoom: float) -> Vector2:
+	return (point * zoom).round() / zoom
