@@ -36,6 +36,7 @@ var blip: AudioStreamPlayer
 var last_focus: Control
 
 func _ready() -> void:
+	AudioManager.play_music("menu_evening_at_the_bar")
 	_build_backdrop()
 	_build_logo()
 	_build_menu()
@@ -377,13 +378,16 @@ func _options() -> void:
 	column.add_child(screen_button)
 	column.move_child(screen_button, 2)
 	_update_sound()
+	var music := EcoTheme.music_controls(AudioManager)
+	column.add_child(music)
+	column.move_child(music, 3)
 	sound_button.grab_focus()
 
 func _help() -> void:
 	_show_overlay("Como jogar", "WASD ou setas: caminhar. Shift: correr.\nE: conversar e interagir. I: mochila. J: diário. M: mapa.\nEsc: pausar, cancelar uma ação ou pular uma cena.\nF11 ou Alt+Enter: tela cheia.\n\nTeste seus projetos antes de construir: testar nunca gasta materiais. No Capítulo 2, cada tira de teste conta. Investigue com cuidado.", [["Voltar ao menu", _close_overlay, true]])
 
 func _credits() -> void:
-	_show_overlay("Créditos", "EcoCity — Vila do Ipê\nUma aventura sobre caminhos, água e cuidado com a mata.\n\nFeito com Godot Engine.\nFonte Outfit, licença SIL Open Font.\nPersonagens: Lia, engenheira ambiental, e Carlos, prefeito de VerdeVale.\n\nObrigado por jogar!", [["Voltar ao menu", _close_overlay, true]])
+	_show_overlay("Créditos", "EcoCity — Vila do Ipê\nUma aventura sobre caminhos, água e cuidado com a mata.\n\nFeito com Godot Engine.\nFonte Outfit, licença SIL Open Font.\nPersonagens: Lia, engenheira ambiental, e Carlos, prefeito de VerdeVale.\n\nCozy Farm Music by Bramble & Byte (itch.io: aquumgifts) — demo gratuita\nPelican Breeze — An Evening at the Bar, por Agavius (CC0)\n\nObrigado por jogar!", [["Voltar ao menu", _close_overlay, true]], Vector2(880, 580))
 
 func _story() -> void:
 	_show_overlay("A história", CHAPTERS[0].summary + "\n\n" + CHAPTERS[1].summary, [["Voltar ao menu", _close_overlay, true]])
