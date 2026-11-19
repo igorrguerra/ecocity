@@ -552,3 +552,93 @@ static func wood_slider(value: float, step: float = 5) -> HSlider:
 	slider.add_theme_icon_override("grabber_highlight", brass_pin_hot)
 	slider.add_theme_stylebox_override("focus", _focus_ring(5))
 	return slider
+
+# --- Retorno de escolha (erro/acerto) -------------------------------------------------
+const ERROR_RED := Color("b8392b")
+const ERROR_EDGE := Color("5a170f")
+const ERROR_INK := Color("8a2116")
+const SUCCESS_GREEN := Color("4d8a43")
+const SUCCESS_EDGE := Color("1d4424")
+const FEEDBACK_STATES := ["normal", "hover", "pressed", "disabled"]
+const FEEDBACK_INKS := ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_disabled_color"]
+
+## Pinta o botão de vermelho com X (erro) ou de verde com visto (acerto) por `duration`
+## segundos e depois devolve o visual original. Não mexe no foco nem desabilita o botão;
+## chamadas repetidas apenas reiniciam o tempo.
+static func flag_button(node: Button, ok: bool, duration := 1.0) -> void:
+	if not node.has_meta("feedback_styles"):
+		var styles := {}
+		for state in FEEDBACK_STATES:
+			styles[state] = node.get_theme_stylebox(state)
+		var inks := {}
+		for state in FEEDBACK_INKS:
+			inks[state] = node.get_theme_color(state)
+		node.set_meta("feedback_styles", styles)
+		node.set_meta("feedback_inks", inks)
+		node.draw.connect(_draw_feedback_mark.bind(node))
+	var previous: Variant = node.get_meta("feedback_tween") if node.has_meta("feedback_tween") else null
+	if previous is Tween and previous.is_valid():
+		previous.kill()
+	node.set_meta("feedback", "ok" if ok else "error")
+	var styles: Dictionary = node.get_meta("feedback_styles")
+	for state in FEEDBACK_STATES:
+		var style := (styles[state] as StyleBox).duplicate() as StyleBox
+		if style is StyleBoxFlat:
+			var fill := SUCCESS_GREEN if ok else ERROR_RED
+			style.bg_color = fill.lightened(0.12) if state == "hover" else fill.darkened(0.12) if state == "pressed" else fill
+			style.border_color = SUCCESS_EDGE if ok else ERROR_EDGE
+		node.add_theme_stylebox_override(state, style)
+	for state in FEEDBACK_INKS:
+		node.add_theme_color_override(state, PARCHMENT_PAGE)
+	node.queue_redraw()
+	var timer := node.create_tween()
+	timer.tween_interval(duration)
+	timer.tween_callback(clear_button_flag.bind(node))
+	node.set_meta("feedback_tween", timer)
+
+## Devolve o botão marcado por flag_button ao visual original.
+static func clear_button_flag(node: Button) -> void:
+	if not is_instance_valid(node) or not node.has_meta("feedback"):
+		return
+	var styles: Dictionary = node.get_meta("feedback_styles")
+	for state in FEEDBACK_STATES:
+		node.add_theme_stylebox_override(state, styles[state])
+	var inks: Dictionary = node.get_meta("feedback_inks")
+	for state in FEEDBACK_INKS:
+		node.add_theme_color_override(state, inks[state])
+	node.remove_meta("feedback")
+	node.queue_redraw()
+
+static func _draw_feedback_mark(node: Button) -> void:
+	var kind: String = node.get_meta("feedback", "")
+	if kind == "":
+		return
+	var c := Vector2(node.size.x - 26, floorf(node.size.y * 0.5))
+	var lines: Array = [[c + Vector2(-6, -6), c + Vector2(6, 6)], [c + Vector2(6, -6), c + Vector2(-6, 6)]]
+	if kind == "ok":
+		lines = [[c + Vector2(-7, 0), c + Vector2(-2, 5)], [c + Vector2(-2, 5), c + Vector2(7, -6)]]
+	for line in lines:
+		node.draw_line(line[0], line[1], ERROR_EDGE if kind == "error" else SUCCESS_EDGE, 6)
+	for line in lines:
+		node.draw_line(line[0], line[1], PARCHMENT_PAGE, 3)
+
+## Treme `node` na horizontal (oscilações amortecidas de `distance` px em `duration` s) e o
+## devolve exatamente à posição de antes, mesmo se chamado de novo no meio do tremor.
+static func shake(node: Control, distance := 8.0, duration := 0.35) -> Tween:
+	var previous: Variant = node.get_meta("shake_tween") if node.has_meta("shake_tween") else null
+	if previous is Tween and previous.is_valid():
+		previous.kill()
+	if not node.has_meta("shake_origin"):
+		node.set_meta("shake_origin", node.position)
+	var origin: Vector2 = node.get_meta("shake_origin")
+	node.position = origin
+	var steps := [1.0, -0.75, 0.5, -0.25, 0.0]
+	var tween := node.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	for k in steps:
+		tween.tween_property(node, "position:x", origin.x + distance * k, duration / steps.size())
+	tween.tween_callback(func() -> void:
+		node.position = origin
+		node.remove_meta("shake_origin")
+		node.remove_meta("shake_tween"))
+	node.set_meta("shake_tween", tween)
+	return tween

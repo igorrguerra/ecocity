@@ -602,3 +602,244 @@ static func draw_trash(canvas: CanvasItem, point: Vector2, kind: int, alpha: flo
 			canvas.draw_rect(Rect2(p, Vector2(5, 3)), Color(0.55, 0.40, 0.20, alpha))
 			canvas.draw_rect(Rect2(p + Vector2(6, 3), Vector2(4, 3)), Color(0.66, 0.50, 0.24, alpha))
 			canvas.draw_rect(Rect2(p + Vector2(2, 5), Vector2(3, 2)), Color(0.47, 0.35, 0.18, alpha))
+
+# --- Mudas por espécie (Capítulo 2) -------------------------------------------------------
+# Cada espécie tem silhueta própria em dois estágios: "sown" (muda recém-plantada) e
+# "recovered" (planta firmada; `growth` 0..1 faz crescer e florir/frutificar). `variant`
+# (0..5, uma por cova do canteiro) muda altura, espelhamento, inclinação e número de folhas
+# de forma determinística, para que as seis mudas não sejam cópias. Mesma técnica dos
+# depósitos: camadas pintadas pixel a pixel, contorno escuro automático e luz do alto-esquerda.
+const SEEDLING_SIZE := Vector2i(34, 48)
+const SEEDLING_FOOT := Vector2i(17, 44)
+const GROWTH_STEPS := 4
+const LEAF := [Color("2e5a2f"), Color("4c8a41"), Color("79b653"), Color("b1db7c")]
+const LEAF_DARK := [Color("1f4429"), Color("2f603a"), Color("467f4c"), Color("74a96a")]
+const BARK := [Color("4e3220"), Color("7a5232"), Color("a87a4c")]
+const PALE_STEM := [Color("8c8768"), Color("c4bd98"), Color("ebe5c6")]
+const SILVER := [Color("8f9e98"), Color("c3cfc8"), Color("eef3ee")]
+const IPE_FLOWER := [Color("c48a1e"), Color("f2c230"), Color("fde38a")]
+const POD := [Color("4f7a2a"), Color("86ad45"), Color("c0dc7c")]
+const BERRY := [Color("7e1c1a"), Color("c8322b"), Color("f27a62")]
+# Variação por cova: [altura, espelho, inclinação das folhas, folhas extras].
+const SEED_VARIANTS := [[0, 1, 0, 0], [2, -1, 1, 1], [-2, 1, -1, 0], [3, -1, 0, -1], [-1, -1, -1, 1], [1, 1, 1, 0]]
+static var _seedling_cache := {}
+
+## Desenha a muda com o pé em `origin` do `canvas`, com sombra de contato suave.
+static func draw_seedling(canvas: CanvasItem, species: String, stage: String = "sown", growth: float = 0.0, variant: int = 0, origin := Vector2.ZERO) -> void:
+	var width := 14.0 if stage == "sown" else 22.0
+	canvas.draw_texture_rect(_soft_shadow(), Rect2(origin + Vector2(-width * 0.5, -3), Vector2(width, 6)), false)
+	canvas.draw_texture(seedling_texture(species, stage, growth, variant), origin - Vector2(SEEDLING_FOOT))
+
+## Textura em cache da muda (pé em SEEDLING_FOOT). `growth` é quantizado em GROWTH_STEPS.
+static func seedling_texture(species: String, stage: String = "sown", growth: float = 0.0, variant: int = 0) -> ImageTexture:
+	var step := 0 if stage == "sown" else clampi(roundi(clampf(growth, 0.0, 1.0) * (GROWTH_STEPS - 1)), 0, GROWTH_STEPS - 1)
+	variant = posmod(variant, SEED_VARIANTS.size())
+	var key := "%s|%s|%d|%d" % [species, stage, step, variant]
+	if _seedling_cache.has(key):
+		return _seedling_cache[key]
+	var img := _seed_layer()
+	var g := float(step) / (GROWTH_STEPS - 1)
+	var v: Array = SEED_VARIANTS[variant]
+	var grown := stage != "sown"
+	_paint_seed_soil(img, grown)
+	match species:
+		"Ipê-amarelo": _paint_ipe(img, grown, g, v)
+		"Ingá": _paint_inga(img, grown, g, v)
+		"Embaúba": _paint_embauba(img, grown, g, v)
+		_: _paint_aroeira(img, grown, g, v)
+	var texture := ImageTexture.create_from_image(img)
+	_seedling_cache[key] = texture
+	return texture
+
+static func _seed_layer() -> Image:
+	return Image.create_empty(SEEDLING_SIZE.x, SEEDLING_SIZE.y, false, Image.FORMAT_RGBA8)
+
+## Ponto relativo ao pé, espelhado conforme a variante (a luz continua do alto-esquerda).
+static func _sp(x: float, y: float, mirror: int) -> Vector2:
+	return Vector2(SEEDLING_FOOT) + Vector2(x * mirror, y)
+
+## Cova de terra fofa ao pé da muda (quase some quando a planta firma).
+static func _paint_seed_soil(dst: Image, grown: bool) -> void:
+	var layer := _seed_layer()
+	var f := Vector2(SEEDLING_FOOT)
+	_oval(layer, f + Vector2(0, 0.5), Vector2(4.5 if grown else 6.0, 1.8), DIRT[0] if grown else DIRT[1])
+	if not grown:
+		_box(layer, int(f.x) - 4, int(f.y) - 1, 3, 1, DIRT[2])
+		_put(layer, int(f.x) + 3, int(f.y) + 1, DIRT[0])
+	dst.blend_rect(layer, Rect2i(Vector2i.ZERO, layer.get_size()), Vector2i.ZERO)
+
+## Haste com luz à esquerda (fina ou com 2 px).
+static func _seed_stem(layer: Image, a: Vector2, b: Vector2, wide: bool, tones: Array) -> void:
+	_stroke(layer, a, b, 0.9 if wide else 0.5, tones[1])
+	if wide:
+		_stroke(layer, a + Vector2(-0.6, 0), b + Vector2(-0.6, 0), 0.35, tones[2])
+
+## Folhinha elíptica com luz do alto-esquerda e nervura escura.
+static func _seed_leaf(layer: Image, center: Vector2, radii: Vector2, tones: Array, vein := true) -> void:
+	# Sombreado só dentro da própria folha (folhas vizinhas não se reiluminam).
+	for y in range(floori(center.y - radii.y) - 1, ceili(center.y + radii.y) + 1):
+		for x in range(floori(center.x - radii.x) - 1, ceili(center.x + radii.x) + 1):
+			var n := Vector2((x + 0.5 - center.x) / radii.x, (y + 0.5 - center.y) / radii.y)
+			if n.length_squared() > 1.0: continue
+			var lit := -(n.x + n.y) * 0.7071
+			_put(layer, x, y, tones[2] if lit > 0.32 else tones[0] if lit < -0.38 else tones[1])
+	if vein and radii.x >= 2.5:
+		_put(layer, roundi(center.x), roundi(center.y), tones[0])
+
+## Ipê-amarelo: caule fino marrom e folhas compostas miúdas; floresce em copinha amarela.
+static func _paint_ipe(dst: Image, grown: bool, g: float, v: Array) -> void:
+	var m: int = v[1]
+	var lean: int = v[2]
+	var h: float = (13.0 + v[0]) if not grown else (19.0 + v[0] + g * 9.0)
+	var stem := _seed_layer()
+	var top := _sp(lean, -h, m)
+	_seed_stem(stem, _sp(0, 0, m), top, grown, BARK)
+	var petioles: Array = []
+	var count := (2 if not grown else 3) + (1 if v[3] > 0 else 0)
+	for i in count:
+		var y := -h * (0.45 + 0.45 * float(i) / maxf(1.0, count - 1))
+		var side := 1 if i % 2 == 0 else -1
+		var base := _sp(lean * (i + 1.0) / (count + 1.0), y, m)
+		var tip := _sp(side * (4.0 + (2.0 if grown else 0.0)), y - 2.0 - lean * side, m)
+		_stroke(stem, base, tip, 0.4, BARK[1])
+		petioles.append([base, tip])
+	_stamp(dst, stem)
+	# Folíolos: pares miúdos ao longo de cada pecíolo e um terminal.
+	var leaves := _seed_layer()
+	for pair: Array in petioles:
+		var base: Vector2 = pair[0]
+		var tip: Vector2 = pair[1]
+		for k in [0.45, 0.8]:
+			var p: Vector2 = base.lerp(tip, k)
+			_seed_leaf(leaves, p + Vector2(0, -1.4), Vector2(1.4, 1.0), LEAF, false)
+			_seed_leaf(leaves, p + Vector2(0, 1.2), Vector2(1.4, 1.0), LEAF, false)
+		_seed_leaf(leaves, tip + (tip - base).normalized() * 1.5, Vector2(1.8, 1.2), LEAF, false)
+	_seed_leaf(leaves, top + Vector2(0, -1.5), Vector2(1.6, 2.0), LEAF, false)
+	_stamp(dst, leaves)
+	if grown and g > 0.5:
+		# Copinha de flores amarelas no alto.
+		var crown := _seed_layer()
+		var spread := 3.0 + g * 4.0
+		for p in [Vector2(0, -2), Vector2(-spread, 0), Vector2(spread, 0.5), Vector2(-spread * 0.5, -3.5), Vector2(spread * 0.6, -3), Vector2(0, 1)]:
+			_oval(crown, top + Vector2(p.x * m, p.y), Vector2(2.4, 2.0), IPE_FLOWER[1])
+		_shade(crown, top + Vector2(0, -1.5), Vector2(spread + 2, 4.5), IPE_FLOWER[1], IPE_FLOWER[2], IPE_FLOWER[0], 0.3, -0.45)
+		for p in [Vector2(-1, -2), Vector2(spread - 1, 0), Vector2(-spread + 1, 0)]:
+			_put(crown, roundi(top.x + p.x * m), roundi(top.y + p.y), Color("a35a17"))
+		_stamp(dst, crown)
+
+## Ingá: folhas largas verde-escuras em pares; firmada, carrega vagens compridas.
+static func _paint_inga(dst: Image, grown: bool, g: float, v: Array) -> void:
+	var m: int = v[1]
+	var lean: int = v[2]
+	var h: float = (11.0 + v[0]) if not grown else (17.0 + v[0] + g * 7.0)
+	var stem := _seed_layer()
+	var top := _sp(lean * 0.5, -h, m)
+	_seed_stem(stem, _sp(0, 0, m), top, grown, [BARK[0], Color("6a5a34"), Color("9a8a5a")])
+	_stamp(dst, stem)
+	var pairs := (2 if not grown else 3) + (1 if v[3] > 0 and grown else 0) - (1 if v[3] < 0 and grown else 0)
+	var leaves := _seed_layer()
+	var tips: Array = []
+	for i in pairs:
+		var y := -h * (0.38 + 0.62 * float(i) / maxf(1.0, pairs))
+		var size := Vector2(4.6 - i * 0.5, 2.0) * (1.0 if not grown else 1.15)
+		for side in [-1, 1]:
+			var droop: float = 1.0 + (lean * side) * 0.6 - i * 0.3
+			var c := _sp(side * (size.x + 0.5), y + droop, m)
+			_seed_leaf(leaves, c, size, LEAF_DARK)
+			tips.append(c + Vector2(side * m * size.x * 0.4, 1))
+	_seed_leaf(leaves, top + Vector2(0, -1.6), Vector2(1.8, 2.4), LEAF_DARK)
+	_stamp(dst, leaves)
+	if grown and g > 0.3:
+		# Vagens verdes compridas pendendo sob as folhas.
+		var pods := _seed_layer()
+		var length := 4.0 + g * 5.0
+		var chosen := [tips[0], tips[1]]
+		if tips.size() > 3: chosen.append(tips[3])
+		for i in chosen.size():
+			var start: Vector2 = chosen[i] + Vector2(0, 1.5)
+			var end := start + Vector2((1 - i % 2 * 2) * 1.5, length - i)
+			_stroke(pods, start, end, 0.9, POD[1])
+			_stroke(pods, start + Vector2(-0.5, 0), end + Vector2(-0.5, -1), 0.3, POD[2])
+			for k in [0.35, 0.7]:
+				_put(pods, roundi(lerpf(start.x, end.x, k)) + 1, roundi(lerpf(start.y, end.y, k)), POD[0])
+		_stamp(dst, pods)
+
+## Embaúba: haste reta e clara com folhas palmadas grandes, verso prateado.
+static func _paint_embauba(dst: Image, grown: bool, g: float, v: Array) -> void:
+	var m: int = v[1]
+	var lean: int = v[2]
+	var h: float = (14.0 + v[0]) if not grown else (24.0 + v[0] + g * 10.0)
+	var stem := _seed_layer()
+	var top := _sp(0, -h, m)
+	_seed_stem(stem, _sp(0, 0, m), top, true, PALE_STEM)
+	for ring in range(-4, int(-h) + 2, -4):
+		_put(stem, SEEDLING_FOOT.x, SEEDLING_FOOT.y + ring, PALE_STEM[0])
+	_stamp(dst, stem)
+	var crowns: Array = [[top, 1.0 if not grown else 1.25]]
+	if grown:
+		crowns.push_front([_sp(0, -h * 0.58, m), 0.85 + (0.1 if v[3] > 0 else 0.0)])
+	for crown: Array in crowns:
+		_paint_palmate(dst, crown[0], crown[1], m, lean, v[3])
+
+## Folha palmada: lobos irradiando do pecíolo; os lobos laterais caem e mostram o verso prateado.
+static func _paint_palmate(dst: Image, center: Vector2, scale: float, m: int, lean: int, extra: int) -> void:
+	var under := _seed_layer()
+	var over := _seed_layer()
+	var lobes := 7 + (1 if extra > 0 else 0)
+	for i in lobes:
+		var a := PI + 0.1 + (PI - 0.2) * float(i) / (lobes - 1) + lean * 0.12
+		var dir := Vector2(cos(a) * m, sin(a) * 0.75)
+		var length := (7.5 - absf(float(i) - (lobes - 1) * 0.5) * 0.55) * scale
+		_stroke(over, center + dir * 1.0, center + dir * length, 0.8 * scale, LEAF[1])
+		_oval(over, center + dir * (length - 1.2 * scale), Vector2(1.2, 1.0) * scale, LEAF[1])
+		if i == 0 or i == lobes - 1:
+			var droop: Vector2 = center + Vector2(dir.x * length * 0.9, 2.5 * scale)
+			_stroke(under, center + Vector2(dir.x, 1), droop, 1.0 * scale, SILVER[1])
+			_stroke(under, center + Vector2(dir.x, 0.6), droop + Vector2(0, -0.6), 0.3, SILVER[2])
+	_stamp(dst, under)
+	_shade(over, center + Vector2(0, -2), Vector2(6, 4) * scale, LEAF[1], LEAF[2], LEAF[0], 0.3, -0.5)
+	for i in range(1, lobes - 1, 2):
+		var a := PI + 0.1 + (PI - 0.2) * float(i) / (lobes - 1) + lean * 0.12
+		_stroke(over, center, center + Vector2(cos(a) * m, sin(a) * 0.75) * 3.5 * scale, 0.3, LEAF[0])
+	_box(over, roundi(center.x) - 1, roundi(center.y), 2, 1, SILVER[0])
+	_stamp(dst, over)
+
+## Aroeira: folhagem miúda e densa; firmada, cachinhos de frutinhas vermelhas.
+static func _paint_aroeira(dst: Image, grown: bool, g: float, v: Array) -> void:
+	var m: int = v[1]
+	var lean: int = v[2]
+	var h: float = (10.0 + v[0]) if not grown else (15.0 + v[0] + g * 6.0)
+	var radius := Vector2(5.0, 4.5) if not grown else Vector2(7.5 + g * 2.0, 6.0 + g * 1.5)
+	var stem := _seed_layer()
+	var center := _sp(lean, -h, m)
+	_seed_stem(stem, _sp(0, 0, m), center + Vector2(0, radius.y * 0.5), grown, [Color("4a2a20"), Color("7a4332"), Color("a8664c")])
+	_stamp(dst, stem)
+	var bush := _seed_layer()
+	var lobes := [Vector2(0, 0), Vector2(-0.55, 0.25), Vector2(0.55, 0.3), Vector2(-0.2, -0.45), Vector2(0.3, -0.35)]
+	if v[3] > 0: lobes.append(Vector2(0.75, -0.1))
+	if v[3] < 0: lobes.pop_back()
+	for p: Vector2 in lobes:
+		_oval(bush, center + Vector2(p.x * radius.x * m, p.y * radius.y), radius * 0.62, LEAF_DARK[1])
+	_shade(bush, center, radius, LEAF_DARK[1], LEAF_DARK[2], LEAF_DARK[0], 0.25, -0.35)
+	# Folhinhas miúdas: salpicado determinístico de claros e escuros.
+	var area := bush.get_used_rect()
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			if bush.get_pixel(x, y).a < 0.5: continue
+			var n := posmod(x * 7 + y * 13 + m * 5, 11)
+			if n == 0: bush.set_pixel(x, y, LEAF[2] if y < center.y else LEAF_DARK[2])
+			elif n == 5: bush.set_pixel(x, y, LEAF_DARK[0])
+	for p in [Vector2(-1.0, 0.1), Vector2(1.05, 0.2), Vector2(0.2, -1.0)]:
+		_put(bush, roundi(center.x + p.x * radius.x * m), roundi(center.y + p.y * radius.y), LEAF_DARK[2])
+	_stamp(dst, bush)
+	if grown and g > 0.5:
+		var berries := _seed_layer()
+		var spots := [Vector2(-0.45, 0.05), Vector2(0.4, -0.25), Vector2(0.1, 0.45)]
+		if g > 0.9: spots.append(Vector2(-0.1, -0.55))
+		for s: Vector2 in spots:
+			var c := center + Vector2(s.x * radius.x * m, s.y * radius.y)
+			for o in [Vector2(0, 0), Vector2(1, 1), Vector2(-1, 1), Vector2(0, 2)]:
+				_put(berries, roundi(c.x + o.x), roundi(c.y + o.y), BERRY[1])
+			_put(berries, roundi(c.x), roundi(c.y), BERRY[2])
+			_put(berries, roundi(c.x), roundi(c.y) + 2, BERRY[0])
+		_stamp(dst, berries)
