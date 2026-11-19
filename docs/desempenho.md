@@ -24,6 +24,21 @@ Medição local: Windows 11, AMD Radeon RX 6600, Godot 4.7.2, OpenGL Compatibili
 
 A água acrescenta cerca de 0,1–0,15 ms por quadro em média nesta máquina, sobretudo pelo preenchimento do shader na área visível. O quadro continua bem abaixo de 1,1 ms. O p95 varia bastante entre execuções nesta máquina; a coluna "baseline" do script (`d52833f`) não serve de comparação aqui, porque ela também usa as classes de mundo atuais.
 
+## Água com contorno orgânico (19/11/2026)
+
+Rio, córrego, brejo e lago passaram a ter margens irregulares em degraus de 8–16 px, com areia, barranco e profundidade. Cada corpo d'água é descrito por um `WaterShape` (`scripts/exploration/water_shape.gd`): uma faixa por linha de 8 px. A mesma forma define a colisão, as margens desenhadas no cenário estático e uma máscara RGBA8 (água, distância à margem e correnteza, 1 texel a cada 2 px) que recorta o shader `assets/shaders/water_body.gdshader`. A máscara é calculada uma vez por forma e guardada em cache estático: 32 ms para o rio da vila, 30 ms para córrego e brejo e 8 ms para o lago, na carga da cena; as chamadas seguintes levam menos de 0,01 ms. Vegetação, deques, pedras, tronco submerso e lixo flutuante ficam em `WaterOverlay`, redesenhado só quando a missão muda. O teste `tests/test_water.gd` confirma que nem o cenário nem o overlay redesenham por quadro, na vila (120 quadros) e na clareira (60 quadros).
+
+Medição local: Windows 11, AMD Radeon RX 6600, Godot 4.7.2, OpenGL Compatibility, 1280×720, VSync desligado, 209 quadros medidos após aquecimento. A oscilação é a de `tests/benchmark_rendering.gd`, feita junto à água: na vila em x = 920 (rio e ponte na tela) e na clareira em x = 2140, y = 900 (brejo e córrego poluídos na tela). Três execuções em cada caso.
+
+| Cena | Antes (`a829617`, água retangular) | Depois (contorno orgânico) |
+| --- | ---: | ---: |
+| Vila — média | 0,55–0,62 ms | 0,79–0,98 ms |
+| Vila — p95 | 0,76–0,81 ms | 1,04–1,34 ms |
+| Clareira poluída — média | 0,71–0,92 ms | 1,19–1,38 ms |
+| Clareira poluída — p95 | 1,05–1,19 ms | 1,61–1,90 ms |
+
+O custo extra é de cerca de 0,25 ms na vila e 0,5 ms na clareira poluída, por causa das leituras da máscara (sombra do barranco e profundidade) e dos efeitos de óleo, escuma e bolhas no trecho contaminado. Todo esse custo está no shader da área visível; não há redesenho do cenário. O quadro continua abaixo de 1,4 ms em média nesta máquina.
+
 ## O que mudou
 
 - Antes, o movimento redesenhava árvores, placas, bancos e personagens em um único `Node2D`, reordenando toda a lista a cada quadro.

@@ -17,6 +17,16 @@ const WORKSHOP := Rect2(1860, 176, 190, 140)
 const BARRIER_POINTS := [Vector2(2186, 790), Vector2(2186, 1150)]
 const STRIP_POINT := Vector2(756, 372)
 const CLEARING_TRAILS := [Rect2(210, 498, 1180, 72), Rect2(890, 348, 64, 430), Rect2(650, 550, 64, 350), Rect2(935, 770, 360, 64), Rect2(1144, 420, 64, 120), Rect2(1248, 560, 64, 660), Rect2(1290, 1140, 780, 64), Rect2(1740, 440, 64, 950), Rect2(890, 440, 1220, 64), Rect2(2036, 460, 64, 650), Rect2(1500, 1300, 330, 64)]
+## Córrego + brejo num único contorno orgânico: [y, esquerda, direita, correnteza].
+## A margem oeste fica a partir de x = 2207, longe das estacas (x = 2186).
+const STREAM_SEGMENTS := [[140, 2215, 2265, 1], [200, 2215, 2273, 1], [264, 2207, 2281, 1], [336, 2215, 2281, 1], [400, 2215, 2265, 1], [456, 2207, 2273, 1], [536, 2215, 2281, 1], [600, 2215, 2273, 1], [672, 2207, 2265, 1], [736, 2215, 2273, 1], [804, 2199, 2281, 0], [820, 2186, 2292, 0], [836, 2170, 2300, 0], [920, 2178, 2300, 0], [936, 2194, 2292, 0], [948, 2207, 2281, 1], [964, 2215, 2273, 1], [1040, 2207, 2281, 1], [1112, 2215, 2273, 1], [1200, 2215, 2281, 1], [1264, 2207, 2273, 1], [1336, 2215, 2265, 1], [1400, 2207, 2273, 1], [1480, 2215, 2281, 1]]
+const POND_SEGMENTS := [[204, 228, 332, 0], [212, 196, 364, 0], [228, 180, 388, 0], [244, 172, 396, 0], [268, 164, 404, 0], [316, 172, 396, 0], [340, 180, 388, 0], [356, 196, 372, 0], [368, 220, 348, 0]]
+## Deque do lago: entra na água pela margem sul e pode ser pisado.
+const POND_PIER := Rect2(296, 344, 24, 52)
+const POND_PIER_POSTS := [Vector2(298, 348), Vector2(316, 348), Vector2(298, 366), Vector2(316, 366)]
+const TRASH := [[Vector2(2232, 700), 0], [Vector2(2262, 742), 2], [Vector2(2196, 860), 1], [Vector2(2262, 900), 2], [Vector2(2240, 1004), 0], [Vector2(2226, 1124), 2], [Vector2(2252, 1290), 1], [Vector2(2232, 1430), 2]]
+var stream_shape := WaterShape.build("clareira:corrego", 140, 1550, STREAM_SEGMENTS, false)
+var pond_shape := WaterShape.build("clareira:lago", 204, 380, POND_SEGMENTS, true)
 var pollution := 1.0
 var valve_closed := false
 var barriers_placed: Array[int] = []
@@ -56,11 +66,11 @@ func depth_props() -> Array[Dictionary]:
 
 func can_stand(point: Vector2) -> bool:
 	var body := Rect2(point - Vector2(10, 7), Vector2(20, 14))
-	if not REGION.grow(-70).encloses(body) or POND.grow(8).intersects(body) or WETLAND.grow(8).intersects(body) or SHED.intersects(body) or WORKSHOP.intersects(body):
+	if not REGION.grow(-70).encloses(body) or SHED.intersects(body) or WORKSHOP.intersects(body) or stream_shape.intersects(body):
 		return false
-	for stream in STREAMS:
-		if stream.intersects(body):
-			return false
+	var pond_wet := pond_shape.overlap(body)
+	if pond_wet.has_area() and not POND_PIER.encloses(pond_wet):
+		return false
 	for prop in props:
 		if prop.solid.intersects(body):
 			return false
@@ -91,9 +101,9 @@ func _draw() -> void:
 			draw_rect(Rect2(point + Vector2(offset - 3, -7), Vector2(5, 4)), Color("e9d799"))
 	# Uma trilha contínua liga a chegada, a cisterna e os quatro canteiros.
 	_paths(CLEARING_TRAILS)
-	draw_rect(POND.grow(12), Color("9baa78"))
-	draw_rect(POND, Color("5795ab"))
-	# Reflexos, folhas e juncos do lago: WaterLayer e WaterOverlay.
+	# Lago: areia, barranco e leito seguem pond_shape; reflexos, folhas e deque
+	# vêm de WaterLayer e WaterOverlay.
+	pond_shape.draw_banks(self)
 	for rock in [Vector2(1720, 1280), Vector2(1850, 1320), Vector2(1810, 1260)]:
 		draw_colored_polygon(PackedVector2Array([rock + Vector2(-12, 0), rock + Vector2(-7, -11), rock + Vector2(9, -8), rock + Vector2(14, 3)]), Color("a4a58e"))
 		draw_line(rock + Vector2(-6, -8), rock + Vector2(7, -7), Color("c9c7ad"), 2)
@@ -139,31 +149,18 @@ func water_color(y: float) -> Color:
 	return Color("5795ab").lerp(Color("6c6447"), pollution_at(y))
 
 func _draw_stream() -> void:
-	var dirty := pollution_at(WETLAND.get_center().y)
-	draw_rect(WETLAND.grow(8), Color("9baa78").lerp(Color("8d845d"), dirty))
-	for stream: Rect2 in STREAMS:
-		for y in range(int(stream.position.y), int(stream.end.y), 8):
-			var length := minf(8.0, stream.end.y - y)
-			var bank := Color("9baa78").lerp(Color("8d845d"), pollution_at(y))
-			draw_rect(Rect2(stream.position.x - 8, y, stream.size.x + 16, length), bank)
-			draw_rect(Rect2(stream.position.x, y, stream.size.x, length), water_color(y))
-	draw_rect(WETLAND, water_color(WETLAND.get_center().y))
-	draw_rect(Rect2(STREAM_X, WETLAND.position.y - 8, STREAM_WIDTH, 8), water_color(WETLAND.position.y))
-	draw_rect(Rect2(STREAM_X, WETLAND.end.y, STREAM_WIDTH, 8), water_color(WETLAND.end.y))
+	# Areia e barranco do córrego e do brejo; a areia escurece onde há óleo.
+	stream_shape.draw_banks(self, func(color: Color, y: float) -> Color: return color.lerp(Color("8d845d"), pollution_at(y) * 0.8))
 	# Cano, estacas e barreiras ficam em WaterOverlay, acima da água animada.
 
 func _build_water() -> void:
 	var outlet: float = RestorationTask.SUSPECTS[RestorationTask.SOURCE_SUSPECT]
-	var palette := {"base_color": Color("5795ab"), "deep_color": Color("457e95"), "light_color": Color("78b0bb"), "glint_color": Color("a9dcdd"), "outlet_y": outlet, "pollution": pollution}
-	for stream: Rect2 in STREAMS:
-		var params := palette.duplicate()
-		params.merge({"speed": 30.0, "lane_width": 7.0})
-		stream_waters.append(add_water(WaterSurface.create(stream, WaterSurface.FLOW_SHADER, params)))
-	var wetland := palette.duplicate()
-	# Os anéis nascem junto à margem onde o regador é reabastecido (WATER_POINT).
-	wetland.merge({"ring_center": Vector2(14, WETLAND.size.y - 14), "ring_radius": 34.0, "light_color": Color("91c2c5")}, true)
-	wetland_water = add_water(WaterSurface.create(WETLAND, WaterSurface.STILL_SHADER, wetland))
-	pond_water = add_water(WaterSurface.create(POND, WaterSurface.STILL_SHADER, {"base_color": Color("5795ab"), "ring_center": Vector2(150, 70), "ring_radius": 40.0}))
+	# Córrego e brejo numa só superfície: a máscara diz onde a água corre e onde
+	# fica parada. Os anéis nascem junto à margem do ponto de água (WATER_POINT).
+	var ring := Vector2(2186, 930) - stream_shape.bounds.position
+	wetland_water = add_water(WaterSurface.create_body(stream_shape, {"speed": 30.0, "outlet_y": outlet, "pollution": pollution, "ring_center": ring, "ring_radius": 34.0}))
+	stream_waters.append(wetland_water)
+	pond_water = add_water(WaterSurface.create_body(pond_shape, {"ring_center": Vector2(150, 74), "ring_radius": 40.0}))
 	# Cisterna: lâmina d'água no tampo e jato da torneira, logo acima do objeto
 	# na ordenação por profundidade (sort_y da cisterna = CISTERN.y + 5).
 	cistern_water = add_water(WaterSurface.create(Rect2(CISTERN + Vector2(-27, -68), Vector2(54, 8)), WaterSurface.STILL_SHADER, {"ring_center": Vector2(27, 4), "ring_radius": 24.0, "light_color": Color("9fc9cc")}))
@@ -175,8 +172,12 @@ func _build_water() -> void:
 
 func _sync_water() -> void:
 	super._sync_water()
-	for surface: WaterSurface in stream_waters + [wetland_water]:
-		if is_instance_valid(surface): surface.set_param("pollution", pollution)
+	if is_instance_valid(wetland_water):
+		wetland_water.set_param("pollution", pollution)
+		var held := Vector2(-1, -1)
+		if barriers_placed.has(0): held.x = BARRIER_POINTS[0].y
+		if barriers_placed.has(1): held.y = BARRIER_POINTS[1].y
+		wetland_water.set_param("barriers", held)
 	_sync_cistern_water()
 
 func _sync_cistern_water() -> void:
@@ -190,11 +191,8 @@ func _sync_cistern_water() -> void:
 
 func _draw_water_overlay() -> void:
 	var canvas := water_overlay
-	for point in [Vector2(194, 232), Vector2(355, 300), Vector2(230, 344)]:
-		canvas.draw_rect(Rect2(point, Vector2(18, 7)), Color("729b66"))
-		canvas.draw_rect(Rect2(point + Vector2(4, -3), Vector2(10, 3)), Color("91b578"))
-	for x in range(180, 396, 28):
-		canvas.draw_line(Vector2(x, 394), Vector2(x + 3, 378), Color("4b754d"), 3)
+	_draw_pond_details(canvas)
+	_draw_stream_details(canvas)
 	# Cano velho saindo do barranco e o registro.
 	var pipe: Vector2 = SUSPECT_POINTS.cano
 	canvas.draw_rect(Rect2(pipe + Vector2(-56, -10), Vector2(86, 12)), Color("5d5b55"))
@@ -211,9 +209,56 @@ func _draw_water_overlay() -> void:
 	# Barreiras absorventes: boias amarelas atravessando o córrego.
 	for i in barriers_placed:
 		var y: float = BARRIER_POINTS[i].y
-		canvas.draw_rect(Rect2(STREAM_X - 6, y - 5, STREAM_WIDTH + 12, 10), Color("e2b84a"))
-		for x in range(int(STREAM_X), int(STREAM_X + STREAM_WIDTH), 12):
+		var span := stream_shape.span_at(y)
+		canvas.draw_rect(Rect2(span.x - 6, y - 5, span.y - span.x + 12, 10), Color("e2b84a"))
+		for x in range(int(span.x), int(span.y), 12):
 			canvas.draw_rect(Rect2(x, y - 3, 6, 6), Color("f4dc86"))
+		# Lixo e óleo retidos do lado de montante da barreira.
+		if pollution > 0.05:
+			for k in 3:
+				WorldProps.draw_trash(canvas, Vector2(span.x + 6 + k * 16, y - 14 - (k % 2) * 6), k + i, clampf(pollution * 1.6, 0.0, 1.0))
+
+func _draw_pond_details(canvas: CanvasItem) -> void:
+	for rock in [[Vector2(250, 300), 8.0], [Vector2(352, 254), 6.0]]:
+		WorldProps.draw_rock_shadow(canvas, rock[0], rock[1])
+	WorldProps.draw_submerged_log(canvas, Rect2(206, 324, 40, 6))
+	for pad in [[Vector2(204, 238), 6.0, true], [Vector2(220, 250), 4.0, false], [Vector2(372, 300), 6.0, false], [Vector2(360, 318), 5.0, true], [Vector2(240, 352), 5.0, false], [Vector2(330, 222), 4.0, false]]:
+		WorldProps.draw_lily_pad(canvas, pad[0], pad[1], pad[2])
+	WorldProps.draw_pier(canvas, POND_PIER, false, POND_PIER_POSTS)
+	var index := 0
+	for y in range(212, 380, 24):
+		index += 1
+		var span := pond_shape.span_at(y)
+		WorldProps.draw_reeds(canvas, Vector2(span.x - 4, y + 8), 3, index)
+		if index % 2 == 0:
+			WorldProps.draw_reeds(canvas, Vector2(span.y + 4, y + 8), 2, index + 5)
+		else:
+			WorldProps.draw_flower(canvas, Vector2(span.y + 10, y + 4), Color("f2dc91") if index % 4 == 1 else Color("e4a196"))
+	for x in [188, 236, 356, 384]:
+		WorldProps.draw_grass_tuft(canvas, Vector2(x, 392))
+	for rock in [[Vector2(168, 220), 5.0], [Vector2(400, 360), 6.0]]:
+		WorldProps.draw_bank_rock(canvas, rock[0], rock[1])
+
+func _draw_stream_details(canvas: CanvasItem) -> void:
+	# Margem leste (a oeste ficam as estacas): juncos e capim; no brejo, folhas.
+	var index := 0
+	for y in range(160, 1540, 56):
+		index += 1
+		var span := stream_shape.span_at(y)
+		if index % 2 == 0:
+			WorldProps.draw_reeds(canvas, Vector2(span.y + 5, y + 10), 3, index)
+		else:
+			WorldProps.draw_grass_tuft(canvas, Vector2(span.y + 10, y + 10))
+	for x in [2178, 2290]:
+		WorldProps.draw_reeds(canvas, Vector2(x, 846), 3, x)
+	if pollution_at(WETLAND.get_center().y) < 0.1:
+		for pad in [[Vector2(2280, 860), 6.0, true], [Vector2(2196, 900), 5.0, false], [Vector2(2268, 920), 4.0, false]]:
+			WorldProps.draw_lily_pad(canvas, pad[0], pad[1], pad[2])
+	# Lixo flutuante leve enquanto o trecho está contaminado.
+	for item in TRASH:
+		var alpha := clampf(pollution_at(item[0].y) * 1.4, 0.0, 1.0)
+		if alpha > 0.08:
+			WorldProps.draw_trash(canvas, item[0], item[1], alpha)
 
 func update_cistern(is_repaired: bool) -> void:
 	repaired = is_repaired
