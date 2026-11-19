@@ -145,8 +145,12 @@ static func build_world(index: int, done: bool, with_signs: bool = false) -> Nod
 		world = clearing
 	var scenery := Node2D.new()
 	scenery.name = "Scenery"
+	world.set_meta("with_signs", with_signs)
 	scenery.draw.connect(_draw_scenery.bind(scenery, world, index, with_signs))
 	world.add_child(scenery)
+	# A água e a ponte (WaterLayer/WaterOverlay) nascem no _ready do mundo; o cenário
+	# com props e personagens precisa ficar acima delas.
+	world.ready.connect(func() -> void: world.move_child(scenery, world.get_child_count() - 1))
 	return world
 
 static func _draw_scenery(scenery: Node2D, world: VillageWorld, index: int, with_signs: bool) -> void:
