@@ -57,7 +57,7 @@ func run() -> void:
 	check(not is_instance_valid(menu.overlay) and menu.play_button.has_focus(), "Esc fecha ajuda e devolve foco")
 	menu._chapters()
 	await process_frame
-	var cards: HBoxContainer = menu.overlay.get_meta("column").get_child(1)
+	var cards: HBoxContainer = menu.overlay.get_meta("cards")
 	check(cards.get_child_count() == 2, "capítulos mostram dois cartões")
 	check(find_button(cards.get_child(1)) == null and find_button(cards.get_child(0)) == null, "should not show launch buttons on chapter cards before chapter 1 completion")
 	menu._close_overlay()
@@ -76,7 +76,7 @@ func run() -> void:
 	menu._close_overlay()
 	menu._chapters()
 	await process_frame
-	cards = menu.overlay.get_meta("column").get_child(1)
+	cards = menu.overlay.get_meta("cards")
 	check(find_button(cards.get_child(1)) == null, "should not show launch button on chapter 2 card even after chapter 1 completion")
 	menu._credits()
 	await process_frame
@@ -87,6 +87,7 @@ func run() -> void:
 	game_state.exploration_completed = old_progress.e
 	game_state.village_progress = old_progress.v
 	game_state.restoration_progress = old_progress.r
+	await menu_windows()
 	print("INTERFACE E SAVE: %d falha(s)" % failures)
 	quit(failures)
 
@@ -103,3 +104,103 @@ func check(condition: bool, message: String) -> void:
 	else:
 		failures += 1
 		printerr("  ✗ " + message)
+
+func key(keycode: Key) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.pressed = true
+	return event
+
+func plaque_title(overlay: Control) -> String:
+	for label in overlay.find_children("*", "Label", true, false):
+		if label.get_parent() is PanelContainer and label.get_parent().get_parent() is PanelContainer and label.get_parent().get_index() == 1:
+			return label.text
+	return ""
+
+## Janelas do menu principal na moldura de madeira, opções compartilhadas e teclado.
+func menu_windows() -> void:
+	var game_state := root.get_node("GameState")
+	var audio := root.get_node("AudioManager")
+	# Nunca grava nas preferências reais do jogador.
+	var original := {"path": audio.settings_path, "volume": audio.music_volume, "enabled": audio.music_enabled, "sound": game_state.sound_enabled}
+	audio.settings_path = "user://menu-test-settings.cfg"
+	var menu = load("res://scenes/main_menu.tscn").instantiate()
+	root.add_child(menu)
+	await process_frame
+	menu._open_menu()
+	await create_timer(0.7).timeout
+	var windows := [["_options", "Opções"], ["_chapters", "Capítulos"], ["_help", "Como jogar"], ["_credits", "Créditos"], ["_story", "A história"]]
+	for entry in windows:
+		menu.call(entry[0])
+		await process_frame
+		var window: Control = menu.overlay
+		check(is_instance_valid(window) and plaque_title(window) == entry[1], "%s abre na moldura com placa de título" % entry[1])
+		check(window.find_children("*", "Button", true, false).any(func(b): return b.has_focus()), "%s abre com foco de teclado" % entry[1])
+		menu._input(key(KEY_ESCAPE))
+		check(not is_instance_valid(menu.overlay) and menu.play_button.has_focus(), "Esc fecha %s e devolve o foco" % entry[1])
+		await create_timer(0.3).timeout
+		check(not is_instance_valid(window), "%s some após a animação de saída" % entry[1])
+	game_state.village_progress = {"task": {}}
+	menu._new_game()
+	await process_frame
+	check(is_instance_valid(menu.overlay) and plaque_title(menu.overlay) == "Começar do zero?" and not game_state.transitioning, "Começar do zero? usa a moldura e não apaga nada")
+	var actions: HBoxContainer = menu.overlay.get_meta("actions")
+	check(actions.get_child_count() == 2 and actions.get_child(0).text == "Apagar e começar" and actions.get_child(0).has_focus(), "confirmação lado a lado com foco no primeiro botão")
+	menu._close_overlay()
+	game_state.village_progress = {}
+	# Opções: mesmo componente da pausa.
+	menu._options()
+	await process_frame
+	var options: OptionsPanel = menu.options_panel
+	check(options != null and options.music_switch.has_focus(), "Opções abre com foco no interruptor da música")
+	check(options.find_children("*", "Label", true, false).any(func(l): return l.text == "ÁUDIO") and options.find_children("*", "Label", true, false).any(func(l): return l.text == "TELA"), "Opções separa as seções Áudio e Tela")
+	var actions_row: HBoxContainer = menu.overlay.get_meta("actions")
+	check(actions_row.get_child_count() == 1 and actions_row.get_child(0).text == "Voltar", "Opções tem um único botão Voltar")
+	audio.set_music_enabled(true)
+	options.refresh()
+	options.music_switch.pressed.emit()
+	check(not audio.music_enabled and not EcoTheme.switch_on(options.music_switch), "interruptor desliga a música no AudioManager")
+	options.music_switch.pressed.emit()
+	check(audio.music_enabled and EcoTheme.switch_on(options.music_switch), "interruptor religa a música")
+	options.save_effects = false
+	var sound_before: bool = game_state.sound_enabled
+	options.effects_switch.pressed.emit()
+	check(game_state.sound_enabled != sound_before and EcoTheme.switch_on(options.effects_switch) == game_state.sound_enabled, "interruptor de efeitos altera GameState.sound_enabled")
+	options.effects_switch.pressed.emit()
+	options.music_slider.value = 55
+	check(is_equal_approx(audio.music_volume, 0.55) and options.music_percent.text == "55%", "slider altera o volume e mostra a porcentagem")
+	options.music_slider.grab_focus()
+	menu._input(key(KEY_RIGHT))
+	check(is_equal_approx(audio.music_volume, 0.6), "seta → sobe 5%")
+	menu._input(key(KEY_LEFT))
+	menu._input(key(KEY_LEFT))
+	check(is_equal_approx(audio.music_volume, 0.5) and options.music_percent.text == "50%", "seta ← desce 5%")
+	audio.music_volume = 1.0
+	audio.load_settings()
+	check(is_equal_approx(audio.music_volume, 0.5), "volume persiste nas preferências")
+	var fullscreen := [false]
+	options.fullscreen_probe = func() -> bool: return fullscreen[0]
+	await process_frame
+	check(not EcoTheme.switch_on(options.fullscreen_switch), "interruptor de tela cheia reflete janela em modo janela")
+	fullscreen[0] = true # Simula o F11 tratado pelo GameState.
+	await process_frame
+	await process_frame
+	check(EcoTheme.switch_on(options.fullscreen_switch), "F11 atualiza o interruptor de tela cheia")
+	menu._close_overlay()
+	menu.queue_free()
+	await process_frame
+	var solo := PauseMenu.new()
+	root.add_child(solo)
+	solo.setup({"chapter": "Teste", "objective": "Objetivo", "progress": [], "can_restart": false, "on_continue": func() -> void: pass, "on_menu": func() -> void: pass})
+	await process_frame
+	check(solo.options is OptionsPanel and solo.options.find_child("MusicVolume", true, false) is HSlider, "aba Opções da pausa usa o mesmo componente")
+	solo.select_tab(2)
+	check(solo.options.music_switch.has_focus(), "aba Opções foca o primeiro controle")
+	solo.queue_free()
+	await process_frame
+	DirAccess.remove_absolute(audio.settings_path)
+	audio.settings_path = original.path
+	audio.music_volume = original.volume
+	audio.music_enabled = original.enabled
+	audio._update_bus(true)
+	game_state.sound_enabled = original.sound

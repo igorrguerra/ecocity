@@ -29,7 +29,7 @@ var options_button: Button
 var help_button: Button
 var credits_button: Button
 var quit_button: Button
-var sound_button: Button
+var options_panel: OptionsPanel
 var overlay: Control
 var overlay_return: Button
 var blip: AudioStreamPlayer
@@ -272,9 +272,12 @@ func _input(event: InputEvent) -> void:
 			_open_menu()
 			get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and is_instance_valid(overlay):
-		_close_overlay()
-		get_viewport().set_input_as_handled()
+	if event is InputEventKey and event.pressed and is_instance_valid(overlay):
+		if event.keycode == KEY_ESCAPE and not event.echo:
+			_close_overlay()
+			get_viewport().set_input_as_handled()
+		elif is_instance_valid(options_panel) and options_panel.handle_key(event):
+			get_viewport().set_input_as_handled()
 
 # --- Progresso --------------------------------------------------------------------------
 func _has_progress() -> bool:
@@ -309,13 +312,13 @@ func _lock_menu() -> void:
 		overlay.queue_free()
 
 # --- Sobreposições ----------------------------------------------------------------------
+# Todas as janelas usam a moldura de madeira compartilhada (EcoTheme.wood_window).
 func _chapters() -> void:
-	_show_overlay("Capítulos", "", [["Voltar", _close_overlay, false]], Vector2(900, 520))
+	_show_overlay("Capítulos", "", [["Voltar", _close_overlay, false]], Vector2(900, 0))
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 22)
-	var column: VBoxContainer = overlay.get_meta("column")
-	column.add_child(row)
-	column.move_child(row, 1)
+	row.add_theme_constant_override("separation", 20)
+	_add_content(row)
+	overlay.set_meta("cards", row)
 	var states := [
 		{"done": GameState.exploration_completed, "open": true, "started": not GameState.village_progress.is_empty()},
 		{"done": GameState.restoration_completed, "open": GameState.exploration_completed, "started": not GameState.restoration_progress.is_empty()},
@@ -325,8 +328,12 @@ func _chapters() -> void:
 
 func _chapter_card(index: int, state: Dictionary) -> PanelContainer:
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(400, 330)
-	card.add_theme_stylebox_override("panel", EcoTheme.frame(Color("e7ebd9") if state.open else Color("cfd3c6")))
+	card.custom_minimum_size = Vector2(390, 0)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var style := EcoTheme.paper_slot()
+	if not state.open:
+		style.bg_color = Color("e4d9bd")
+	card.add_theme_stylebox_override("panel", style)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	card.add_child(column)
@@ -334,14 +341,33 @@ func _chapter_card(index: int, state: Dictionary) -> PanelContainer:
 	art.custom_minimum_size = Vector2(360, 120)
 	art.draw.connect(_draw_chapter_art.bind(art, index, state.open))
 	column.add_child(art)
-	column.add_child(EcoTheme.label("Capítulo %d · %s" % [index + 1, CHAPTERS[index].title], 21))
-	var summary := EcoTheme.label(CHAPTERS[index].summary if state.open else "Conclua o capítulo anterior para liberar.", 15)
-	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	summary.custom_minimum_size.x = 356
-	column.add_child(summary)
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", 8)
+	column.add_child(heading)
+	var title := EcoTheme.label("Capítulo %d · %s" % [index + 1, CHAPTERS[index].title], 20, EcoTheme.BROWN_INK)
+	title.add_theme_font_override("font", EcoTheme.DISPLAY)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(title)
 	var status := "Concluído" if state.done else "Em andamento" if state.started else "Novo" if state.open else "Bloqueado"
-	column.add_child(EcoTheme.label(status, 15, Color("3f7a52") if state.done else EcoTheme.MUTED))
+	heading.add_child(_status_tag(status, state))
+	var summary := EcoTheme.label(CHAPTERS[index].summary if state.open else "Conclua o capítulo anterior para liberar.", 16, EcoTheme.BROWN_INK if state.open else EcoTheme.BROWN_MUTED)
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary.custom_minimum_size.x = 340
+	column.add_child(summary)
 	return card
+
+func _status_tag(text: String, state: Dictionary) -> PanelContainer:
+	var tag := PanelContainer.new()
+	var color := EcoTheme.LEAF_DARK if state.done else EcoTheme.WOOD if state.open else EcoTheme.BROWN_MUTED
+	var style := EcoTheme.panel(color, 4)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 1
+	style.content_margin_bottom = 2
+	tag.add_theme_stylebox_override("panel", style)
+	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tag.add_child(EcoTheme.label(text, 14, EcoTheme.PARCHMENT_PAGE))
+	return tag
 
 func _draw_chapter_art(canvas: Control, index: int, open: bool) -> void:
 	var size := canvas.size
@@ -365,29 +391,89 @@ func _draw_chapter_art(canvas: Control, index: int, open: bool) -> void:
 		CharacterArt.draw_lia(canvas, Vector2(150, size.y * 0.5 + 34), Vector2.RIGHT)
 	if not open:
 		canvas.draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0.12, 0.1, 0.35))
+	# Moldura fina de madeira em volta da ilustração.
+	canvas.draw_rect(Rect2(Vector2.ZERO, size), EcoTheme.WOOD_OUTLINE, false, 2)
+	canvas.draw_rect(Rect2(Vector2(2, 2), size - Vector2(4, 4)), Color(EcoTheme.WOOD_LIGHT, 0.7), false, 1)
 
 func _options() -> void:
-	_show_overlay("Opções", "", [["Voltar", _close_overlay, false]])
-	var column: VBoxContainer = overlay.get_meta("column")
-	sound_button = EcoTheme.button("", _toggle_sound, true)
-	sound_button.custom_minimum_size.y = 50
-	column.add_child(sound_button)
-	column.move_child(sound_button, 1)
-	var screen_button := EcoTheme.button("Alternar tela cheia (F11)", GameState.toggle_fullscreen)
-	screen_button.custom_minimum_size.y = 50
-	column.add_child(screen_button)
-	column.move_child(screen_button, 2)
-	_update_sound()
-	var music := EcoTheme.music_controls(AudioManager)
-	column.add_child(music)
-	column.move_child(music, 3)
-	sound_button.grab_focus()
+	_show_overlay("Opções", "", [["Voltar", _close_overlay, false]], Vector2(620, 0))
+	options_panel = OptionsPanel.new()
+	_add_content(options_panel)
+	var hints := HBoxContainer.new()
+	hints.alignment = BoxContainer.ALIGNMENT_CENTER
+	hints.add_theme_constant_override("separation", 6)
+	PauseMenu.key_hint(hints, ["up", "down"], "navegar")
+	PauseMenu.key_hint(hints, ["left", "right"], "volume")
+	PauseMenu.key_hint(hints, ["Enter"], "alternar")
+	PauseMenu.key_hint(hints, ["Esc"], "voltar")
+	_add_content(hints)
+	options_panel.first_control().grab_focus()
 
 func _help() -> void:
-	_show_overlay("Como jogar", "WASD ou setas: caminhar. Shift: correr.\nE: conversar e interagir. I: mochila. J: diário. M: mapa.\nEsc: pausar, cancelar uma ação ou pular uma cena.\nF11 ou Alt+Enter: tela cheia.\n\nTeste seus projetos antes de construir: testar nunca gasta materiais. No Capítulo 2, cada tira de teste conta. Investigue com cuidado.", [["Voltar ao menu", _close_overlay, true]])
+	_show_overlay("Como jogar", "", [["Voltar ao menu", _close_overlay, true]], Vector2(860, 0))
+	var rows: Array = PauseMenu.CONTROLS.duplicate(true)
+	for row in rows:
+		if row[0] == ["Esc"]: row[1] = "Pausar, cancelar uma ação ou pular uma cena"
+		elif row[0] == ["F11"]: row[1] = "Tela cheia (ou Alt+Enter)"
+	_add_content(PauseMenu.controls_table(rows))
+	var tip := EcoTheme.label("Teste seus projetos antes de construir: testar nunca gasta materiais. No Capítulo 2, cada tira de teste conta. Investigue com cuidado.", 17, EcoTheme.BROWN_INK)
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tip.custom_minimum_size.x = 760
+	_add_content(tip)
 
 func _credits() -> void:
-	_show_overlay("Créditos", "EcoCity — Vila do Ipê\nUma aventura sobre caminhos, água e cuidado com a mata.\n\nFeito com Godot Engine.\nFonte Outfit, licença SIL Open Font.\nPersonagens: Lia, engenheira ambiental, e Carlos, prefeito de VerdeVale.\n\nCozy Farm Music by Bramble & Byte (itch.io: aquumgifts) — demo gratuita\nPelican Breeze — An Evening at the Bar, por Agavius (CC0)\n\nObrigado por jogar!", [["Voltar ao menu", _close_overlay, true]], Vector2(880, 580))
+	_show_overlay("Créditos", "", [["Voltar ao menu", _close_overlay, true]], Vector2(880, 0))
+	var intro := EcoTheme.label("EcoCity — Vila do Ipê", 24, EcoTheme.BROWN_INK)
+	intro.add_theme_font_override("font", EcoTheme.DISPLAY)
+	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add_content(intro)
+	var tagline := EcoTheme.label("Uma aventura sobre caminhos, água e cuidado com a mata.", 17, EcoTheme.BROWN_MUTED)
+	tagline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add_content(tagline)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 26)
+	_add_content(columns)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 8)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(left)
+	_credit_section(left, "Jogo", ["Feito com Godot Engine."])
+	_credit_section(left, "Arte", ["Personagens: Lia, engenheira ambiental, e Carlos, prefeito de VerdeVale."])
+	_credit_section(left, "Fonte", ["Fonte Outfit, licença SIL Open Font."])
+	# Música em destaque: cartão de papel com faixa de latão.
+	var music := PanelContainer.new()
+	var style := EcoTheme.paper_slot()
+	style.border_color = EcoTheme.BRASS
+	style.set_border_width_all(3)
+	style.content_margin_left = 18
+	style.content_margin_right = 18
+	music.add_theme_stylebox_override("panel", style)
+	music.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(music)
+	var music_column := VBoxContainer.new()
+	music_column.add_theme_constant_override("separation", 10)
+	music.add_child(music_column)
+	music_column.add_child(EcoTheme.section_header("Música"))
+	for credit in [["Cozy Farm Music", "by Bramble & Byte (itch.io: aquumgifts) — demo gratuita"], ["Pelican Breeze — An Evening at the Bar", "por Agavius (CC0)"]]:
+		var name := EcoTheme.label(credit[0], 19, EcoTheme.BROWN_INK)
+		name.add_theme_font_override("font", EcoTheme.DISPLAY)
+		music_column.add_child(name)
+		var by := EcoTheme.label(credit[1], 16, EcoTheme.BROWN_MUTED)
+		by.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		by.custom_minimum_size.x = 330
+		music_column.add_child(by)
+	var thanks := EcoTheme.label("Obrigado por jogar!", 20, EcoTheme.LEAF_DARK)
+	thanks.add_theme_font_override("font", EcoTheme.DISPLAY)
+	thanks.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add_content(thanks)
+
+func _credit_section(parent: VBoxContainer, title: String, lines: Array) -> void:
+	parent.add_child(EcoTheme.section_header(title))
+	for line in lines:
+		var text := EcoTheme.label(line, 17, EcoTheme.BROWN_INK)
+		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text.custom_minimum_size.x = 330
+		parent.add_child(text)
 
 func _story() -> void:
 	_show_overlay("A história", CHAPTERS[0].summary + "\n\n" + CHAPTERS[1].summary, [["Voltar ao menu", _close_overlay, true]])
@@ -395,62 +481,49 @@ func _story() -> void:
 func _quit() -> void:
 	get_tree().quit()
 
-func _show_overlay(title: String, body: String, actions: Array, panel_size: Vector2 = Vector2(640, 460)) -> void:
+## Abre uma janela com corpo opcional e uma fileira de botões centralizada.
+## panel_size.x define a largura; a altura acompanha o conteúdo.
+func _show_overlay(title: String, body: String, actions: Array, panel_size: Vector2 = Vector2(640, 0)) -> void:
 	if is_instance_valid(overlay):
 		_close_overlay()
-	overlay = Control.new()
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(overlay)
-	var dim := ColorRect.new()
-	dim.color = Color(0.03, 0.08, 0.06, 0.78)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.add_child(dim)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", EcoTheme.frame())
-	EcoTheme.place(panel, Rect2((Vector2(1280, 720) - panel_size) * 0.5, panel_size))
-	overlay.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 16)
-	panel.add_child(column)
+	options_panel = null
+	var window := EcoTheme.wood_window(self, title, panel_size.x)
+	overlay = window.root
+	var column: VBoxContainer = window.column
 	overlay.set_meta("column", column)
-	column.add_child(EcoTheme.label(title, 32))
 	if body != "":
-		var description := EcoTheme.label(body, 20)
+		var description := EcoTheme.label(body, 20, EcoTheme.BROWN_INK)
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		description.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		description.custom_minimum_size.x = panel_size.x - 100
 		column.add_child(description)
-	else:
-		var spacer := Control.new()
-		spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		column.add_child(spacer)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	column.add_child(row)
+	overlay.set_meta("actions", row)
 	var first: Button
 	for action in actions:
-		var button := EcoTheme.button(action[0], action[1], action[2])
-		button.custom_minimum_size.y = 46
-		button.add_theme_font_size_override("font_size", 20)
-		column.add_child(button)
+		var button := EcoTheme.wood_button(action[0], action[1], action[2])
+		button.custom_minimum_size.x = 220
+		button.pressed.connect(_sound.bind(880))
+		row.add_child(button)
 		if first == null: first = button
 	overlay_return = first
 	if first != null: first.grab_focus()
-	overlay.modulate.a = 0
-	create_tween().tween_property(overlay, "modulate:a", 1.0, 0.18)
+
+## Insere conteúdo antes da fileira de botões da janela aberta.
+func _add_content(node: Control) -> void:
+	var column: VBoxContainer = overlay.get_meta("column")
+	column.add_child(node)
+	column.move_child(node, (overlay.get_meta("actions") as Control).get_index())
 
 func _close_overlay() -> void:
 	if is_instance_valid(overlay):
-		overlay.get_parent().remove_child(overlay)
-		overlay.queue_free()
+		EcoTheme.close_window(overlay)
 	overlay = null
+	options_panel = null
 	if screen == Screen.MENU and is_instance_valid(play_button):
 		play_button.grab_focus()
-
-func _toggle_sound() -> void:
-	GameState.sound_enabled = not GameState.sound_enabled
-	GameState.save_game()
-	_update_sound()
-
-func _update_sound() -> void:
-	if is_instance_valid(sound_button):
-		sound_button.text = "Som: ligado" if GameState.sound_enabled else "Som: desligado"
 
 func _sound(frequency: float) -> void:
 	if not GameState.sound_enabled or DisplayServer.get_name() == "headless":
