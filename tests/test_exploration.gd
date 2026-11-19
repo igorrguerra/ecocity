@@ -64,6 +64,7 @@ func run() -> void:
 	scene._close_modal()
 	await dialogue_card(scene)
 	await pause_menu_checks(scene)
+	await modal_focus_checks(scene)
 	scene.interact()
 	check(scene.dialogue_portrait.texture == CharacterArt.portrait("lia", "thinking"), "dica de coleta mostra Lia pensativa")
 	scene._advance_dialogue()
@@ -268,3 +269,36 @@ func make_key(keycode: Key) -> InputEventKey:
 	key.keycode = keycode
 	key.pressed = true
 	return key
+
+## Modais da exploração prendem o foco: setas e foco forçado não alcançam o HUD.
+func modal_focus_checks(scene) -> void:
+	scene._pause()
+	await process_frame
+	var window: Control = scene.modal
+	var escaped := false
+	for keycode in [KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_UP, KEY_UP, KEY_UP, KEY_UP, KEY_UP]:
+		Input.parse_input_event(make_key(keycode))
+		await process_frame
+		await process_frame
+		var owner := root.get_viewport().gui_get_focus_owner()
+		escaped = escaped or owner == null or not window.is_ancestor_of(owner)
+	check(not escaped, "setas na pausa não focam nada fora da janela")
+	scene.backpack_button.grab_focus()
+	await process_frame
+	await process_frame
+	var owner := root.get_viewport().gui_get_focus_owner()
+	check(owner != null and window.is_ancestor_of(owner), "foco forçado no HUD volta para a pausa")
+	press(scene, KEY_TAB)
+	owner = root.get_viewport().gui_get_focus_owner()
+	check(scene.pause_menu.current == 1 and owner != null and window.is_ancestor_of(owner), "Tab na pausa troca de aba sem sair da janela")
+	scene._close_modal()
+	await create_timer(0.3).timeout
+	scene._open_journal()
+	await process_frame
+	var only: Control = EcoTheme.focusables(scene.modal)[0]
+	press(scene, KEY_TAB)
+	check(only.has_focus(), "Tab no diário fica no único botão")
+	press(scene, KEY_TAB, true)
+	check(only.has_focus(), "Shift+Tab no diário fica no único botão")
+	scene._close_modal()
+	await create_timer(0.3).timeout

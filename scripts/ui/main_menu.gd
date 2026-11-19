@@ -276,6 +276,9 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_ESCAPE and not event.echo:
 			_close_overlay()
 			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_TAB:
+			EcoTheme.cycle_focus(overlay, event.shift_pressed)
+			get_viewport().set_input_as_handled()
 		elif is_instance_valid(options_panel) and options_panel.handle_key(event):
 			get_viewport().set_input_as_handled()
 

@@ -364,6 +364,9 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_ESCAPE or (event.keycode == KEY_I and modal_kind == "inventory") or (event.keycode == KEY_M and modal_kind == "map") or (event.keycode == KEY_J and modal_kind == "journal") or (event.keycode == KEY_H and modal_kind == "hint"):
 			_close_modal()
 			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_TAB:
+			EcoTheme.cycle_focus(modal, event.shift_pressed)
+			get_viewport().set_input_as_handled()
 		return
 	match event.keycode:
 		KEY_E:
@@ -1102,6 +1105,7 @@ func _build_modal_frame(title: String, kind: String, width: float = 640) -> VBox
 	var opening := modal.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	opening.tween_property(center, "scale", Vector2.ONE, 0.15)
 	opening.tween_property(modal, "modulate:a", 1.0, 0.12)
+	EcoTheme.trap_focus(modal)
 	return modal_column
 
 func _show_modal(title: String, body: String, actions: Array, kind: String) -> void:
@@ -1128,6 +1132,7 @@ func _close_modal() -> void:
 	AudioManager.set_calm(not dialogue.is_empty())
 	if is_instance_valid(modal):
 		var closing := modal
+		EcoTheme.release_focus_trap(closing)
 		closing.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		for node in closing.find_children("*", "Control", true, false):
 			node.mouse_filter = Control.MOUSE_FILTER_IGNORE
