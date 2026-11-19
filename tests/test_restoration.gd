@@ -443,13 +443,32 @@ func check_sample_minigame(scene) -> void:
 	scene._input(key(KEY_ESCAPE))
 	game._input(key(KEY_ESCAPE))
 	check(scene.sampler == null and scene.recovery.strips == 3 and scene.recovery.sampled.is_empty(), "Esc antes da tira cancela sem gastar")
-	# Acerto completo: mesma leitura e mesma regra de antes.
+	# Eventos reais (root.push_input): Tab até "Cancelar" + Enter/Espaço cancela sem gastar.
+	for confirm in [KEY_ENTER, KEY_SPACE]:
+		scene.interact()
+		scene.field_action.advance(3)
+		game = scene.sampler
+		await process_frame
+		await process_frame
+		check(root.gui_get_focus_owner() == game.action_button, "foco começa no botão principal")
+		game.depth = 0.5
+		root.push_input(key(KEY_E))
+		check(game.phase == SampleMinigame.Phase.READY and scene.recovery.strips == 3, "E acerta o frasco (evento real)")
+		root.push_input(key(KEY_TAB))
+		check(root.gui_get_focus_owner() == game.cancel_button, "Tab leva o foco a Cancelar")
+		root.push_input(key(confirm))
+		check(scene.sampler == null and game.done and scene.recovery.strips == 3 and scene.recovery.sampled.is_empty(), "Tab→%s em Cancelar cancela sem gastar tira" % OS.get_keycode_string(confirm))
+		await process_frame
+	# Acerto completo com Enter no botão principal: mesma leitura e mesma regra de antes.
 	scene.interact()
 	scene.field_action.advance(3)
 	game = scene.sampler
+	await process_frame
+	await process_frame
 	game.depth = 0.5
-	game.press()
-	game.press()
+	root.push_input(key(KEY_ENTER))
+	check(game.phase == SampleMinigame.Phase.READY and scene.recovery.strips == 3, "Enter no botão principal enche o frasco")
+	root.push_input(key(KEY_ENTER))
 	check(game.phase == SampleMinigame.Phase.REACT and scene.recovery.strips == 2 and scene.recovery.sampled.size() == 1 and scene.recovery.sampled.has(first), "mergulhar a tira gasta 1 tira")
 	game.advance(SampleMinigame.REACT_TIME * 0.4)
 	var midway := game.shown_reading()
