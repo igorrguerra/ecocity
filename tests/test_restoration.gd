@@ -7,6 +7,7 @@ func _init() -> void:
 
 func run() -> void:
 	logic()
+	check_seedling_art()
 	await scene_playthrough()
 	print("FASE 2: %d falha(s)" % failures)
 	quit(failures)
@@ -107,6 +108,75 @@ func check_debris_art(scene) -> void:
 		check(hose_pixels >= 120, "depósito %s mostra o rolo de mangueira verde" % id)
 		signatures[Marshalls.raw_to_base64(image.get_data()).md5_text()] = id
 	check(signatures.size() == 6, "cada depósito tem composição própria")
+
+## Cada espécie tem desenho próprio nos dois estágios e as seis covas não se repetem.
+func check_seedling_art() -> void:
+	var by_species := {}
+	for species in RestorationTask.SPECIES:
+		for stage in ["sown", "recovered"]:
+			var variants := {}
+			for v in 6:
+				var image := WorldProps.seedling_texture(species, stage, 1.0, v).get_image()
+				variants[image.get_data().hex_encode().md5_text()] = v
+				if v == 0: by_species["%s|%s" % [species, stage]] = image
+			check(variants.size() == 6, "%s (%s): as 6 mudas do canteiro variam" % [species, stage])
+		var sown: Image = by_species[species + "|sown"]
+		var grown: Image = by_species[species + "|recovered"]
+		check(grown.get_used_rect().size.y > sown.get_used_rect().size.y, "%s recuperada fica mais alta que a muda" % species)
+		var young := WorldProps.seedling_texture(species, "recovered", 0.0, 0).get_image()
+		check(young.get_data() != grown.get_data(), "%s cresce com o florescer (bloom)" % species)
+		check(count_pixels(sown, func(c: Color) -> bool: return c.is_equal_approx(WorldProps.OUTLINE)) >= 20, "%s tem contorno escuro" % species)
+	var signatures := {}
+	for key in by_species:
+		signatures[(by_species[key] as Image).get_data().hex_encode().md5_text()] = key
+	check(signatures.size() == by_species.size(), "cada espécie gera desenho distinto em cada estágio")
+	check(count_pixels(by_species["Ipê-amarelo|recovered"], func(c: Color) -> bool: return c.r > 0.75 and c.g > 0.5 and c.b < 0.45) >= 12, "ipê recuperado tem flores amarelas")
+	check(count_pixels(by_species["Aroeira|recovered"], func(c: Color) -> bool: return c.r > 0.6 and c.g < 0.4 and c.b < 0.4) >= 6, "aroeira recuperada tem frutinhas vermelhas")
+	check(count_pixels(by_species["Embaúba|sown"], func(c: Color) -> bool: return c.is_equal_approx(WorldProps.SILVER[1]) or c.is_equal_approx(WorldProps.SILVER[2])) >= 4, "embaúba mostra o verso prateado das folhas")
+	check(count_pixels(by_species["Ingá|recovered"], func(c: Color) -> bool: return c.is_equal_approx(WorldProps.POD[1])) >= 8, "ingá recuperado carrega vagens")
+
+func count_pixels(image: Image, test: Callable) -> int:
+	var total := 0
+	for y in image.get_height():
+		for x in image.get_width():
+			var c := image.get_pixel(x, y)
+			if c.a > 0.5 and test.call(c): total += 1
+	return total
+
+## Erro na escolha: botão vermelho, card treme e volta ao lugar, muda não gasta, modal aberto.
+func check_seed_choice(scene, index: int) -> void:
+	check(scene.modal_kind == "seeds", "canteiro preparado abre a escolha da muda")
+	var icons := 0
+	for species in RestorationTask.SPECIES:
+		var b: Button = scene._seed_button(species)
+		if b != null and b.get_node_or_null("SeedIcon") != null: icons += 1
+	check(icons == 4, "cada espécie no modal tem o ícone da muda")
+	await create_timer(0.3).timeout
+	var card: Control = scene.modal.get_child(1)
+	var origin := card.position
+	var wrong: String = RestorationTask.SPECIES[(index + 1) % 4]
+	var button: Button = scene._seed_button(wrong)
+	button.grab_focus()
+	scene._select_seed(index, wrong)
+	var style := button.get_theme_stylebox("normal") as StyleBoxFlat
+	check(button.get_meta("feedback", "") == "error" and style.bg_color.is_equal_approx(EcoTheme.ERROR_RED), "escolha errada pinta o botão de vermelho")
+	check(scene.modal_body.get_theme_color("font_color").is_equal_approx(EcoTheme.ERROR_INK), "explicação aparece em vermelho escuro")
+	check(scene.modal_kind == "seeds" and not scene.recovery.sown.has(index) and not scene.field_action.active, "erro não gasta a muda e mantém o modal aberto")
+	var moved := 0.0
+	for i in 8:
+		await process_frame
+		moved = maxf(moved, absf(card.position.x - origin.x))
+	check(moved > 2.0, "card treme na horizontal (%.1f px)" % moved)
+	# Cliques rápidos repetidos não podem deixar o card fora do lugar.
+	scene._select_seed(index, wrong)
+	await process_frame
+	await process_frame
+	scene._select_seed(index, wrong)
+	await create_timer(0.6).timeout
+	check(card.position.is_equal_approx(origin), "tremor devolve o card à posição original")
+	check(button.has_focus(), "foco do teclado continua no botão")
+	await create_timer(0.7).timeout
+	check(not button.has_meta("feedback") and (button.get_theme_stylebox("normal") as StyleBoxFlat).bg_color.is_equal_approx(EcoTheme.PARCHMENT_DEEP), "botão volta ao normal depois de ~1 s")
 
 func scene_playthrough() -> void:
 	var scene = load("res://scenes/restoration.tscn").instantiate()
@@ -210,8 +280,11 @@ func scene_playthrough() -> void:
 		scene.interact()
 		scene.field_action.advance(3)
 		scene.interact()
+		if i == 0: await check_seed_choice(scene, i)
 		scene._select_seed(i, RestorationTask.SPECIES[i])
+		if i == 0: check(scene.modal == null and scene.field_action.active, "escolha certa fecha o modal e começa o plantio")
 		scene.field_action.advance(3)
+		if i == 0: check(scene.recovery.sown.has(0), "plantio da espécie certa semeia o canteiro")
 		if scene.recovery.water == 0:
 			scene.player_position = RestorationWorld.CISTERN + Vector2(0, 65)
 			scene.interact()

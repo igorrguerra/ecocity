@@ -119,17 +119,14 @@ func _draw() -> void:
 		var garden: Vector2 = GARDENS[i]
 		draw_rect(Rect2(garden - Vector2(43, 35), Vector2(86, 70)), Color("c3aa76"))
 		draw_rect(Rect2(garden - Vector2(38, 30), Vector2(76, 60)), Color("625d43") if recovered.has(i) else Color("806447") if prepared_beds.has(i) else Color("967653"))
-		for x in [-22, 0, 22]:
-			for y in [-16, 8]:
-				var base: Vector2 = garden + Vector2(x, y)
+		# Seis covas por canteiro; fileira de trás primeiro. Cada cova tem uma variante da
+		# espécie do canteiro (a única aceita por RestorationTask.sow).
+		for row in 2:
+			for column in 3:
+				var base: Vector2 = garden + Vector2(-22 + column * 22, -16 + row * 24)
 				if sown_beds.has(i) or recovered.has(i):
-					var grow := roundf(bloom * 8) if recovered.has(i) else 0.0
-					draw_line(base + Vector2(0, 9), base + Vector2(0, -7 - grow), Color("335c3e"), 3)
-					draw_rect(Rect2(base + Vector2(-8, -8 - grow), Vector2(16, 5)), Color("9bc56c") if recovered.has(i) else Color("769459"))
-					draw_rect(Rect2(base + Vector2(-4, -14 - grow), Vector2(8, 9)), Color("5e9b54"))
-					if bloom > 0.6 and recovered.has(i):
-						var petal: Color = [Color("f2c84b"), Color("f4f1e0"), Color("e7a2c0"), Color("d9e27a")][i]
-						draw_rect(Rect2(base + Vector2(-3, -18 - grow), Vector2(6, 5)), petal)
+					var stage := "recovered" if recovered.has(i) else "sown"
+					WorldProps.draw_seedling(self, RestorationTask.SPECIES[i], stage, bloom, row * 3 + column, base + Vector2(0, 9))
 				else:
 					draw_line(base + Vector2(-5, 5), base + Vector2(5, -3), Color("684d3b"), 2)
 	if irrigated:
