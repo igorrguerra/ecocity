@@ -89,6 +89,7 @@ func run() -> void:
 	game_state.restoration_progress = old_progress.r
 	await menu_windows()
 	await focus_trap_checks()
+	await chapter_preview_checks()
 	print("INTERFACE E SAVE: %d falha(s)" % failures)
 	quit(failures)
 
@@ -254,3 +255,73 @@ func focus_trap_checks() -> void:
 	menu._close_overlay()
 	menu.queue_free()
 	await process_frame
+
+func previews(menu) -> Array:
+	var result: Array = []
+	for card in (menu.overlay.get_meta("cards") as Control).get_children():
+		result.append(card.find_child("Preview", true, false))
+	return result
+
+func settle_previews() -> void:
+	for i in 4:
+		await process_frame
+
+## Prévias reais dos mapas: geradas uma vez, cacheadas, estados aplicados, sem mundo por quadro.
+func chapter_preview_checks() -> void:
+	var game_state := root.get_node("GameState")
+	var old := {"e": game_state.exploration_completed, "r": game_state.restoration_completed, "v": game_state.village_progress.duplicate(true), "p": game_state.restoration_progress.duplicate(true)}
+	ChapterPreview.cache.clear()
+	ChapterPreview.render_count = 0
+	game_state.exploration_completed = false
+	game_state.restoration_completed = false
+	game_state.village_progress = {"task": {"backpack": true}}
+	game_state.restoration_progress = {}
+	var menu = load("res://scenes/main_menu.tscn").instantiate()
+	root.add_child(menu)
+	await process_frame
+	menu._open_menu()
+	menu._chapters()
+	await process_frame
+	var list := previews(menu)
+	check(list.size() == 2 and list[0] is ChapterPreview and list[1] is ChapterPreview, "cada cartão tem uma prévia do mapa")
+	check(list[0].state == "progress" and list[0].objective != "", "Capítulo 1 em andamento mostra o objetivo atual")
+	check(list[1].state == "locked" and list[1].map.material != null, "Capítulo 2 bloqueado usa a miniatura dessaturada")
+	check(list[0].custom_minimum_size == Vector2(ChapterPreview.MAP_SIZE) + Vector2.ONE * ChapterPreview.BORDER * 2 and list[0].map.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "prévia mantém proporção e filtro nítido")
+	await settle_previews()
+	check(ChapterPreview.render_count == 2 and ChapterPreview.cache.has("vila:aberta") and ChapterPreview.cache.has("clareira:poluida"), "cada prévia renderiza o mundo uma vez e vai para o cache")
+	check(menu.overlay.find_children("*", "SubViewport", true, false).is_empty() and menu.overlay.find_children("*", "VillageWorld", true, false).is_empty(), "depois do cache não sobra mundo nem viewport na janela")
+	check(list[0].map.texture is ImageTexture and list[1].map.texture is ImageTexture, "prévias exibem a textura cacheada")
+	for i in 5:
+		await process_frame
+	check(ChapterPreview.render_count == 2, "nenhum redesenho do mundo por quadro")
+	menu._close_overlay()
+	await create_timer(0.3).timeout
+	menu._chapters()
+	await process_frame
+	check(is_instance_valid(menu.overlay) and ChapterPreview.render_count == 2, "reabrir Capítulos reutiliza o cache")
+	menu._input(key(KEY_ESCAPE))
+	check(not is_instance_valid(menu.overlay), "Esc fecha a janela Capítulos")
+	await create_timer(0.3).timeout
+	game_state.exploration_completed = true
+	game_state.village_progress = {}
+	menu._chapters()
+	await process_frame
+	list = previews(menu)
+	check(list[0].state == "done" and list[1].state == "new" and list[1].map.material == null, "Capítulo 1 concluído e Capítulo 2 liberado em cores vivas")
+	await settle_previews()
+	menu._close_overlay()
+	await create_timer(0.3).timeout
+	game_state.restoration_completed = true
+	menu._chapters()
+	await process_frame
+	list = previews(menu)
+	check(list[0].state == "done" and list[1].state == "done", "ambos concluídos mostram o selo")
+	await settle_previews()
+	check(ChapterPreview.cache.has("vila:concluida") and ChapterPreview.cache.has("clareira:limpa") and ChapterPreview.render_count == 4, "estado concluído usa o mapa recuperado (vila plantada, córrego limpo)")
+	menu._close_overlay()
+	menu.queue_free()
+	await process_frame
+	game_state.exploration_completed = old.e
+	game_state.restoration_completed = old.r
+	game_state.village_progress = old.v
+	game_state.restoration_progress = old.p
