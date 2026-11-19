@@ -123,8 +123,7 @@ func menu_windows() -> void:
 	var game_state := root.get_node("GameState")
 	var audio := root.get_node("AudioManager")
 	# Nunca grava nas preferências reais do jogador.
-	var original := {"path": audio.settings_path, "volume": audio.music_volume, "enabled": audio.music_enabled, "sound": game_state.sound_enabled}
-	audio.settings_path = "user://menu-test-settings.cfg"
+	var original := {"volume": audio.music_volume, "enabled": audio.music_enabled, "sound": game_state.sound_enabled}
 	var menu = load("res://scenes/main_menu.tscn").instantiate()
 	root.add_child(menu)
 	await process_frame
@@ -199,8 +198,6 @@ func menu_windows() -> void:
 	check(solo.options.music_switch.has_focus(), "aba Opções foca o primeiro controle")
 	solo.queue_free()
 	await process_frame
-	DirAccess.remove_absolute(audio.settings_path)
-	audio.settings_path = original.path
 	audio.music_volume = original.volume
 	audio.music_enabled = original.enabled
 	audio._update_bus(true)
