@@ -516,3 +516,89 @@ static func _paint_mound(dst: Image, center: Vector2, radii: Vector2, front: boo
 			_box(layer, roundi(center.x + p.x * k.x), roundi(center.y + p.y * k.y), 1, 2, Color("6f9a49"))
 			_put(layer, roundi(center.x + p.x * k.x) + 1, roundi(center.y + p.y * k.y), Color("8fb85c"))
 	_stamp(dst, layer)
+
+# --- Props aquáticos (desenhados em WaterOverlay, só quando o cenário muda) ----
+
+static func draw_lily_pad(canvas: CanvasItem, center: Vector2, radius: float, flower: bool = false) -> void:
+	var c := center.round()
+	var r := roundf(radius)
+	canvas.draw_rect(Rect2(c + Vector2(-r, -r * 0.5 + 1), Vector2(r * 2, r)), Color("3f7448"))
+	canvas.draw_rect(Rect2(c + Vector2(-r + 2, -r * 0.5 - 1), Vector2(r * 2 - 4, r + 2)), Color("4f8a52"))
+	canvas.draw_rect(Rect2(c + Vector2(-r + 3, -r * 0.5), Vector2(r - 2, 2)), Color("74ad68"))
+	# Recorte característico da folha.
+	canvas.draw_line(c, c + Vector2(r - 1, 0), Color("2f5a3a"), 1)
+	if flower:
+		canvas.draw_rect(Rect2(c + Vector2(-3, -4), Vector2(6, 4)), Color("f2b6c6"))
+		canvas.draw_rect(Rect2(c + Vector2(-1, -6), Vector2(2, 2)), Color("fbe3ea"))
+		canvas.draw_rect(Rect2(c + Vector2(-1, -3), Vector2(2, 2)), Color("f2d36b"))
+
+static func draw_reeds(canvas: CanvasItem, base: Vector2, count: int = 3, seed: int = 0) -> void:
+	for i in count:
+		var x := roundf(base.x + i * 4 - count * 2)
+		var height := 12.0 + float((seed * 7 + i * 5) % 9)
+		var lean := float((seed + i) % 3 - 1)
+		canvas.draw_line(Vector2(x, base.y), Vector2(x + lean, base.y - height), Color("4d7a3f"), 2)
+		canvas.draw_line(Vector2(x + 1, base.y), Vector2(x + 3 + lean, base.y - height * 0.6), Color("6f9c4f"), 1)
+		if (seed + i) % 2 == 0:
+			canvas.draw_rect(Rect2(Vector2(x - 1 + lean, base.y - height - 2), Vector2(3, 6)), Color("7a5232"))
+
+static func draw_grass_tuft(canvas: CanvasItem, base: Vector2) -> void:
+	for offset in [-3, 0, 3]:
+		canvas.draw_line(base + Vector2(offset, 0), base + Vector2(offset * 1.4, -6 - absf(offset)), Color("5e8f48"), 1)
+
+static func draw_flower(canvas: CanvasItem, point: Vector2, color: Color) -> void:
+	canvas.draw_rect(Rect2(point.round() + Vector2(0, 2), Vector2(1, 4)), Color("4e8d52"))
+	canvas.draw_rect(Rect2(point.round() + Vector2(-1, 0), Vector2(3, 3)), color)
+
+static func draw_pier(canvas: CanvasItem, deck: Rect2, horizontal: bool, posts: Array) -> void:
+	for post: Vector2 in posts:
+		canvas.draw_rect(Rect2(post + Vector2(-2, 0), Vector2(5, 9)), Color("4e3a27"))
+		canvas.draw_rect(Rect2(post + Vector2(-2, 7), Vector2(5, 2)), Color(0.85, 0.93, 0.92, 0.7))
+	canvas.draw_rect(Rect2(deck.position + Vector2(2, 3), deck.size), Color(0.1, 0.18, 0.2, 0.3))
+	canvas.draw_rect(deck, Color("8a6440"))
+	var step := 6.0
+	if horizontal:
+		var x := deck.position.x
+		while x < deck.end.x:
+			canvas.draw_rect(Rect2(x, deck.position.y, minf(5, deck.end.x - x), deck.size.y), Color("b08356"))
+			canvas.draw_rect(Rect2(x + 1, deck.position.y + 1, 1, deck.size.y - 2), Color("cfa572"))
+			x += step
+	else:
+		var y := deck.position.y
+		while y < deck.end.y:
+			canvas.draw_rect(Rect2(deck.position.x, y, deck.size.x, minf(5, deck.end.y - y)), Color("b08356"))
+			canvas.draw_rect(Rect2(deck.position.x + 1, y + 1, deck.size.x - 2, 1), Color("cfa572"))
+			y += step
+
+static func draw_submerged_log(canvas: CanvasItem, rect: Rect2) -> void:
+	canvas.draw_rect(rect, Color(0.24, 0.20, 0.13, 0.42))
+	canvas.draw_rect(Rect2(rect.position + Vector2(2, 1), Vector2(rect.size.x - 6, 2)), Color(0.45, 0.38, 0.24, 0.35))
+	canvas.draw_rect(Rect2(rect.end - Vector2(5, rect.size.y), Vector2(5, rect.size.y)), Color(0.33, 0.27, 0.17, 0.45))
+
+static func draw_rock_shadow(canvas: CanvasItem, center: Vector2, radius: float) -> void:
+	var c := center.round()
+	canvas.draw_rect(Rect2(c + Vector2(-radius, -radius * 0.5), Vector2(radius * 2, radius)), Color(0.12, 0.22, 0.26, 0.28))
+	canvas.draw_rect(Rect2(c + Vector2(-radius + 3, -radius * 0.5 - 2), Vector2(radius * 2 - 6, radius + 4)), Color(0.12, 0.22, 0.26, 0.2))
+
+static func draw_bank_rock(canvas: CanvasItem, center: Vector2, size: float) -> void:
+	var c := center.round()
+	canvas.draw_rect(Rect2(c + Vector2(-size, -size * 0.6), Vector2(size * 2, size * 1.2)), Color("857a68"))
+	canvas.draw_rect(Rect2(c + Vector2(-size + 2, -size * 0.6), Vector2(size * 2 - 5, 2)), Color("b3a88f"))
+	canvas.draw_rect(Rect2(c + Vector2(-size, size * 0.6 - 2), Vector2(size * 2, 2)), Color("5d5446"))
+
+## Lixo flutuante leve do trecho contaminado: garrafa, sacolinha ou folhas mortas.
+static func draw_trash(canvas: CanvasItem, point: Vector2, kind: int, alpha: float) -> void:
+	var p := point.round()
+	match kind % 3:
+		0:
+			canvas.draw_rect(Rect2(p, Vector2(9, 4)), Color(0.55, 0.78, 0.72, alpha))
+			canvas.draw_rect(Rect2(p + Vector2(9, 1), Vector2(3, 2)), Color(0.85, 0.35, 0.28, alpha))
+			canvas.draw_rect(Rect2(p + Vector2(2, 1), Vector2(4, 1)), Color(0.9, 0.97, 0.95, alpha))
+		1:
+			canvas.draw_rect(Rect2(p, Vector2(8, 6)), Color(0.92, 0.92, 0.88, alpha * 0.85))
+			canvas.draw_rect(Rect2(p + Vector2(1, -2), Vector2(2, 2)), Color(0.92, 0.92, 0.88, alpha * 0.85))
+			canvas.draw_rect(Rect2(p + Vector2(5, -2), Vector2(2, 2)), Color(0.92, 0.92, 0.88, alpha * 0.85))
+		2:
+			canvas.draw_rect(Rect2(p, Vector2(5, 3)), Color(0.55, 0.40, 0.20, alpha))
+			canvas.draw_rect(Rect2(p + Vector2(6, 3), Vector2(4, 3)), Color(0.66, 0.50, 0.24, alpha))
+			canvas.draw_rect(Rect2(p + Vector2(2, 5), Vector2(3, 2)), Color(0.47, 0.35, 0.18, alpha))
