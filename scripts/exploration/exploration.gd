@@ -113,6 +113,7 @@ var door_fade: ColorRect
 var location_label: Label
 
 func _ready() -> void:
+	AudioManager.follow_environment(self)
 	tree_exiting.connect(AudioManager.set_weather.bind("clear"))
 	AudioManager.play_music("clareira_firefly_night" if get_script().resource_path.ends_with("restoration.gd") else "vila_spring_morning")
 	AudioManager.set_calm(false)

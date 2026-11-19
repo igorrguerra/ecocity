@@ -1,5 +1,6 @@
 extends Node
 const RainAudio = preload("res://scripts/autoload/rain_audio.gd")
+const EnvironmentAudio = preload("res://scripts/autoload/environment_audio.gd")
 const TestStorage = preload("res://scripts/autoload/test_storage.gd")
 ## Música independente do save da campanha. Dois players, fades lineares e loops importados.
 const TRACKS := {
@@ -39,6 +40,7 @@ var rain_speed := 0.8
 var rain_cutoff := 3600.0
 var rain_duck_db := -4.0
 var general_sound := true
+var environment: EnvironmentAudio
 
 func _init() -> void:
 	if TestStorage.is_test_run():
@@ -73,6 +75,9 @@ func _ready() -> void:
 		AudioServer.add_bus_effect(music_bus, rain_filter)
 	rain_player = RainAudio.new()
 	add_child(rain_player)
+	environment = EnvironmentAudio.new()
+	environment.manager = self
+	add_child(environment)
 	general_sound = GameState.sound_enabled
 	load_settings()
 	_apply_rain()
@@ -85,6 +90,9 @@ func _process(delta: float) -> void:
 	if rain_amount != rain_target:
 		rain_amount = move_toward(rain_amount, rain_target, rain_speed * delta)
 		_apply_rain()
+
+func follow_environment(scene: Node) -> void:
+	environment.follow(scene)
 
 ## Clima reutilizável: drizzle/rain/storm são presets de intensidade 0,3/0,65/1.
 ## A música continua inteligível por padrão; cutscenes podem pedir cutoff=1200, duck=-8.
@@ -139,6 +147,7 @@ func set_ambience_volume(value: float) -> void:
 	_save_settings()
 
 func _exit_tree() -> void:
+	environment.shutdown()
 	if not _isolated_settings_path.is_empty() and FileAccess.file_exists(_isolated_settings_path):
 		DirAccess.remove_absolute(_isolated_settings_path)
 	rain_player.stop_rain()
