@@ -2,6 +2,12 @@ extends Node
 ## Adaptador da exploração: não altera cenários, movimentação ou lógica de missões.
 const Synth = preload("res://scripts/autoload/nature_synth.gd")
 const River = preload("res://scripts/autoload/river_audio.gd")
+const BIRD_POOL_SIZE := 12 # Quatro espécies, três variantes; reutilizado entre cenas.
+var bird_pool: Array[AudioStreamWAV] = []
+var bird_pool_frame := -1
+var last_bird := -1
+var bird_panner: AudioEffectPanner
+var bird_play_usec := 0
 var manager: Node
 var host: WeakRef
 var host_id := 0
@@ -26,8 +32,21 @@ var rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	process_priority = 100 # Depois do movimento, inclusive em subclasses da exploração.
 	rng.randomize()
+	var bird_bus := AudioServer.get_bus_index("Birds")
+	if bird_bus < 0:
+		AudioServer.add_bus()
+		bird_bus = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(bird_bus, "Birds")
+		AudioServer.set_bus_send(bird_bus, "Ambience")
+	for index in AudioServer.get_bus_effect_count(bird_bus):
+		if AudioServer.get_bus_effect(bird_bus, index) is AudioEffectPanner:
+			bird_panner = AudioServer.get_bus_effect(bird_bus, index)
+			break
+	if bird_panner == null:
+		bird_panner = AudioEffectPanner.new()
+		AudioServer.add_bus_effect(bird_bus, bird_panner)
 	bird_player = AudioStreamPlayer.new()
-	bird_player.bus = "Ambience"
+	bird_player.bus = "Birds"
 	add_child(bird_player)
 	river_player = River.new()
 	add_child(river_player)
@@ -65,12 +84,10 @@ func _process(delta: float) -> void:
 	var light: bool = daytime and (scene == null or scene.tint.color.get_luminance() > 0.6)
 	birds_allowed = outdoors and light and manager.rain_target == 0.0 and manager.rain_amount == 0.0 and ambience
 	if birds_allowed:
+		_prepare_bird()
 		bird_wait -= delta
-		if bird_wait <= 0.0 and not bird_player.playing:
-			bird_player.stream = Synth.wav(Synth.bird(rng.randi_range(0, 3), rng, rng.randf_range(-0.8, 0.8)))
-			bird_player.play()
-			bird_events += 1
-			bird_wait = rng.randf_range(5.0, 14.0)
+		if bird_wait <= 0.0 and not bird_player.playing and bird_pool.size() == BIRD_POOL_SIZE:
+			_play_bird()
 	else:
 		bird_wait = maxf(bird_wait, 3.0)
 	bird_gain = move_toward(bird_gain, 0.18 if birds_allowed else 0.0, delta * 1.2)
@@ -86,7 +103,7 @@ func _process(delta: float) -> void:
 		river_target = proximity_gain(water.distance) * water.strength
 		river_pan = clampf((water.point.x - scene.player_position.x) / 240.0, -0.85, 0.85)
 		river_player.pollution = water.pollution
-	river_gain = move_toward(river_gain, river_target, delta * 0.8)
+	river_gain = move_toward(river_gain, river_target, delta * (0.8 if outdoors else 8.0))
 	if not ambience: river_gain = 0.0
 	river_player.volume_linear = river_gain * 0.65
 	river_player.pan = move_toward(river_player.pan, river_pan, delta * 1.5)
@@ -103,6 +120,27 @@ func _process(delta: float) -> void:
 		for player in step_players: player.stop()
 	if scene == null and river_gain == 0.0 and bird_gain == 0.0:
 		set_process(false)
+
+func _prepare_bird() -> void:
+	if bird_pool.size() >= BIRD_POOL_SIZE or bird_pool_frame == Engine.get_process_frames():
+		return
+	bird_pool_frame = Engine.get_process_frames()
+	# Preparação progressiva durante a espera inicial, sem síntese ao disparar o canto.
+	bird_pool.append(Synth.wav(Synth.bird(bird_pool.size() % 4, rng, 0.0)))
+
+func _play_bird() -> void:
+	if bird_pool.size() != BIRD_POOL_SIZE: return
+	var started := Time.get_ticks_usec()
+	var index := rng.randi_range(0, BIRD_POOL_SIZE - 1 if last_bird < 0 else BIRD_POOL_SIZE - 2)
+	if last_bird >= 0 and index >= last_bird: index += 1
+	last_bird = index
+	bird_player.stream = bird_pool[index]
+	bird_player.pitch_scale = rng.randf_range(0.96, 1.04)
+	bird_panner.pan = rng.randf_range(-0.8, 0.8)
+	bird_player.play()
+	bird_events += 1
+	bird_wait = rng.randf_range(5.0, 14.0)
+	bird_play_usec += Time.get_ticks_usec() - started
 
 func update_steps(walk_clock: float, allowed: bool, surface: String) -> void:
 	# Quadros 0 e 2: dois contatos por ciclo de quatro quadros a walk_time * 8.
@@ -161,3 +199,4 @@ func shutdown() -> void:
 		player.stop()
 		player.stream = null
 	step_cache.clear()
+	bird_pool.clear()
