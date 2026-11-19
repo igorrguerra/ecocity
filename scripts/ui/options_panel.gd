@@ -73,6 +73,7 @@ func _build() -> void:
 	fullscreen_switch.name = "Fullscreen"
 	fullscreen_switch.pressed.connect(_toggle_fullscreen)
 	add_child(EcoTheme.option_row("Tela cheia", fullscreen_switch, "Atalho: F11 ou Alt+Enter"))
+	add_child(ObjectiveArrow.option_row())
 	refresh()
 
 ## Sincroniza os controles com AudioManager, GameState e a janela.

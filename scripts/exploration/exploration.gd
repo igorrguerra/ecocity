@@ -30,6 +30,8 @@ var inventory_label: Label
 var context_label: Label
 var toast_label: Label
 var toast_time := 0.0
+var game_hud: GameHud
+var objective_arrow: ObjectiveArrow
 var planner: RoutePlanner
 var modal: Control
 var modal_kind := ""
@@ -207,32 +209,21 @@ func _hud_text(text: String, rect: Rect2, size: int, color: Color) -> Label:
 	hud.add_child(label)
 	return label
 
+## HUD em componentes (scripts/ui/game_hud.gd e objective_arrow.gd). Os labels e o
+## botão da mochila continuam expostos com os mesmos nomes para os capítulos e testes.
 func _build_hud() -> void:
-	location_label = _hud_text("Vila do Ipê", Rect2(28, 22, 300, 34), 24, Color("fff5d8"))
-	objective_label = _hud_text("", Rect2(28, 62, 360, 62), 17, Color.WHITE)
-	objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	inventory_label = _hud_text("", Rect2(28, 130, 300, 26), 16, Color("fff5d8"))
-	backpack_button = EcoTheme.button("Mochila  I", _inventory)
-	EcoTheme.place(backpack_button, Rect2(1020, 24, 130, 40))
-	hud.add_child(backpack_button)
-	var hint_button := EcoTheme.button("Dicas  H", _open_hint)
-	EcoTheme.place(hint_button, Rect2(892, 24, 112, 40))
-	hud.add_child(hint_button)
-	var pause_button := EcoTheme.button("Esc", _pause)
-	EcoTheme.place(pause_button, Rect2(1170, 24, 82, 40))
-	hud.add_child(pause_button)
-	var controls := Control.new()
-	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(controls)
-	context_label = EcoTheme.label("", 18, Color("fff5d8"))
-	context_label.add_theme_color_override("font_outline_color", Color("243c2e"))
-	context_label.add_theme_constant_override("outline_size", 6)
-	context_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	EcoTheme.place(context_label, Rect2(340, 658, 600, 36))
-	controls.add_child(context_label)
-	toast_label = _hud_text("", Rect2(280, 594, 720, 48), 18, Color.WHITE)
-	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	game_hud = GameHud.new()
+	hud.add_child(game_hud)
+	game_hud.build(self, _chapter_title(), {"hint": _open_hint, "inventory": _inventory, "pause": _pause})
+	objective_label = game_hud.objective_label
+	inventory_label = game_hud.inventory_label
+	context_label = game_hud.context_label
+	toast_label = game_hud.toast_label
+	backpack_button = game_hud.backpack_button
+	location_label = game_hud.region_label
+	objective_arrow = ObjectiveArrow.new()
+	objective_arrow.host = self
+	hud.add_child(objective_arrow)
 
 func _process(delta: float) -> void:
 	_update_cinema(delta)
@@ -261,7 +252,7 @@ func _process(delta: float) -> void:
 	walking = false
 	if handoff_active:
 		_tick_handoff(delta)
-	context_label.get_parent().visible = dialogue.is_empty() and not handoff_active and not field_action.active and not is_instance_valid(modal) and not is_instance_valid(planner)
+	game_hud.interaction_allowed = dialogue.is_empty() and not handoff_active and not field_action.active and not is_instance_valid(modal) and not is_instance_valid(planner)
 	if not action_locked and not handoff_active and not door_busy and not GameState.transitioning and not is_instance_valid(planner) and not is_instance_valid(modal) and dialogue.is_empty() and (get_window().has_focus() or move_override != Vector2.INF):
 		var direction := move_override if move_override != Vector2.INF else Vector2(
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
@@ -295,7 +286,8 @@ func _process(delta: float) -> void:
 	var nearby := nearest_interaction()
 	cached_nearby = nearby
 	if dialogue.is_empty() and not is_instance_valid(planner):
-		context_label.text = "E  " + str(nearby.get("label", "")) if not nearby.is_empty() else "WASD / setas para andar   M mapa   J diário" if not moved else ""
+		game_hud.set_interaction(str(nearby.get("label", "")) if not nearby.is_empty() else "")
+	game_hud.note_movement(walking, delta)
 	_sync_visuals()
 
 ## Facing ao andar: diagonal preservada, com tolerância de DIAGONAL_GRACE quando uma tecla é solta antes.
@@ -406,19 +398,94 @@ func _interaction_candidates() -> Array:
 func _interaction_revision() -> int:
 	return hash([task.stage, task.collected.size(), task.inspected.size(), tutorial_plot])
 
-func nearest_interaction() -> Dictionary:
+## Candidatos de interação com cache por revisão (mesmas posições do mapa e dos marcadores).
+func _current_candidates() -> Array:
 	var revision := hash([_interaction_revision(), inside_workshop])
 	if revision != interaction_revision:
 		interaction_revision = revision
 		interaction_options = interior.interaction_options(task.stage) if inside_workshop else _interaction_candidates()
+	return interaction_options
+
+func nearest_interaction() -> Dictionary:
 	var nearest: Dictionary = {}
 	var best := 76.0
-	for option in interaction_options:
+	for option in _current_candidates():
 		var distance: float = player_position.distance_to(option.position)
 		if distance < best:
 			nearest = option
 			best = distance
 	return nearest
+
+# --- Seta de objetivo ------------------------------------------------------------------
+# Os alvos saem de _current_candidates() (as mesmas posições de interação usadas pelo
+# mapa e pelos marcadores), filtrados pelos ids do estágio atual em _objective_ids().
+# restoration.gd sobrescreve _objective_ids() e _objective_style().
+
+## Ids das interações que avançam o estágio atual da Missão 1.
+func _objective_ids() -> Array:
+	match task.stage:
+		FirstTask.Stage.MEET_LIA, FirstTask.Stage.COMPLETE: return ["lia"]
+		FirstTask.Stage.COLLECT: return FirstTask.PACKS
+		FirstTask.Stage.INSPECT: return ["bank", "support"]
+		FirstTask.Stage.REPAIR: return _workshop_objective_ids()
+		FirstTask.Stage.PLAN: return ["board"]
+		FirstTask.Stage.REACH_NURSERY: return ["nursery"]
+		FirstTask.Stage.PLANT: return ["plant"]
+	return []
+
+## Etapa REPAIR com o interior da oficina (workshop_interior.gd):
+## - fora: aponta para o portão (candidato "workshop_door", em WORKSHOP_DOOR);
+## - dentro (inside_workshop): aponta para a bancada (candidato "workbench" do interior);
+## - sem interior: cai no candidato "workshop" antigo, se existir.
+func _workshop_objective_ids() -> Array:
+	if inside_workshop:
+		return ["workbench"]
+	for option in _current_candidates():
+		if option.id == "workshop_door":
+			return ["workshop_door"]
+	return ["workshop"]
+
+## Ícone do alvo e deslocamento do marcador (o mesmo usado por _marker no mundo).
+func _objective_style(id: String) -> Dictionary:
+	if FirstTask.PACKS.has(id): return {"icon": "planks"}
+	match id:
+		"lia": return {"icon": "lia", "anchor": Vector2(0, -33)}
+		"bank", "support": return {"icon": "inspect"}
+		"workshop", "workshop_door", "workbench": return {"icon": "tools"}
+		"board": return {"icon": "plan", "anchor": Vector2(0, -28)}
+		"nursery": return {"icon": "nursery", "anchor": Vector2(0, -16)}
+		"plant": return {"icon": "garden", "anchor": Vector2(0, -16)}
+	return {"icon": "flag"}
+
+## Todos os alvos pendentes do estágio: [{id, position, anchor, icon}].
+func objective_targets() -> Array:
+	var wanted := _objective_ids()
+	var targets: Array = []
+	for option in _current_candidates():
+		if wanted.has(option.id):
+			var style := _objective_style(option.id)
+			targets.append({"id": option.id, "position": option.position, "anchor": option.position + style.get("anchor", Vector2.ZERO), "icon": style.icon})
+	return targets
+
+## Alvo pendente mais próximo do jogador ({} quando não há objetivo no mapa).
+func objective_target_info() -> Dictionary:
+	var best: Dictionary = {}
+	var best_distance := INF
+	for target in objective_targets():
+		var distance := player_position.distance_squared_to(target.position)
+		if distance < best_distance:
+			best_distance = distance
+			best = target
+	return best
+
+## Posição do próximo objetivo no mundo, ou Vector2.INF quando não há.
+func objective_target() -> Vector2:
+	var info := objective_target_info()
+	return info.position if not info.is_empty() else Vector2.INF
+
+## Diálogo, cena, modal, painel, entrega ou ação em andamento: a seta e as dicas somem.
+func ui_busy() -> bool:
+	return cutscene_active() or handoff_active or field_action.active or GameState.transitioning or not dialogue.is_empty() or is_instance_valid(modal) or is_instance_valid(planner)
 
 func interact() -> void:
 	if cutscene_active() or field_action.active or handoff_active or is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
@@ -952,12 +1019,25 @@ func _update_hud() -> void:
 	if persist_progress:
 		GameState.village_progress = {"task": task.snapshot(), "plot": tutorial_plot}
 		GameState.save_game()
-	objective_label.text = task.objective()
+	var objective := task.objective()
 	if task.stage == FirstTask.Stage.PLANT:
-		objective_label.text = ["Prepare a terra no canteiro do viveiro.", "Plante o ipê no solo preparado.", "Regue a muda para concluir o plantio."][mini(tutorial_plot, 2)]
+		objective = ["Prepare a terra no canteiro do viveiro.", "Plante o ipê no solo preparado.", "Regue a muda para concluir o plantio."][mini(tutorial_plot, 2)]
+	game_hud.set_objective(objective)
 	backpack_button.visible = task.has_backpack
 	inventory_label.text = "Tábuas: %d" % task.planks if task.has_backpack else ""
-	inventory_label.visible = task.has_backpack
+	game_hud.set_progress(_hud_progress())
+
+## Linha de progresso do painel de missão: [[ícone, texto], ...].
+func _hud_progress() -> Array:
+	if not task.has_backpack:
+		return []
+	match task.stage:
+		FirstTask.Stage.COLLECT: return [["planks", "%d/6" % task.collected.size()]]
+		FirstTask.Stage.INSPECT: return [["planks", str(task.planks)], ["inspect", "%d/2" % task.inspected.size()]]
+		FirstTask.Stage.REPAIR: return [["planks", str(task.planks)], ["tools", "0/1"]]
+		FirstTask.Stage.PLANT: return [["planks", str(task.planks)], ["garden", "%d/3" % mini(tutorial_plot, 3)]]
+		FirstTask.Stage.COMPLETE: return [["planks", str(task.planks)], ["garden", "1/1"]]
+	return [["planks", str(task.planks)]]
 
 func _toast(text: String) -> void:
 	toast_label.text = text
@@ -1189,7 +1269,8 @@ func _draw_actors() -> void:
 func _marker(point: Vector2, text: String) -> void:
 	if handoff_active or field_action.active or cutscene_active():
 		return
-	if not cached_nearby.is_empty() and point.distance_to(cached_nearby.position) < 24:
+	# Marcadores desenhados acima do ponto (placa, Lia, cisterna) também cedem lugar ao balão "E".
+	if not cached_nearby.is_empty() and point.distance_to(cached_nearby.position) < 40:
 		return
 	# Seta + rótulo nunca cobrem placas: tentam acima, depois ao lado do alvo.
 	var width := EcoTheme.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
