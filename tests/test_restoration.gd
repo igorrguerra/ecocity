@@ -10,6 +10,7 @@ func run() -> void:
 	check_seedling_art()
 	check_bed_layout()
 	await scene_playthrough()
+	await storm_cinema()
 	print("FASE 2: %d falha(s)" % failures)
 	quit(failures)
 
@@ -509,3 +510,166 @@ func check(condition: bool, message: String) -> void:
 	else:
 		failures += 1
 		printerr("  ✗ " + message)
+
+## Leva a recuperação direto ao relatório final (antes da cena do temporal).
+func reach_report(scene) -> void:
+	var task: RestorationTask = scene.recovery
+	task.begin()
+	for index in SOLUTION.SAMPLES: task.sample(index)
+	task.accuse("cano")
+	task.close_valve()
+	task.place_barrier(0)
+	task.place_barrier(1)
+	for id in RestorationTask.DEBRIS: task.collect(id)
+	task.repair_cistern()
+	task.install(SOLUTION.IRRIGATION)
+	for i in range(4):
+		task.prepare(i)
+		task.sow(i, RestorationTask.SPECIES[i])
+		if task.water == 0: task.refill()
+		task.plant(i)
+	scene._sync_world()
+	scene.world.queue_redraw()
+
+func storm_scene_fresh():
+	var scene = load("res://scenes/restoration.tscn").instantiate()
+	scene.persist_progress = false
+	root.add_child(scene)
+	await process_frame
+	if scene.cutscene_active(): scene.cutscene.skip()
+	reach_report(scene)
+	scene.player_position = scene.lia_position + Vector2(-40, 30)
+	for i in 3: scene._process(1.0 / 60.0)
+	return scene
+
+## Cena do temporal a 60 qps: câmera sem saltos, chuva em camada própria, mundo reage.
+func storm_cinema() -> void:
+	var scene = await storm_scene_fresh()
+	check(scene.world.irrigated and scene.recovery.stage == RestorationTask.Stage.REPORT, "temporal: clareira pronta para a cena final")
+	# Linhas azuis: a rede segue as trilhas (antes: retas de x = 930 até cada canteiro).
+	# Cada ponto fica numa trilha ou na calçada do próprio canteiro, fora da terra das mudas,
+	# e a rota termina no registro da moldura (ligado ao gotejador).
+	var on_trails := true
+	var reaches_valve := true
+	for i in RestorationWorld.GARDENS.size():
+		var route := RestorationWorld.irrigation_route(i)
+		reaches_valve = reaches_valve and route[route.size() - 1] == RestorationWorld.garden_valve(i) and route[0].distance_to(RestorationWorld.CISTERN) < 40
+		for s in range(route.size() - 1):
+			var a: Vector2 = route[s]
+			var b: Vector2 = route[s + 1]
+			for k in int(a.distance_to(b)) + 1:
+				var point := a.move_toward(b, k)
+				var covered := RestorationWorld.bed_frame(i).grow(24.0).has_point(point) and not Rect2(RestorationWorld.GARDENS[i] - RestorationWorld.BED_SOIL, RestorationWorld.BED_SOIL * 2).has_point(point)
+				for trail: Rect2 in RestorationWorld.CLEARING_TRAILS:
+					covered = covered or trail.grow(8.0).has_point(point)
+				for g in RestorationWorld.GARDENS.size():
+					if g != i and RestorationWorld.bed_frame(g).has_point(point): covered = false
+				on_trails = on_trails and covered
+	check(on_trails, "rede de irrigação desenhada só sobre as trilhas (sem linhas cruzando a tela)")
+	check(reaches_valve, "rede sai da cisterna e chega ao registro de cada canteiro")
+	var world_draws := [0]
+	scene.world.draw.connect(func() -> void: world_draws[0] += 1)
+	var dt := 1.0 / 60.0
+	var cutscene_ok := true
+	# Quadros reais (o desenho acontece), mas o relógio da cena é fixo em 60 qps.
+	scene.set_process(false)
+	scene.play_cutscene(scene._storm_scene())
+	var frames := 0
+	var cine_time := 0.0
+	var centers: Array[Vector2] = []
+	var gaps: Array[bool] = []
+	var zooms: Array[float] = []
+	var gap := true
+	var shaking: Array[bool] = []
+	var max_flash := 0.0
+	var max_splashes := 0
+	var max_wet := 0.0
+	var max_sway := 0.0
+	var drop_moves := true
+	var seen_rain_frames := 0
+	var rain_layer_redraws: int = scene.weather.redraws
+	var alpha_steps := 0.0
+	var last_alpha := 0.0
+	var agitated := false
+	var flow_before: float = scene.world.wetland_water.flow_time
+	while scene.cutscene_active() and frames < 60 * 90:
+		if not scene.dialogue.is_empty():
+			scene._finish_typing()
+			scene._advance_dialogue()
+			gap = true
+		else:
+			cine_time += dt
+		var before_y: float = scene.weather.planes_y[2]
+		var was_raining: bool = scene.rain_on
+		scene._process(dt)
+		await process_frame
+		frames += 1
+		if scene.dialogue.is_empty() and scene.cutscene_active():
+			centers.append(scene.cine_clamp(scene.camera.position, scene.camera.zoom.x))
+			zooms.append(scene.camera.zoom.x)
+			shaking.append(scene.cine_shake > 0.0)
+			gaps.append(gap)
+			gap = false
+		if scene.rain_on and was_raining:
+			seen_rain_frames += 1
+			drop_moves = drop_moves and scene.weather.planes_y[2] > before_y
+		alpha_steps = maxf(alpha_steps, absf(scene.rain_alpha - last_alpha))
+		last_alpha = scene.rain_alpha
+		max_flash = maxf(max_flash, scene.weather.flash)
+		max_splashes = maxi(max_splashes, scene.weather.splash_list.size())
+		max_wet = maxf(max_wet, scene.weather.wetness)
+		max_sway = maxf(max_sway, absf(scene.world.seedling_sway(3)))
+		agitated = agitated or scene.world.rain_intensity > 0.5
+	cutscene_ok = not scene.cutscene_active()
+	check(cutscene_ok, "temporal termina sem travar (%.1f s de animação)" % cine_time)
+	check(cine_time > 23.0 * 0.8 and cine_time < 23.0 * 1.2, "duração parecida com a original (~23 s): %.1f s" % cine_time)
+	# Saltos e trancos: deslocamento do centro por quadro (em pixels de tela = mundo × zoom) e variação dessa velocidade.
+	var max_step := 0.0
+	var max_jerk := 0.0
+	for i in range(1, centers.size()):
+		if gaps[i] or (i >= 2 and gaps[i - 1]):
+			continue
+		max_step = maxf(max_step, centers[i].distance_to(centers[i - 1]) * zooms[i])
+		if i >= 2 and not shaking[i] and not shaking[i - 1] and not shaking[i - 2]:
+			max_jerk = maxf(max_jerk, ((centers[i] - centers[i - 1]) - (centers[i - 1] - centers[i - 2])).length() * zooms[i])
+	check(centers.size() > 600 and max_step < 14.0, "câmera sem saltos: maior passo %.1f px de tela por quadro" % max_step)
+	check(max_jerk < 3.0, "câmera sem paradas bruscas: maior variação de velocidade %.2f px/quadro" % max_jerk)
+	check(seen_rain_frames > 300 and drop_moves, "gotas caem a cada quadro enquanto chove")
+	check(alpha_steps < 0.02, "chuva entra e sai em fade gradual (passo máx. %.3f por quadro)" % alpha_steps)
+	check(scene.weather.get_parent() is CanvasLayer and scene.weather.redraws - rain_layer_redraws > 300, "chuva desenhada na própria CanvasLayer")
+	check(world_draws[0] > 0 and world_draws[0] <= 30, "cenário estático não é redesenhado por quadro (%d redesenhos em %d quadros)" % [world_draws[0], frames])
+	check(max_flash > 0.5, "relâmpago com clarão (pico %.2f)" % max_flash)
+	check(max_splashes > 10 and max_wet > 0.4, "respingos (%d) e poças (umidade %.2f) durante a chuva" % [max_splashes, max_wet])
+	check(max_sway > 0.05 and agitated and scene.world.wetland_water.flow_time > flow_before, "mudas balançam e o córrego fica agitado com a chuva")
+	check(is_zero_approx(scene.world.pollution) and is_equal_approx(scene.world.bloom, 1.0) and not scene.rain_on, "temporal limpa o córrego e faz as mudas crescerem")
+	check(scene.cine_shake == 0.0, "tremor do trovão termina amortecido")
+	for i in 60 * 30:
+		scene._process(dt)
+		if scene.world.is_processing(): scene.world._process(dt)
+	check(scene.weather.idle() and not scene.weather.visible and not scene.world.is_processing(), "depois da chuva nada fica animando à toa")
+	scene.queue_free()
+	await process_frame
+	await storm_skip()
+
+## Esc no meio da tempestade restaura câmera, luz, chuva, poças, tremor e som.
+func storm_skip() -> void:
+	var scene = await storm_scene_fresh()
+	scene.play_cutscene(scene._storm_scene())
+	var frames := 0
+	while scene.cutscene_active() and frames < 60 * 40 and not (scene.rain_on and scene.cine_shake > 0.0):
+		if not scene.dialogue.is_empty():
+			scene._finish_typing()
+			scene._advance_dialogue()
+		scene._process(1.0 / 60.0)
+		frames += 1
+	check(scene.rain_on and scene.cine_shake > 0.0, "pular: chuva e trovão em andamento")
+	scene.cutscene.skip()
+	scene._process(1.0 / 60.0)
+	var audio := root.get_node("AudioManager")
+	check(not scene.cutscene_active() and not scene.rain_on and scene.rain_alpha == 0.0 and scene.weather.wetness == 0.0 and scene.weather.flash == 0.0, "pular: chuva, poças e clarão somem na hora")
+	check(scene.cine_shake == 0.0 and scene.world_tint().is_equal_approx(Color(1.0, 0.93, 0.80)), "pular: tremor zerado e luz final")
+	check(scene.camera.zoom.is_equal_approx(Vector2.ONE * 1.5) and scene.camera.position.distance_to(scene.player_position - Vector2(0, 100)) < 1.5, "pular: câmera volta ao jogador")
+	check(is_zero_approx(audio.rain_target) and is_zero_approx(audio.rain_amount), "pular: som da chuva desligado")
+	check(is_zero_approx(scene.world.pollution) and is_equal_approx(scene.world.bloom, 1.0) and is_zero_approx(scene.world.rain_intensity), "pular: córrego limpo, mudas crescidas e sem vento")
+	scene.queue_free()
+	await process_frame
