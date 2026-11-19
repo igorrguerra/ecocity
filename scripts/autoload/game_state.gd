@@ -2,6 +2,9 @@ extends Node
 ## Progresso e preferências. Saves inválidos são ignorados sem impedir a abertura.
 
 const SAVE_PATH := "user://save.json"
+const TestStorage = preload("res://scripts/autoload/test_storage.gd")
+var _save_path := SAVE_PATH
+var _isolated_save := false
 const LEVEL_COUNT := 5
 var current_level := 1
 var stars: Dictionary = {}
@@ -12,6 +15,16 @@ var return_to_village := false
 var show_village_intro := false
 var restoration_progress: Dictionary = {}
 var village_progress: Dictionary = {}
+
+func _init() -> void:
+	_isolated_save = TestStorage.is_test_run()
+	if _isolated_save:
+		_save_path = TestStorage.unique_path("save", ".json")
+
+func _exit_tree() -> void:
+	if _isolated_save:
+		for path in [_save_path, _save_path + ".tmp"]:
+			if FileAccess.file_exists(path): DirAccess.remove_absolute(path)
 
 func _ready() -> void:
 	load_game()
@@ -30,20 +43,20 @@ func record_result(level: int, earned: int) -> void:
 		save_game()
 
 func save_game() -> void:
-	var temporary := SAVE_PATH + ".tmp"
+	var temporary := _save_path + ".tmp"
 	var file := FileAccess.open(temporary, FileAccess.WRITE)
 	if file == null:
 		push_warning("Não foi possível salvar o progresso: " + error_string(FileAccess.get_open_error()))
 		return
 	file.store_string(JSON.stringify({"stars": stars, "sound_enabled": sound_enabled, "exploration_completed": exploration_completed, "restoration_completed": restoration_completed, "restoration_progress": restoration_progress, "village_progress": village_progress}))
 	file.close()
-	var result := DirAccess.rename_absolute(temporary, SAVE_PATH)
+	var result := DirAccess.rename_absolute(temporary, _save_path)
 	if result != OK:
 		push_warning("Não foi possível atualizar o save: " + error_string(result))
 
 func load_game() -> void:
-	if FileAccess.file_exists(SAVE_PATH):
-		_apply_save(JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH)))
+	if FileAccess.file_exists(_save_path):
+		_apply_save(JSON.parse_string(FileAccess.get_file_as_string(_save_path)))
 
 func _apply_save(data: Variant) -> void:
 	stars.clear()
