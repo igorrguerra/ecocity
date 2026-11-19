@@ -11,7 +11,8 @@ extends Control
 
 const NEAR_DISTANCE := 60.0
 const EDGE_MARGIN := 40.0
-const MARKER_LIFT := 26.0
+## Altura (no mundo) acima do ponto do marcador: a seta fica sobre o texto do _marker.
+const MARKER_LIFT := 70.0
 const PIXELS_PER_METER := 20.0
 static var settings_path := "user://settings.cfg"
 static var _loaded := false
@@ -83,7 +84,7 @@ func _process(delta: float) -> void:
 		var anchor: Vector2 = canvas * (info.get("anchor", info.position) as Vector2)
 		var target: Vector2 = canvas * (info.position as Vector2)
 		var inner := view.grow(-(EDGE_MARGIN + (8.0 if mode == "edge" else -8.0)))
-		var top := anchor - Vector2(0, MARKER_LIFT * canvas.get_scale().y)
+		var top: Vector2 = canvas * ((info.get("anchor", info.position) as Vector2) - Vector2(0, MARKER_LIFT))
 		var next_mode := "marker" if inner.has_point(target) and inner.has_point(top) else "edge"
 		var goal := top if next_mode == "marker" else edge_point(target, view)
 		var direction := (target - view.get_center()).angle()
