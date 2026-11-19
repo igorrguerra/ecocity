@@ -11,6 +11,7 @@ func run() -> void:
 	check_bed_layout()
 	await scene_playthrough()
 	await storm_cinema()
+	await irrigation_and_sway()
 	print("FASE 2: %d falha(s)" % failures)
 	quit(failures)
 
@@ -695,5 +696,56 @@ func storm_skip() -> void:
 	check(scene.camera.zoom.is_equal_approx(Vector2.ONE * 1.5) and scene.camera.position.distance_to(scene.player_position - Vector2(0, 100)) < 1.5, "pular: câmera volta ao jogador")
 	check(is_zero_approx(audio.rain_target) and is_zero_approx(audio.rain_amount), "pular: som da chuva desligado")
 	check(is_zero_approx(scene.world.pollution) and is_equal_approx(scene.world.bloom, 1.0) and is_zero_approx(scene.world.rain_intensity), "pular: córrego limpo, mudas crescidas e sem vento")
+	scene.queue_free()
+	await process_frame
+
+## Rede sem trechos repetidos (a vala tem alfa) e mudas retas quando a chuva para.
+func irrigation_and_sway() -> void:
+	var segments := RestorationWorld.irrigation_segments()
+	var overlap := false
+	for a in segments.size():
+		for b in range(a + 1, segments.size()):
+			var r1 := Rect2(segments[a][0], segments[a][1] - segments[a][0]).abs()
+			var r2 := Rect2(segments[b][0], segments[b][1] - segments[b][0]).abs()
+			var inter := r1.intersection(r2)
+			# Encostar num ponto (junção) é normal; sobrepor ao longo do trecho não.
+			if r1.intersects(r2, true) and maxf(inter.size.x, inter.size.y) > 0.5:
+				overlap = true
+	var trunk_ok := true
+	for i in RestorationWorld.GARDENS.size():
+		var route := RestorationWorld.irrigation_route(i)
+		var covered := false
+		for segment in segments:
+			var r := Rect2(segment[0], segment[1] - segment[0]).abs().grow(0.5)
+			covered = covered or (r.has_point(route[1]) and r.has_point(route[2]))
+		trunk_ok = trunk_ok and covered
+	check(not overlap and trunk_ok, "tronco da irrigação desenhado uma vez só (sem faixas mais escuras), cobrindo todos os ramais")
+	var scene = await storm_scene_fresh()
+	var world: RestorationWorld = scene.world
+	world.set_rain_intensity(1.0)
+	# Momento em que a cova 0 está reta (degrau 0) mas outras covas estão inclinadas.
+	var found := false
+	for i in 4000:
+		world._process(0.01)
+		var others := 0.0
+		for k in range(1, 24): others = maxf(others, absf(roundf(world.seedling_sway(k) / RestorationWorld.SWAY_STEP)))
+		if roundi(world.seedling_sway(0) / RestorationWorld.SWAY_STEP) == 0 and others > 0.0:
+			found = true
+			break
+	world.seedling_layer.queue_redraw()
+	await process_frame
+	await process_frame
+	check(found and world.drawn_max_skew > 0.0, "chuva inclina mudas de outras covas com a cova 0 reta")
+	world.set_rain_intensity(0.0)
+	await process_frame
+	await process_frame
+	check(is_zero_approx(world.drawn_max_skew) and not world.is_processing(), "chuva parou: todas as mudas voltam retas na hora")
+	# Clarão sem chuva (passo "flash" isolado) precisa acender.
+	scene.weather.settle()
+	scene.weather.advance(1.0 / 60.0)
+	scene.rain_flash(1.0)
+	scene.weather.advance(1.0 / 60.0)
+	check(not scene.rain_on and scene.weather.flash > 0.2, "relâmpago acende mesmo sem chuva (%.2f)" % scene.weather.flash)
+	check(Cutscene.holds_camera({"do": "tint", "wait": true}) and Cutscene.holds_camera({"do": "shake", "wait": true}) and not Cutscene.holds_camera({"do": "tint"}) and not Cutscene.holds_camera({"do": "sfx"}) and not Cutscene.holds_camera({"do": "cam"}), "tint/shake bloqueantes param a câmera; paralelos e instantâneos não")
 	scene.queue_free()
 	await process_frame

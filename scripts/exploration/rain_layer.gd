@@ -105,7 +105,8 @@ func settle() -> void:
 	queue_redraw()
 
 func idle() -> bool:
-	return amount <= 0.0 and wetness <= 0.0 and flash <= 0.0 and splash_list.is_empty() and not raining
+	# Um clarão recém-disparado (passo "flash" sem chuva) também conta: senão nunca acende.
+	return amount <= 0.0 and wetness <= 0.0 and flash <= 0.0 and splash_list.is_empty() and not raining and not (flash_peak > 0.0 and flash_age < 0.75)
 
 func advance(delta: float) -> void:
 	if idle() and not visible:
