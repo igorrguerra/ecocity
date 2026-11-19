@@ -79,9 +79,32 @@ func _ready() -> void:
 	else:
 		_render(key)
 
+## Há GPU para desenhar e ler a imagem? (Falso em headless/servidor e no driver Dummy.)
+static func has_renderer() -> bool:
+	return DisplayServer.get_name() != "headless" and not OS.has_feature("dedicated_server") and RenderingServer.get_video_adapter_name() != ""
+
+## Esboço simplificado do mapa, usado quando não há renderer (nada é renderizado nem lido).
+static func fallback_image(index: int, done: bool) -> Image:
+	var image := Image.create_empty(MAP_SIZE.x, MAP_SIZE.y, false, Image.FORMAT_RGBA8)
+	var w := MAP_SIZE.x
+	var h := MAP_SIZE.y
+	image.fill(Color("91b977") if index == 0 else Color("7da467"))
+	image.fill_rect(Rect2i(0, h / 2 - 12, w, 24), Color("d9c89a"))
+	if index == 0:
+		image.fill_rect(Rect2i(int(w * 0.66), 0, 40, h), Color("5795ab"))
+		image.fill_rect(Rect2i(int(w * 0.66) - 6, h / 2 - 14, 52, 28), Color("a87e4e"))
+	else:
+		image.fill_rect(Rect2i(w - 40, 0, 22, h), Color("5795ab") if done else Color("6c6447"))
+	return image
+
 ## Desenha o mundo uma vez e guarda a imagem no cache.
 func _render(key: String) -> void:
 	render_count += 1
+	if not has_renderer():
+		var sketch := ImageTexture.create_from_image(fallback_image(chapter, state == "done"))
+		cache[key] = sketch
+		map.texture = sketch
+		return
 	viewport = SubViewport.new()
 	viewport.name = "Render"
 	viewport.size = MAP_SIZE
@@ -98,10 +121,7 @@ func _render(key: String) -> void:
 	camera.make_current()
 	map.texture = viewport.get_texture()
 	for i in 2:
-		if DisplayServer.get_name() == "headless":
-			await get_tree().process_frame # sem GPU não há frame_post_draw
-		else:
-			await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
 	if not is_instance_valid(viewport):
 		return
 	var image := viewport.get_texture().get_image()
@@ -109,10 +129,7 @@ func _render(key: String) -> void:
 	if image != null and not image.is_empty():
 		texture = ImageTexture.create_from_image(image)
 	else:
-		# Sem GPU (testes headless) não há leitura; guarda uma imagem lisa do mesmo tamanho.
-		var blank := Image.create_empty(MAP_SIZE.x, MAP_SIZE.y, false, Image.FORMAT_RGBA8)
-		blank.fill(Color("91b977") if chapter == 0 else Color("7da467"))
-		texture = ImageTexture.create_from_image(blank)
+		texture = ImageTexture.create_from_image(fallback_image(chapter, state == "done"))
 	cache[key] = texture
 	if is_instance_valid(map):
 		map.texture = texture

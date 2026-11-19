@@ -315,6 +315,7 @@ func chapter_preview_checks() -> void:
 	check(ChapterPreview.render_count == 2 and ChapterPreview.cache.has("vila:aberta") and ChapterPreview.cache.has("clareira:poluida"), "cada prévia renderiza o mundo uma vez e vai para o cache")
 	check(menu.overlay.find_children("*", "SubViewport", true, false).is_empty() and menu.overlay.find_children("*", "VillageWorld", true, false).is_empty(), "depois do cache não sobra mundo nem viewport na janela")
 	check(list[0].map.texture is ImageTexture and list[1].map.texture is ImageTexture, "prévias exibem a textura cacheada")
+	check(not ChapterPreview.has_renderer() and list[1].map.texture.get_image().get_pixel(ChapterPreview.MAP_SIZE.x - 30, 10).is_equal_approx(Color("6c6447")), "sem renderer (headless) usa o esboço, sem SubViewport nem leitura de GPU")
 	for i in 5:
 		await process_frame
 	check(ChapterPreview.render_count == 2, "nenhum redesenho do mundo por quadro")
