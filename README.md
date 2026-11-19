@@ -100,7 +100,7 @@ As quatro casas ativas estão em `assets/world/house_*.svg` (224 × 208, fundo t
 
 A base das construções continua na parte inferior do retângulo, então colisão e profundidade não mudaram. As capturas antes/depois ficam em `docs/previews/casas-antes-depois/`. O retângulo escuro que cobria o terreno atrás das construções foi removido. Os arquivos anteriores continuam preservados em `assets/art/raw/`.
 
-Jogador e Lia usam as spritesheets 96 × 192, com células de 32 × 48 e quatro direções. Os retratos de Lia e Carlos participam das conversas. `field_action.gd` anima tronco e braços separadamente e desenha pá, muda, regador, madeira e ferramenta de reparo, sem comprimir o personagem inteiro.
+Jogador e Lia andam em oito direções (`assets/art/player_walk8.png`, `player_walk8_sem_mochila.png` e `lia_walk8.png`): células de 32 × 48, quadro parado e ciclo de quatro quadros (contato, passagem, contato oposto, passagem) com sobe-desce de 1 px. Na diagonal a velocidade é a mesma das direções retas. As ações do jogador usam quadros desenhados em `assets/art/player_actions.png` (agachar e pegar, golpe de ferramenta, regar e ajoelhar, em quatro direções); pá, regador, muda, tábuas e mangueira ficam presos ao ponto da mão de cada quadro. Tudo é gerado por `tools/gen_character_frames.py` a partir das spritesheets originais de 96 × 192, preservadas em `assets/art/raw/`. Layout e prévias antes/depois: [docs/animacao-personagens.md](docs/animacao-personagens.md) e `docs/previews/animacao/`. Os retratos de Lia e Carlos participam das conversas.
 
 A água é animada por shaders em pixel art, compatíveis com GL Compatibility. No rio da vila, ondinhas e brilhos descem com a correnteza, as margens vão e voltam, e há espuma junto aos apoios antigos ou às pilastras sob a ponte construída. Na clareira, o córrego segue a mesma regra de poluição de `water_color()`, o brejo abre anéis junto ao ponto de reabastecimento e a cisterna fica parada e turva até ser reparada; depois do conserto, a água ondula e a torneira corre. No teste da irrigação, a água avança célula a célula pelos canos, com a frente clara e brilhos correndo, mantendo os 0,12 s por célula. Ao regar, as gotas espirram e molham a terra. Capturas em [docs/previews/agua/](docs/previews/agua/).
 
@@ -135,7 +135,7 @@ Testes em sessão gráfica:
 /caminho/do/Godot --windowed --resolution 1280x720 --path . -s res://tests/test_menu_display.gd
 ```
 
-`tests/capture_field_actions.gd` captura as poses de trabalho e a seleção de mudas. `tests/capture_exploration.gd`, `tests/capture_restoration.gd` e `tests/capture_handoff.gd` registram as demais cenas sem gravar progresso. A cena anterior de grafos permanece em `scenes/level.tscn`.
+`tests/capture_field_actions.gd` captura as poses de trabalho e a seleção de mudas; `tests/capture_animation_strips.gd` gera as tiras antes/depois das animações. `tests/capture_exploration.gd`, `tests/capture_restoration.gd` e `tests/capture_handoff.gd` registram as demais cenas sem gravar progresso. A cena anterior de grafos permanece em `scenes/level.tscn`.
 
 Fonte Outfit: licença SIL OFL em `assets/fonts/OFL.txt`.
 

@@ -358,7 +358,7 @@ func _process(delta: float) -> void:
 
 func _sync_debris() -> void:
 	for id in debris_visuals:
-		var lifting: bool = field_action.active and field_action.kind == "salvage" and field_action.target == DEBRIS_POSITIONS[id] and field_action.progress() >= 0.28
+		var lifting: bool = field_action.item_lifted() and field_action.kind == "salvage" and field_action.target == DEBRIS_POSITIONS[id]
 		debris_visuals[id].visible = not recovery.cleared.has(id) and not lifting
 
 func _collect_debris(id: String) -> void:

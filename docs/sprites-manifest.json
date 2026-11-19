@@ -314,5 +314,100 @@
       "sha256": "fc7287273e66929776e2ba54f144fe699080bec29f61bf649d70d871468aeade",
       "bytes": 110884
     }
-  ]
+  ],
+  "animation_sheets": {
+    "generator": "tools/gen_character_frames.py",
+    "doc": "docs/animacao-personagens.md",
+    "cell": [
+      32,
+      48
+    ],
+    "foot_anchor": [
+      16,
+      47
+    ],
+    "walk_rows": [
+      "down",
+      "left",
+      "right",
+      "up",
+      "down_left",
+      "down_right",
+      "up_left",
+      "up_right"
+    ],
+    "walk_columns": [
+      "idle",
+      "contact_a",
+      "passing_a",
+      "contact_b",
+      "passing_b"
+    ],
+    "action_rows": [
+      "down",
+      "left",
+      "right",
+      "up"
+    ],
+    "action_columns": [
+      "pickup_0",
+      "pickup_1",
+      "pickup_2",
+      "pickup_3",
+      "tool_0",
+      "tool_1",
+      "tool_2",
+      "water_0",
+      "water_1",
+      "kneel_0",
+      "kneel_1"
+    ],
+    "sheets": [
+      {
+        "file": "assets/art/player_walk8.png",
+        "title": "Jogador — caminhada 8 direções",
+        "layout": "5 colunas × 8 linhas",
+        "width": 160,
+        "height": 384,
+        "sha256": "9d6b5814bc42dd7355195b20b5b7e41063379dcf7ef33b5f6ecf81b0db5f9648",
+        "bytes": 24839
+      },
+      {
+        "file": "assets/art/player_walk8_sem_mochila.png",
+        "title": "Jogador sem mochila — caminhada 8 direções",
+        "layout": "5 colunas × 8 linhas",
+        "width": 160,
+        "height": 384,
+        "sha256": "a6a15d26d436c469339b75774ae1216df7c7c8a5eeb712df06759952c0784ddf",
+        "bytes": 22543
+      },
+      {
+        "file": "assets/art/lia_walk8.png",
+        "title": "Lia — caminhada 8 direções",
+        "layout": "5 colunas × 8 linhas",
+        "width": 160,
+        "height": 384,
+        "sha256": "2d8b313f21d4c3254957dab3fa08b268d9797f6bfcb435939dda8a817ef00833",
+        "bytes": 25728
+      },
+      {
+        "file": "assets/art/player_actions.png",
+        "title": "Jogador — ações",
+        "layout": "11 colunas × 4 linhas",
+        "width": 352,
+        "height": 192,
+        "sha256": "06686b67720795fa45f506d9ceb3218ecaf3aaebdf3f622e40455810132fc943",
+        "bytes": 14204
+      },
+      {
+        "file": "assets/art/player_actions_sem_mochila.png",
+        "title": "Jogador sem mochila — ações",
+        "layout": "11 colunas × 4 linhas",
+        "width": 352,
+        "height": 192,
+        "sha256": "9d383ab0bbf84bd741fa376b703580b53811bdbd315dc784ffd1dc6b4cd12302",
+        "bytes": 13520
+      }
+    ]
+  }
 }
