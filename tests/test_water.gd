@@ -89,8 +89,13 @@ func irrigation() -> void:
 	check(planner.testing, "temporização lógica mantida (0,12 s por célula + 0,5 s)")
 	planner._process(0.02)
 	check(not planner.testing, "teste termina no tempo previsto")
+	# O fim do teste já deixa um redesenho pendente: descarta-o antes de medir,
+	# para que só o processamento contínuo do planner conte.
+	await process_frame
+	await process_frame
+	draws[0] = 0
 	for i in range(20): await process_frame
-	check(draws[0] > 0, "água continua correndo nos canos depois do teste")
+	check(draws[0] > 0, "água continua correndo nos canos depois do teste (%d redesenhos)" % draws[0])
 	planner.queue_free()
 	await process_frame
 
