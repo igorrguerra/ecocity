@@ -690,7 +690,7 @@ static func _seed_leaf(layer: Image, center: Vector2, radii: Vector2, tones: Arr
 static func _paint_ipe(dst: Image, grown: bool, g: float, v: Array) -> void:
 	var m: int = v[1]
 	var lean: int = v[2]
-	var h: float = (13.0 + v[0]) if not grown else (19.0 + v[0] + g * 9.0)
+	var h: float = (13.0 + v[0]) if not grown else (13.0 + v[0] + g * 6.0)
 	var stem := _seed_layer()
 	var top := _sp(lean, -h, m)
 	_seed_stem(stem, _sp(0, 0, m), top, grown, BARK)
@@ -731,7 +731,7 @@ static func _paint_ipe(dst: Image, grown: bool, g: float, v: Array) -> void:
 static func _paint_inga(dst: Image, grown: bool, g: float, v: Array) -> void:
 	var m: int = v[1]
 	var lean: int = v[2]
-	var h: float = (11.0 + v[0]) if not grown else (17.0 + v[0] + g * 7.0)
+	var h: float = (11.0 + v[0]) if not grown else (15.0 + v[0] + g * 5.0)
 	var stem := _seed_layer()
 	var top := _sp(lean * 0.5, -h, m)
 	_seed_stem(stem, _sp(0, 0, m), top, grown, [BARK[0], Color("6a5a34"), Color("9a8a5a")])
@@ -768,14 +768,14 @@ static func _paint_inga(dst: Image, grown: bool, g: float, v: Array) -> void:
 static func _paint_embauba(dst: Image, grown: bool, g: float, v: Array) -> void:
 	var m: int = v[1]
 	var lean: int = v[2]
-	var h: float = (14.0 + v[0]) if not grown else (24.0 + v[0] + g * 10.0)
+	var h: float = (14.0 + v[0]) if not grown else (14.0 + v[0] + g * 4.0)
 	var stem := _seed_layer()
 	var top := _sp(0, -h, m)
 	_seed_stem(stem, _sp(0, 0, m), top, true, PALE_STEM)
 	for ring in range(-4, int(-h) + 2, -4):
 		_put(stem, SEEDLING_FOOT.x, SEEDLING_FOOT.y + ring, PALE_STEM[0])
 	_stamp(dst, stem)
-	var crowns: Array = [[top, 1.0 if not grown else 1.25]]
+	var crowns: Array = [[top, 1.0 if not grown else 1.15]]
 	if grown:
 		crowns.push_front([_sp(0, -h * 0.58, m), 0.85 + (0.1 if v[3] > 0 else 0.0)])
 	for crown: Array in crowns:
@@ -808,7 +808,7 @@ static func _paint_palmate(dst: Image, center: Vector2, scale: float, m: int, le
 static func _paint_aroeira(dst: Image, grown: bool, g: float, v: Array) -> void:
 	var m: int = v[1]
 	var lean: int = v[2]
-	var h: float = (10.0 + v[0]) if not grown else (15.0 + v[0] + g * 6.0)
+	var h: float = (10.0 + v[0]) if not grown else (12.0 + v[0] + g * 4.0)
 	var radius := Vector2(5.0, 4.5) if not grown else Vector2(7.5 + g * 2.0, 6.0 + g * 1.5)
 	var stem := _seed_layer()
 	var center := _sp(lean, -h, m)
