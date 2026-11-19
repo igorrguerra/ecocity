@@ -10,6 +10,12 @@ var task := FirstTask.new()
 var persist_progress := true
 var player_position := Vector2(440, 500)
 var facing := Vector2.DOWN
+## Testes e capturas simulam as teclas de movimento (Vector2.INF = teclado real).
+var move_override := Vector2.INF
+## Soltar uma das teclas da diagonal um instante antes da outra não deve virar o personagem para reto.
+const DIAGONAL_GRACE := 0.08
+var diagonal_grace := 0.0
+var last_move_input := Vector2.ZERO
 var walking := false
 var walk_time := 0.0
 var moved := false
@@ -247,18 +253,26 @@ func _process(delta: float) -> void:
 	if handoff_active:
 		_tick_handoff(delta)
 	context_label.get_parent().visible = dialogue.is_empty() and not handoff_active and not field_action.active and not is_instance_valid(modal) and not is_instance_valid(planner)
-	if not action_locked and not handoff_active and not GameState.transitioning and not is_instance_valid(planner) and not is_instance_valid(modal) and dialogue.is_empty() and get_window().has_focus():
-		var direction := Vector2(
+	if not action_locked and not handoff_active and not GameState.transitioning and not is_instance_valid(planner) and not is_instance_valid(modal) and dialogue.is_empty() and (get_window().has_focus() or move_override != Vector2.INF):
+		var direction := move_override if move_override != Vector2.INF else Vector2(
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
 			float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
 		if direction != Vector2.ZERO:
+			_update_walk_facing(direction, delta)
+			if direction != last_move_input:
+				# Nova direção começa em pixel inteiro: x e y passam a mudar juntos na diagonal.
+				var snapped := player_position.round()
+				if can_stand(snapped):
+					player_position = snapped
+			last_move_input = direction
 			var before := player_position
-			facing = CharacterArt.facing8(direction)
 			_move(walk_velocity(direction, Input.is_physical_key_pressed(KEY_SHIFT)) * minf(delta, 0.05))
 			var distance := player_position.distance_to(before)
 			walking = distance > 0.05
 			moved = moved or walking
 			walk_time += distance / 148.0
+		else:
+			last_move_input = Vector2.ZERO
 	var camera_target := player_position - Vector2(0, 100)
 	var cinematic_weight := minf(smoothstep(0.0, 0.6, handoff_time), 1.0 - smoothstep(2.25, 2.85, handoff_time)) if handoff_active else 0.0
 	camera.zoom = Vector2.ONE * (1.5 + 0.55 * cinematic_weight)
@@ -270,6 +284,18 @@ func _process(delta: float) -> void:
 	if dialogue.is_empty() and not is_instance_valid(planner):
 		context_label.text = "E  " + str(nearby.get("label", "")) if not nearby.is_empty() else "WASD / setas para andar   M mapa   J diário" if not moved else ""
 	_sync_visuals()
+
+## Facing ao andar: diagonal preservada, com tolerância de DIAGONAL_GRACE quando uma tecla é solta antes.
+func _update_walk_facing(direction: Vector2, delta: float) -> void:
+	var wanted := CharacterArt.facing8(direction)
+	if wanted.x != 0 and wanted.y != 0:
+		diagonal_grace = DIAGONAL_GRACE
+		facing = wanted
+	elif diagonal_grace > 0.0 and facing.x != 0 and facing.y != 0 and (wanted.x == facing.x or wanted.y == facing.y):
+		diagonal_grace -= delta
+	else:
+		diagonal_grace = 0.0
+		facing = wanted
 
 ## Velocidade de caminhada (Shift corre). Normalizada: na diagonal não anda mais rápido.
 func walk_velocity(direction: Vector2, running: bool = false) -> Vector2:
@@ -1158,7 +1184,7 @@ func _sync_visuals() -> void:
 	if lia_facing_override != Vector2.ZERO:
 		direction = lia_facing_override
 	elif difference.length() < 160:
-		direction = CharacterArt.facing8(difference)
+		direction = CharacterArt.facing8_sticky(difference, last_lia_facing)
 	var lia_step := int(lia_walk_time * 8) % 4 if lia_walking else -1
 	if direction != last_lia_facing or lia_step != last_lia_step:
 		last_lia_facing = direction

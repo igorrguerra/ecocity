@@ -38,9 +38,16 @@ Todas as células têm **32 × 48 px**, pé na linha y = 46 e âncora `Character
 | 7 | cima-direita `(1, -1)` |
 
 As quatro primeiras linhas mantêm a ordem da planilha antiga. A mesma cabeça é usada em todos os
-quadros de uma direção (sem tremor) e pixels soltos são removidos. As diagonais combinam o tronco
-em 3/4 (rosto e alças deslocados para o lado, aba do boné virada; de costas a mochila escorrega e
-aparece a bochecha) com as pernas do perfil, para a passada apontar na diagonal. A versão sem
+quadros de uma direção (sem tremor) e pixels soltos são removidos. As diagonais usam a vista em 3/4
+da mesma direção vertical: baixo-* parte da vista de frente (rosto e alças deslocados para o lado,
+aba do boné virada) e cima-* da vista de costas (a mochila escorrega e aparece a bochecha), sempre
+com as pernas da própria vista e os pés virados 1 px para o lado. (A primeira versão punha pernas de
+perfil sob o tronco de frente, o que fazia o personagem parecer andar de lado.)
+
+Ao andar, soltar uma das teclas da diagonal até 0,08 s antes da outra mantém a diagonal
+(`DIAGONAL_GRACE` em `exploration.gd`); cada nova direção começa em pixel inteiro, e a Lia só troca de
+setor com 12° de folga (`CharacterArt.facing8_sticky`). `tests/capture_diagonal_walk.gd` reproduz
+W+D, S+A, W+A e S+D em cena real e grava `docs/previews/animacao/diagonal-fix-*.png`. A versão sem
 mochila aplica a mesma regra de `CharacterArt._remove_pack_from_frame` antes de montar os quadros.
 
 `CharacterArt.frame_region(direção, passo)` escolhe a linha por setores de 45° (`facing8`) e a
@@ -89,9 +96,7 @@ nem recolher nada, e a barra de progresso é a mesma.
 
 `docs/previews/animacao/` — tiras ampliadas 4× (nearest) e GIFs, antes e depois:
 `pegar-do-chao`, `cavar`, `regar`, `plantar`, `reparar`, `barreira`, `recolher-residuo`
-(linhas: direita, baixo, cima) e `andar-8-direcoes-jogador` / `-lia` (linhas na ordem baixo,
-baixo-direita, direita, cima-direita, cima, cima-esquerda, esquerda, baixo-esquerda; colunas parado
-+ 4 passos). Regerar com sessão gráfica:
+(linhas: direita, baixo, cima) e `andar-8-direcoes-jogador` / `-lia` (linhas na ordem da planilha: baixo, esquerda, direita, cima, baixo-esquerda, baixo-direita, cima-esquerda, cima-direita; colunas parado + 4 passos). Regerar com sessão gráfica:
 
 ```sh
 Godot --path . -s res://tests/capture_animation_strips.gd
