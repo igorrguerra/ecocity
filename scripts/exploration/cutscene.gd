@@ -102,7 +102,7 @@ func _next() -> void:
 
 func _begin(step: Dictionary) -> void:
 	var task := {"step": step, "time": 0.0}
-	if step.do in ["walk", "say", "title", "tween", "wait"] and step.get("wait", BLOCKING.get(step.do, true)):
+	if holds_camera(step):
 		# O tempo passa com a câmera parada: o próximo "cam" parte do repouso.
 		cam_velocity = Vector2.ZERO
 		zoom_velocity = 0.0
@@ -200,12 +200,25 @@ func _from_u(u: Vector2, zoom: float) -> Vector2:
 	var area := _range(zoom)
 	return area.position + u.clamp(Vector2.ZERO, Vector2.ONE) * area.size
 
+## Passos instantâneos (sem duração).
+const INSTANT := ["face", "rain", "flash", "sfx", "call"]
+
+## Passo que faz o tempo passar com a câmera parada: qualquer passo bloqueante com
+## duração que não seja "cam" (inclusive tint/shake com "wait": true, diálogo e sync).
+## Depois dele o próximo "cam" parte do repouso, e um "through" antes dele para no ponto.
+static func holds_camera(step: Dictionary) -> bool:
+	if step.do == "cam" or INSTANT.has(step.do):
+		return false
+	if step.do in ["say", "sync"]:
+		return true
+	return bool(step.get("wait", BLOCKING.get(step.do, true)))
+
 func _next_cam() -> Dictionary:
 	for i in range(index, steps.size()):
 		var step: Dictionary = steps[i]
 		if step.do == "cam":
 			return step
-		if step.do in ["say", "walk", "title", "tween", "wait", "sync"] and step.get("wait", BLOCKING.get(step.do, true)):
+		if holds_camera(step):
 			return {}
 	return {}
 

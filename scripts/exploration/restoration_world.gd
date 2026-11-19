@@ -126,6 +126,8 @@ var rain_intensity := 0.0
 var sway_time := 0.0
 var sway_step := 0
 var seedling_layer: Node2D
+## Maior inclinação usada no último desenho das mudas (para os testes).
+var drawn_max_skew := 0.0
 const SWAY_STEP := 0.06
 ## Rede de irrigação ao longo das trilhas (ver irrigation_route): tronco na borda norte
 ## da trilha leste-oeste e, para os canteiros 1-3, a descida pela trilha de cada um (x).
@@ -309,19 +311,29 @@ static func irrigation_route(index: int) -> PackedVector2Array:
 ## 1 px; o último trecho até o registro fica exposto. (Antes: retas de 5 px da cisterna
 ## até cada canteiro, duas delas atravessando a tela inteira na cena do temporal.)
 func _draw_irrigation() -> void:
-	var drawn := {}
+	for segment in irrigation_segments():
+		_draw_hose(segment[0], segment[1], segment[2])
 	for i in GARDENS.size():
-		var route := irrigation_route(i)
-		for k in range(route.size() - 1):
-			var key := [route[k], route[k + 1]]
-			if drawn.has(key):
-				continue
-			drawn[key] = true
-			_draw_hose(route[k], route[k + 1], k >= route.size() - 3)
 		# Registro sobre a moldura, ligado à mangueira de gotejamento.
 		var valve := garden_valve(i)
 		draw_rect(Rect2(valve.x - 4, valve.y - 5, 8, 10), Color("2c4f59"))
 		draw_rect(Rect2(valve.x - 3, valve.y - 4, 6, 2), Color("94c6c8"))
+
+## Trechos da rede sem sobreposição: [a, b, exposto]. A descida da cisterna e o tronco
+## horizontal são compartilhados pelas quatro rotas e entram uma única vez (o tronco vai
+## até o ramal mais distante); a vala tem alfa, então trechos repetidos escureciam.
+static func irrigation_segments() -> Array:
+	var segments: Array = []
+	var trunk_end := CISTERN.x
+	for i in GARDENS.size():
+		var route := irrigation_route(i)
+		trunk_end = maxf(trunk_end, route[2].x)
+		for k in range(2, route.size() - 1):
+			segments.append([route[k], route[k + 1], k >= route.size() - 3])
+	var first := irrigation_route(0)
+	segments.push_front([first[1], Vector2(trunk_end, IRRIGATION_TRUNK_Y), false])
+	segments.push_front([first[0], first[1], false])
+	return segments
 
 func _draw_hose(a: Vector2, b: Vector2, exposed: bool) -> void:
 	var horizontal := absf(b.x - a.x) > absf(b.y - a.y)
@@ -339,7 +351,14 @@ func _draw_hose(a: Vector2, b: Vector2, exposed: bool) -> void:
 		draw_rect(Rect2(piece.position, Vector2(piece.size.x, 1) if horizontal else Vector2(1, piece.size.y)), Color("8fbfc4"))
 
 func set_rain_intensity(value: float) -> void:
+	var was_raining := rain_intensity > 0.0
 	rain_intensity = clampf(value, 0.0, 1.0)
+	if was_raining and rain_intensity <= 0.0:
+		# O degrau observado é só o da cova 0; as outras podem ter ficado inclinadas.
+		# Sem vento, todas voltam retas de uma vez.
+		sway_step = 0
+		if is_instance_valid(seedling_layer):
+			seedling_layer.queue_redraw()
 	set_process(rain_intensity > 0.0 or sway_step != 0)
 
 func _process(delta: float) -> void:
@@ -364,6 +383,7 @@ func seedling_sway(index: int) -> float:
 	return rain_intensity * (0.10 * sin(sway_time * 3.1 + index * 0.8) + 0.12 * gust)
 
 func _draw_seedlings() -> void:
+	drawn_max_skew = 0.0
 	for i in range(GARDENS.size()):
 		var stage := seedling_stage(i)
 		if stage.is_empty():
@@ -373,6 +393,7 @@ func _draw_seedlings() -> void:
 		for k in spots.size():
 			# Balanço quantizado em degraus: lê como animação pixel-art, não borrão.
 			var skew := roundf(seedling_sway(i * 6 + k) / SWAY_STEP) * SWAY_STEP
+			drawn_max_skew = maxf(drawn_max_skew, absf(skew))
 			seedling_layer.draw_set_transform_matrix(Transform2D(0.0, Vector2.ONE, -skew, spots[k]))
 			WorldProps.draw_seedling(seedling_layer, garden_species(i), stage, seedling_growth(i), k, Vector2.ZERO)
 	seedling_layer.draw_set_transform_matrix(Transform2D.IDENTITY)
