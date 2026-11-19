@@ -46,6 +46,10 @@ func run() -> void:
 	var menu_slider: HSlider = menu.overlay.find_child("MusicVolume", true, false)
 	menu_slider.value = 45
 	check(is_equal_approx(manager.music_volume, 0.45), "slider das opções principais controla música")
+	var menu_ambience: HSlider = menu.options_panel.find_child("AmbienceVolume", true, false)
+	check(menu_ambience != null and menu.options_panel.ambience_slider == menu_ambience, "OptionsPanel do menu mostra um único controle do ambiente")
+	menu_ambience.value = 55
+	check(is_equal_approx(manager.ambience_volume, 0.55) and menu.options_panel.ambience_percent.text == "55%", "OptionsPanel aplica volume do ambiente e atualiza percentual")
 	menu.queue_free()
 	await process_frame
 	var village = load("res://scenes/exploration.tscn").instantiate()
@@ -80,6 +84,11 @@ func run() -> void:
 	key.pressed = true
 	village.pause_menu.handle_key(key)
 	check(is_equal_approx(manager.music_volume, 0.4) and village.pause_menu.current == 2, "slider da pausa ajusta volume por teclado sem trocar aba")
+	var ambience: HSlider = village.pause_menu.options.ambience_slider
+	ambience.grab_focus()
+	var old_ambience: float = manager.ambience_volume
+	village.pause_menu.handle_key(key)
+	check(is_equal_approx(manager.ambience_volume, old_ambience + 0.05) and village.pause_menu.current == 2, "slider do ambiente da pausa usa teclado sem trocar de aba")
 	await create_timer(0.3).timeout
 	var bus := AudioServer.get_bus_index("Music")
 	check(is_equal_approx(AudioServer.get_bus_volume_linear(bus), 0.4), "volume aplicado ao bus Music")
@@ -144,6 +153,11 @@ func test_weather() -> void:
 	manager.play_music("vila_spring_morning")
 	await settled()
 	check(not manager.rain_player.playing and not manager.rain_player.is_processing(), "tempo limpo não mantém player nem gerador de chuva ativos")
+	var player_before: int = manager.active_player
+	manager.set_rain(true)
+	manager.set_rain(false)
+	await process_frame
+	check(not manager.fading and manager.active_player == player_before and manager.active_track == "vila_spring_morning", "chuva ligada/desligada no mesmo quadro não dispara crossfade cosmético")
 	manager.set_rain(true)
 	await settled()
 	var music_bus := AudioServer.get_bus_index("Music")
@@ -154,8 +168,12 @@ func test_weather() -> void:
 	var count: int = manager.rain_player.generated_frames
 	var child_count: int = manager.get_child_count()
 	await create_timer(2.0).timeout
-	check(manager.rain_player.generated_frames > count and manager.get_child_count() == child_count and manager.rain_player.peak_buffer_frames <= 8192, "chuva contínua usa buffer limitado e não acumula players")
+	check(manager.rain_player.generated_frames > count and manager.get_child_count() == child_count and manager.rain_player.peak_buffer_frames <= 16384, "chuva contínua usa buffer limitado e não acumula players")
 	check(manager.rain_player.get_stream_playback().get_skips() == 0, "buffer de chuva não sofreu underrun durante reprodução contínua")
+	manager.rain_player._fill_buffer()
+	OS.delay_msec(600) # Simula uma troca de cena que bloqueia a thread principal.
+	manager.rain_player._fill_buffer()
+	check(manager.rain_player.get_stream_playback().get_skips() == 0, "buffer de um segundo suporta travada de 600 ms sem underrun")
 	# Mais 12,8 segundos de síntese sem esperar o relógio real: buffers descartados a cada bloco.
 	var max_peak := 0.0
 	var start := Time.get_ticks_usec()
@@ -183,6 +201,10 @@ func test_weather() -> void:
 	manager.load_settings()
 	check(is_equal_approx(manager.ambience_volume, 0.35) and is_equal_approx(AudioServer.get_bus_volume_linear(ambience_bus), 0.35), "volume do ambiente persiste e se aplica ao bus")
 	manager.set_rain(false)
+	# Regressão: um resíduo dentro da tolerância de is_equal_approx não pode ficar preso.
+	manager.rain_amount = 0.000001
+	manager._process(0.016)
+	check(manager.rain_amount == 0.0 and not manager.rain_player.playing and not manager.rain_player.is_processing(), "resíduo menor que 1e-5 chega exatamente a zero e encerra o gerador")
 	await settled()
 	check(not manager.rain_player.playing and not manager.rain_player.is_processing() and not AudioServer.is_bus_effect_enabled(music_bus, manager.rain_effect_index), "set_rain(false) para gerador e remove filtro")
 	check(manager.active_track == "vila_spring_morning", "fim da chuva restaura arranjo normal")
@@ -204,7 +226,12 @@ func test_weather() -> void:
 	check(not scene.rain_on and not manager.rain_player.playing and not AudioServer.is_bus_effect_enabled(music_bus, manager.rain_effect_index), "pular cutscene real do temporal limpa chuva e passa-baixa")
 	check(is_equal_approx(AudioServer.get_bus_volume_linear(music_bus), manager.music_volume), "pular temporal restaura volume da música")
 	scene.set_rain(true)
-	await create_timer(0.2).timeout
+	await create_timer(1.4).timeout
+	var cutoff_before: float = manager.rain_filter.cutoff_hz
+	var gain_before: float = AudioServer.get_bus_volume_db(music_bus)
+	# remove_child emite tree_exiting sem avançar o relógio: detecta salto na limpeza.
+	root.remove_child(scene)
+	check(is_equal_approx(manager.rain_filter.cutoff_hz, cutoff_before) and is_equal_approx(AudioServer.get_bus_volume_db(music_bus), gain_before), "saída durante temporal preserva cutoff e duck antes do fade")
 	scene.queue_free()
 	await settled()
 	check(not manager.rain_player.playing, "sair da cena durante chuva também limpa a ambiência")

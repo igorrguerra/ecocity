@@ -1,6 +1,6 @@
 extends AudioStreamPlayer
 ## Síntese original contínua: ruído colorido, quatro vozes de gotas e trovão opcional.
-## Nenhum asset externo; buffer limitado a 350 ms, sem geração quando parado.
+## Nenhum asset externo; buffer de um segundo, sem geração quando parado.
 const RATE := 16000.0
 const VOICES := 4
 var rng := RandomNumberGenerator.new()
@@ -28,7 +28,7 @@ func _ready() -> void:
 	rng.randomize()
 	var generator := AudioStreamGenerator.new()
 	generator.mix_rate = RATE
-	generator.buffer_length = 0.35
+	generator.buffer_length = 1.0
 	stream = generator
 	bus = "Ambience"
 	volume_linear = 0.0
