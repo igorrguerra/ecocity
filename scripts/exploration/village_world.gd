@@ -22,6 +22,11 @@ const TRAILS := [Rect2(64, 496, 928, 80), Rect2(400, 512, 80, 330), Rect2(242, 3
 var props: Array[Dictionary] = []
 var bridge_built := false
 var planted := false
+## Água animada: camada própria entre o chão (em cache) e a ponte.
+var water_layer: Node2D
+var water_overlay: Node2D
+var water_surfaces: Array[WaterSurface] = []
+var river_water: WaterSurface
 
 func _init() -> void:
 	for tree in TREES:
@@ -46,6 +51,63 @@ func _init() -> void:
 	for x in [832, 860]:
 		var point := Vector2(x, 720)
 		props.append({"kind": "bin", "position": point, "sort_y": point.y + 26, "solid": Rect2(point + Vector2(-2, -2), Vector2(22, 28))})
+
+func _ready() -> void:
+	water_layer = Node2D.new()
+	water_layer.name = "WaterLayer"
+	add_child(water_layer)
+	_build_water()
+	# A ponte e os detalhes sobre a água ficam acima da superfície animada e
+	# só são redesenhados junto com o cenário estático.
+	water_overlay = Node2D.new()
+	water_overlay.name = "WaterOverlay"
+	water_overlay.draw.connect(_draw_water_overlay)
+	add_child(water_overlay)
+	draw.connect(_sync_water)
+
+func _build_water() -> void:
+	river_water = add_water(WaterSurface.create(RIVER, WaterSurface.FLOW_SHADER, {"speed": 38.0}))
+
+func add_water(surface: WaterSurface) -> WaterSurface:
+	water_surfaces.append(surface)
+	water_layer.add_child(surface)
+	return surface
+
+## Chamado sempre que o cenário estático é redesenhado (mudança de missão).
+func _sync_water() -> void:
+	if is_instance_valid(river_water):
+		var top := BRIDGE.position.y - RIVER.position.y
+		var bottom := BRIDGE.end.y - RIVER.position.y
+		var none := Vector4(0, 0, -1, 0)
+		if bridge_built:
+			# Duas pilastras sob o tabuleiro: a espuma aparece rio abaixo da ponte.
+			river_water.set_param("obstacle_a", Vector4(26, top + 4, 6, bottom - top - 6))
+			river_water.set_param("obstacle_b", Vector4(64, top + 4, 6, bottom - top - 6))
+			river_water.set_param("shadow_band", Vector2(bottom, bottom + 6))
+		else:
+			# Apoios antigos nas margens: a água bate e forma espuma junto às bordas.
+			river_water.set_param("obstacle_a", Vector4(-4, top + 2, 6, bottom - top - 4))
+			river_water.set_param("obstacle_b", Vector4(RIVER.size.x - 2, top + 2, 6, bottom - top - 4))
+			river_water.set_param("shadow_band", Vector2(-1, -1))
+		river_water.set_param("obstacle_c", none)
+		river_water.set_param("obstacle_d", none)
+	if is_instance_valid(water_overlay):
+		water_overlay.queue_redraw()
+
+func _draw_water_overlay() -> void:
+	var canvas := water_overlay
+	if bridge_built:
+		for x in [1018, 1056]:
+			canvas.draw_rect(Rect2(x, 574, 6, 5), Color("5f4b35"))
+		for x in range(976, 1104, 8):
+			canvas.draw_rect(Rect2(x, 512, 6, 64), Color("a87e4e"))
+			canvas.draw_rect(Rect2(x + 2, 516, 2, 56), Color("d7b777"))
+		canvas.draw_rect(Rect2(976, 512, 128, 5), Color("6d583e"))
+		canvas.draw_rect(Rect2(976, 571, 128, 5), Color("6d583e"))
+	else:
+		for x in [968, 1096]:
+			canvas.draw_rect(Rect2(x, 514, 8, 60), Color("856343"))
+			canvas.draw_rect(Rect2(x, 532, 8, 6), Color("ebd78c"))
 
 func _add_tree(base: Vector2, small: bool = false) -> void:
 	var factor := 0.75 if small else 1.0
@@ -100,23 +162,9 @@ func _draw() -> void:
 		var edge := (y * 17 + i * 3) % 7
 		draw_rect(Rect2(978 - edge, y, 14 + edge, 16), Color("a8b782"))
 		draw_rect(Rect2(1088, y, 14 + edge, 16), Color("a8b782"))
+	# Cor de base do leito; correnteza, margens e espuma vêm da camada WaterLayer
+	# e a ponte, de WaterOverlay (ver _ready).
 	draw_rect(RIVER, Color("67a5b1"))
-	draw_rect(Rect2(992, 0, 8, 1088), Color("82b6b2"))
-	draw_rect(Rect2(1082, 0, 6, 1088), Color("558e9e"))
-	for i in range(54):
-		var y := float(i * 20) + 9
-		var x := float(1004 + (i * 47) % 57)
-		draw_rect(Rect2(x, y, float(10 + (i * 13) % 16), 2), Color("9bc9bf") if i % 3 else Color("5798a8"))
-	if bridge_built:
-		for x in range(976, 1104, 8):
-			draw_rect(Rect2(x, 512, 6, 64), Color("a87e4e"))
-			draw_rect(Rect2(x + 2, 516, 2, 56), Color("d7b777"))
-		draw_rect(Rect2(976, 512, 128, 5), Color("6d583e"))
-		draw_rect(Rect2(976, 571, 128, 5), Color("6d583e"))
-	else:
-		for x in [968, 1096]:
-			draw_rect(Rect2(x, 514, 8, 60), Color("856343"))
-			draw_rect(Rect2(x, 532, 8, 6), Color("ebd78c"))
 	_house(HOUSES[0], Color("c77962"), "Casa da praça")
 	_house(HOUSES[1], Color("6c8f97"), "Oficina comunitária")
 	_house(HOUSES[2], Color("ad9662"), "Associação")
