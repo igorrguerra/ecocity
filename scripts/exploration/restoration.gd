@@ -124,27 +124,46 @@ func _discovery_scene() -> Array:
 
 func _storm_scene() -> Array:
 	var clearing := world as RestorationWorld
+	var cleanse := {"step": -1}
 	return [
 		{"do": "say", "pages": [
 			CharacterArt.page("Quatro canteiros plantados e o vazamento contido. Bem a tempo... olhe o céu.", "lia", "worried"),
 		]},
+		# Lia e o jogador olham para o céu enquanto a luz escurece e a chuva engrossa.
+		{"do": "face", "who": "lia", "dir": Vector2.UP},
+		{"do": "face", "who": "player", "dir": Vector2.UP},
 		{"do": "tint", "color": Color(0.52, 0.57, 0.68), "t": 3.0, "wait": false},
-		{"do": "cam", "to": Vector2(1300, 820), "zoom": 1.05, "t": 3.2},
 		{"do": "rain", "on": true},
-		{"do": "shake", "t": 0.9, "amp": 6.0},
+		# Plano geral sem parar: a câmera passa pelo ponto e segue até o córrego.
+		{"do": "cam", "to": Vector2(1300, 820), "zoom": 1.05, "t": 3.2, "through": true},
+		{"do": "flash", "amp": 1.0},
+		{"do": "shake", "t": 0.6, "amp": 5.0},
 		{"do": "sfx", "freq": 90},
 		{"do": "cam", "to": Vector2(2120, 1000), "zoom": 1.6, "t": 3.0},
-		{"do": "tween", "from": clearing.pollution, "to": 0.0, "t": 4.5, "fn": func(value: float) -> void:
+		# A chuva lava o córrego enquanto a câmera se aproxima devagar.
+		# A água (shader) acompanha a cada quadro; o barranco, no cenário estático, só é
+		# redesenhado a cada 5% de mudança.
+		{"do": "tween", "from": clearing.pollution, "to": 0.0, "t": 4.5, "wait": false, "fn": func(value: float) -> void:
 			clearing.pollution = value
-			world.queue_redraw()},
+			if roundi(value * 20.0) != cleanse.step:
+				cleanse.step = roundi(value * 20.0)
+				world.queue_redraw()
+			else:
+				clearing._sync_water()},
+		{"do": "cam", "to": Vector2(2110, 1030), "zoom": 1.72, "t": 4.5},
 		{"do": "cam", "to": Vector2(1500, 1120), "zoom": 1.25, "t": 2.6},
-		{"do": "tween", "from": 0.0, "to": 1.0, "t": 3.5, "fn": func(value: float) -> void:
+		# Mudas crescem aos poucos (só a camada das mudas é redesenhada).
+		{"do": "tween", "from": 0.0, "to": 1.0, "t": 3.5, "wait": false, "fn": func(value: float) -> void:
 			clearing.bloom = value
-			world.queue_redraw()},
+			clearing.seedling_layer.queue_redraw()},
+		{"do": "cam", "to": Vector2(1530, 1140), "zoom": 1.32, "t": 3.5},
 		{"do": "rain", "on": false},
 		{"do": "tint", "color": Color(1.0, 0.93, 0.80), "t": 3.0, "wait": false},
+		# Volta ao jogador sem pressa, por baixo da cartela (antes: 2 s, um chicote).
+		{"do": "cam", "to": player_position - Vector2(0, 100), "zoom": 1.5, "t": 4.8, "wait": false},
 		{"do": "title", "text": "A clareira voltou a respirar", "sub": "Capítulo 2 concluído", "t": 4.2},
-		{"do": "cam", "to": player_position - Vector2(0, 100), "zoom": 1.5, "t": 2.0},
+		{"do": "sync"},
+		{"do": "face", "who": "player", "dir": Vector2.DOWN},
 		{"do": "say", "pages": [
 			CharacterArt.page("As barreiras seguraram o óleo! A equipe já está retirando os tambores da oficina. E vamos abrir um ecoponto na vila: resíduo perigoso nunca mais vai para debaixo da terra.", "carlos", "happy"),
 			CharacterArt.page("A chuva limpa agora corre pela rede até os canteiros. A mata faz o resto. Você investigou, conteve e recuperou. Obrigada!", "lia", "happy"),
