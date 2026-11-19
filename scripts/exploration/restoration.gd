@@ -24,6 +24,8 @@ var stream_fx: Node2D
 var debris_visuals: Dictionary = {}
 var fx_time := 0.0
 var fx_clock := 0.0
+## Minijogo de coleta aberto (janela de madeira em `modal`, kind "sample").
+var sampler: SampleMinigame
 
 func _create_world() -> VillageWorld:
 	return RestorationWorld.new()
@@ -69,6 +71,7 @@ func _sync_world() -> void:
 	clearing.pollution = 0.0 if recovery.stage == RestorationTask.Stage.COMPLETE else 0.45 if recovery.stage >= RestorationTask.Stage.CLEAN else 1.0
 	clearing.bloom = 1.0 if recovery.stage == RestorationTask.Stage.COMPLETE else 0.0
 	clearing.update_cistern(recovery.cistern_repaired)
+	_sync_stakes()
 	_rebuild_props()
 	world.queue_redraw()
 
@@ -205,7 +208,7 @@ func interact() -> void:
 		if recovery.strips <= 0:
 			_toast("Sem tiras de teste. Pegue mais no abrigo de campo, a oeste (isso pesa na avaliação).")
 		else:
-			_start_action("inspect", object.position, _take_sample.bind(index))
+			_start_action("inspect", object.position, _open_sampler.bind(index))
 	elif id.begins_with("suspect:"):
 		_examine_suspect(id.get_slice(":", 1))
 	elif id == "strips":
@@ -261,15 +264,86 @@ func _talk_to_lia() -> void:
 		_:
 			_begin_dialogue([CharacterArt.page(recovery.objective(), "lia", "thinking" if recovery.stage != RestorationTask.Stage.COMPLETE else "happy")])
 
-func _take_sample(index: int) -> void:
+# --- Coleta de amostra: minijogo (scripts/ui/sample_minigame.gd) ----------------------
+## Abre a janela da coleta. Nada é gasto até a tira ser mergulhada (_record_sample).
+func _open_sampler(index: int) -> void:
+	if is_instance_valid(modal) or recovery.stage != RestorationTask.Stage.INVESTIGATE or recovery.sampled.has(index) or recovery.strips <= 0:
+		return
+	var window := EcoTheme.wood_window(hud, "Coleta — estaca %d" % (index + 1), 620)
+	modal = window.root
+	modal_kind = "sample"
+	modal_column = window.column
+	modal_body = null
+	sampler = SampleMinigame.new().setup(index, _record_sample.bind(index))
+	window.column.add_child(sampler)
+	sampler.missed.connect(func(_zone: String) -> void: _chime(196))
+	sampler.filled.connect(func() -> void: _chime(660))
+	sampler.finished.connect(_finish_sampler.bind(index))
+	sampler.cancelled.connect(_cancel_sampler)
+	AudioManager.set_calm(true)
+	_hold_sample_pose(true)
+
+## Tira mergulhada: mesma regra de antes (gasta 1 tira e devolve a leitura).
+func _record_sample(index: int) -> int:
 	var value := recovery.sample(index)
 	if value < 0:
+		return -1
+	_chime(760 if RestorationTask.is_clean(value) else 300)
+	_sync_stakes()
+	_update_hud()
+	return value
+
+func _finish_sampler(value: int, index: int) -> void:
+	_close_sampler()
+	if value >= 0:
+		_announce_sample(index, value)
+
+func _cancel_sampler() -> void:
+	_close_sampler()
+	_toast("Coleta cancelada. Nenhuma tira foi gasta.")
+
+func _close_sampler() -> void:
+	sampler = null
+	_hold_sample_pose(false)
+	if modal_kind == "sample":
+		_close_modal()
+
+## Fechar a janela por fora (Esc do jogo, pausa) equivale a cancelar/terminar a coleta.
+func _close_modal() -> void:
+	if modal_kind == "sample" and is_instance_valid(sampler) and not sampler.done:
+		if not sampler.can_cancel():
+			sampler.phase = SampleMinigame.Phase.RESULT
+		sampler.escape()
 		return
+	super._close_modal()
+
+## Gancho isolado para a pose de coleta do personagem enquanto a janela está aberta
+## (o worker de animação expõe field_action.hold("sample")/release()).
+func _hold_sample_pose(on: bool) -> void:
+	if on and field_action.has_method("hold"):
+		field_action.call("hold", "sample")
+	elif not on and field_action.has_method("release"):
+		field_action.call("release")
+
+func _announce_sample(index: int, value: int) -> void:
 	var clean := RestorationTask.is_clean(value)
 	_pickup_effect(player_position, "Amostra %d: %d%%" % [index + 1, value], Color("c8f0c0") if clean else Color("f2a58a"))
-	_chime(760 if clean else 300)
-	_update_hud()
 	_toast(("Água limpa aqui. A fonte está mais abaixo." if clean else "Contaminada! A fonte está neste trecho ou acima.") + " Tiras restantes: %d." % recovery.strips)
+
+## Coleta direta, sem minijogo (mesmo resultado lógico): usada por testes e capturas.
+func _take_sample(index: int) -> void:
+	var value := _record_sample(index)
+	if value >= 0:
+		_announce_sample(index, value)
+
+## Estacas no mundo: leitura de cada estaca coletada (plaquinha e fita de estado).
+func _sync_stakes() -> void:
+	var clearing := world as RestorationWorld
+	var readings := {}
+	for i in recovery.sampled:
+		readings[i] = RestorationTask.reading(i)
+	clearing.sample_readings = readings
+	world.queue_redraw()
 
 func _examine_suspect(suspect: String) -> void:
 	var evidence := "Provas: há uma amostra limpa logo acima e uma contaminada logo abaixo." if recovery.has_evidence(suspect) else "Provas: ainda faltam amostras que cerquem este ponto."
@@ -514,8 +588,12 @@ func _objective_ids() -> Array:
 			elif recovery.strips == 0:
 				ids.append("strips")
 			else:
+				# A seta sugere a ordem numérica (estaca 1 primeiro, depois a próxima não
+				# coletada), não a mais próxima. Coletar fora de ordem continua permitido.
 				for i in RestorationTask.SAMPLE_Y.size():
-					if not recovery.sampled.has(i): ids.append("sample:%d" % i)
+					if not recovery.sampled.has(i):
+						ids.append("sample:%d" % i)
+						break
 		RestorationTask.Stage.CONTAIN:
 			if not recovery.valve_closed:
 				ids.append("valve")
@@ -539,7 +617,7 @@ func _objective_ids() -> Array:
 	return ids
 
 func _objective_style(id: String) -> Dictionary:
-	if id.begins_with("sample:"): return {"icon": "sample"}
+	if id.begins_with("sample:"): return {"icon": "sample", "anchor": Vector2(16, -26)}
 	if id.begins_with("suspect:"): return {"icon": "inspect"}
 	if id.begins_with("barrier:"): return {"icon": "barrier"}
 	if id.begins_with("garden:"):
@@ -560,14 +638,10 @@ func _draw_actors() -> void:
 		if recovery.stage == RestorationTask.Stage.CLEAN:
 			_marker(point, "Reaproveitar")
 	if recovery.stage == RestorationTask.Stage.INVESTIGATE:
+		# A leitura fica numa plaquinha presa à própria estaca (RestorationWorld).
 		for i in RestorationTask.SAMPLE_Y.size():
-			var point := _sample_point(i)
-			if recovery.sampled.has(i):
-				var value := RestorationTask.reading(i)
-				actors.draw_style_box(EcoTheme.panel(Color("d7efcf") if RestorationTask.is_clean(value) else Color("f1c0ad"), 4), Rect2(point + Vector2(-60, -46), Vector2(50, 20)))
-				actors.draw_string(EcoTheme.FONT, point + Vector2(-58, -31), "%d%%" % value, HORIZONTAL_ALIGNMENT_CENTER, 46, 13, EcoTheme.INK)
-			else:
-				_marker(point, "Amostra %d" % (i + 1))
+			if not recovery.sampled.has(i):
+				_marker(_sample_point(i) + Vector2(16, -26), "Amostra %d" % (i + 1))
 		if recovery.strips == 0:
 			_marker(RestorationWorld.STRIP_POINT, "Tiras")
 	elif recovery.stage == RestorationTask.Stage.CONTAIN:
