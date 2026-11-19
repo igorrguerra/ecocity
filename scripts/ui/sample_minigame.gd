@@ -188,12 +188,25 @@ func _input(event: InputEvent) -> void:
 	if done or not is_visible_in_tree() or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	match event.keycode:
-		KEY_E, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+		# E é o atalho da ação principal, seja qual for o foco.
+		KEY_E:
 			press()
+			get_viewport().set_input_as_handled()
+		# Enter/Espaço ativam o botão focado: com foco em "Cancelar", cancelam.
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			activate_focused()
 			get_viewport().set_input_as_handled()
 		KEY_ESCAPE:
 			escape()
 			get_viewport().set_input_as_handled()
+
+## Enter/Espaço: aciona o botão com foco (Cancelar → escape; senão, a ação principal).
+func activate_focused() -> void:
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused == cancel_button and cancel_button.visible and not cancel_button.disabled:
+		escape()
+	else:
+		press()
 
 func _canvas_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and phase == Phase.DIP:
