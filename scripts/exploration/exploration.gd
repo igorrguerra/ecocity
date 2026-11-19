@@ -231,6 +231,10 @@ func _process(delta: float) -> void:
 	var had_action := field_action.active
 	if had_action:
 		field_action.advance(delta)
+		if field_action.active and field_action.lead > 0.0 and player_position != field_action.actor_goal():
+			# Passos até o alvo antes do gesto; colisões continuam valendo.
+			_move(field_action.actor_goal() - player_position)
+			field_action.actor = player_position
 	if had_action or action_locked:
 		_sync_pack_visibility()
 		player_visual.queue_redraw()
@@ -247,9 +251,8 @@ func _process(delta: float) -> void:
 			float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
 		if direction != Vector2.ZERO:
 			var before := player_position
-			facing = Vector2(signf(direction.x), 0) if absf(direction.x) > 0 else Vector2(0, signf(direction.y))
-			var speed := 220.0 if Input.is_physical_key_pressed(KEY_SHIFT) else 148.0
-			_move(direction.normalized() * speed * minf(delta, 0.05))
+			facing = CharacterArt.facing8(direction)
+			_move(walk_velocity(direction, Input.is_physical_key_pressed(KEY_SHIFT)) * minf(delta, 0.05))
 			var distance := player_position.distance_to(before)
 			walking = distance > 0.05
 			moved = moved or walking
@@ -265,6 +268,10 @@ func _process(delta: float) -> void:
 	if dialogue.is_empty() and not is_instance_valid(planner):
 		context_label.text = "E  " + str(nearby.get("label", "")) if not nearby.is_empty() else "WASD / setas para andar   M mapa   J diário" if not moved else ""
 	_sync_visuals()
+
+## Velocidade de caminhada (Shift corre). Normalizada: na diagonal não anda mais rápido.
+func walk_velocity(direction: Vector2, running: bool = false) -> Vector2:
+	return direction.normalized() * (220.0 if running else 148.0)
 
 func _move(amount: Vector2) -> void:
 	var next := player_position + Vector2(amount.x, 0)
@@ -452,16 +459,19 @@ func _finish_tutorial_plot() -> void:
 
 func _start_action(kind: String, point: Vector2, callback: Callable) -> void:
 	if field_action.active: return
-	field_action.actor = player_position
-	field_action.start(kind, point, callback)
-	action_locked = true
 	var toward := point - player_position
-	if absf(toward.x) > 4.0:
+	# As ações existem em 4 direções: usa o eixo dominante até o alvo.
+	if absf(toward.x) > 4.0 and absf(toward.x) >= absf(toward.y) * 0.5:
 		facing = Vector2(signf(toward.x), 0)
-	elif kind == "pickup":
+	elif kind == "pickup" and absf(toward.y) <= 4.0:
 		facing = Vector2.DOWN
 	elif not is_zero_approx(toward.y):
 		facing = Vector2(0, signf(toward.y))
+	else:
+		facing = CharacterArt.cardinal(facing)
+	field_action.actor = player_position
+	field_action.start(kind, point, callback, FieldAction.stand_point(kind, point, facing) - player_position)
+	action_locked = true
 	player_visual.queue_redraw()
 
 func _collect_planks(id: String) -> void:
@@ -511,7 +521,7 @@ func _tick_handoff(delta: float) -> void:
 	if t < 0.55:
 		var before := player_position
 		player_position = handoff_start.lerp(handoff_target, smoothstep(0.0, 0.55, t))
-		facing = Vector2(signf(toward.x), 0) if absf(toward.x) > absf(toward.y) else Vector2(0, signf(toward.y))
+		facing = CharacterArt.facing8(toward)
 		var distance := player_position.distance_to(before)
 		walking = distance > 0.05
 		walk_time += distance / 84.0
@@ -1120,7 +1130,7 @@ func _rebuild_props() -> void:
 
 func _sync_pack_visibility() -> void:
 	for id in pack_visuals:
-		var lifting: bool = field_action.active and field_action.kind == "pickup" and field_action.target == PACK_POSITIONS[id] and field_action.progress() >= 0.28
+		var lifting: bool = field_action.item_lifted() and field_action.kind == "pickup" and field_action.target == PACK_POSITIONS[id]
 		pack_visuals[id].visible = not task.collected.has(id) and not lifting
 
 func _sync_visuals() -> void:
@@ -1142,7 +1152,7 @@ func _sync_visuals() -> void:
 	if lia_facing_override != Vector2.ZERO:
 		direction = lia_facing_override
 	elif difference.length() < 160:
-		direction = Vector2(signf(difference.x), 0) if absf(difference.x) > absf(difference.y) else Vector2(0, signf(difference.y))
+		direction = CharacterArt.facing8(difference)
 	var lia_step := int(lia_walk_time * 8) % 4 if lia_walking else -1
 	if direction != last_lia_facing or lia_step != last_lia_step:
 		last_lia_facing = direction

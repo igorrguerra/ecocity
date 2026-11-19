@@ -3,6 +3,25 @@ extends RefCounted
 ## Assets entregues pelo usuário. A spritesheet normalizada tem 3 colunas e 4 direções.
 const PLAYER_SHEET = preload("res://assets/art/raw/jogador_spritesheet_96x192.png")
 const LIA_SHEET = preload("res://assets/art/raw/lia_spritesheet_96x192.png")
+## Planilhas geradas por tools/gen_character_frames.py a partir das originais
+## (layout em docs/animacao-personagens.md). Caminhada: 5 colunas (parado, contato,
+## passagem, contato oposto, passagem) × 8 linhas na ordem de DIRECTION_ROWS.
+const PLAYER_WALK = preload("res://assets/art/player_walk8.png")
+const PLAYER_WALK_BARE = preload("res://assets/art/player_walk8_sem_mochila.png")
+const LIA_WALK = preload("res://assets/art/lia_walk8.png")
+## Ações: 11 colunas (ACTION_COLUMNS) × 4 linhas (baixo, esquerda, direita, cima).
+const PLAYER_ACTIONS = preload("res://assets/art/player_actions.png")
+const PLAYER_ACTIONS_BARE = preload("res://assets/art/player_actions_sem_mochila.png")
+const WALK_COLUMNS := 5
+const DIRECTION_ROWS := [Vector2(0, 1), Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, -1)]
+const ACTION_COLUMNS := ["pickup_0", "pickup_1", "pickup_2", "pickup_3", "tool_0", "tool_1", "tool_2", "water_0", "water_1", "kneel_0", "kneel_1"]
+## Ponto da mão (relativo ao pé) de cada quadro de ação, por linha da planilha.
+const ACTION_HANDS := [
+	[Vector2(0, -10), Vector2(0, -3), Vector2(0, -4), Vector2(0, -14), Vector2(6, -21), Vector2(0, -14), Vector2(0, -9), Vector2(0, -15), Vector2(2, -14), Vector2(0, -3), Vector2(0, -3)],
+	[Vector2(-5, -11), Vector2(-8, -4), Vector2(-7, -5), Vector2(-6, -16), Vector2(-6, -23), Vector2(-8, -18), Vector2(-8, -10), Vector2(-7, -18), Vector2(-8, -16), Vector2(-9, -5), Vector2(-10, -3)],
+	[Vector2(4, -11), Vector2(7, -4), Vector2(6, -5), Vector2(5, -16), Vector2(5, -23), Vector2(7, -18), Vector2(7, -10), Vector2(6, -18), Vector2(7, -16), Vector2(8, -5), Vector2(9, -3)],
+	[Vector2(0, -10), Vector2(0, -3), Vector2(0, -4), Vector2(0, -14), Vector2(6, -21), Vector2(0, -14), Vector2(0, -9), Vector2(0, -15), Vector2(2, -14), Vector2(0, -3), Vector2(0, -3)],
+]
 static var contact_shadow: GradientTexture2D
 static var unequipped_player: Texture2D
 const CELL := Vector2i(32, 48)
@@ -46,21 +65,53 @@ static func portrait_view(minimum := Vector2.ZERO) -> TextureRect:
 static func page(text: String, character: String = "lia", expression: String = "happy") -> Dictionary:
 	return {"text": text, "character": character, "expression": expression}
 
+## Direção em 8 setores de 45°, com componentes -1, 0 ou 1 (Vector2(1, 1) = baixo-direita).
+static func facing8(direction: Vector2) -> Vector2:
+	if direction.length_squared() < 0.0001:
+		return Vector2.DOWN
+	var sector := posmod(roundi(direction.angle() / (PI / 4.0)), 8)
+	return [Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(-1, 1), Vector2(-1, 0), Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1)][sector]
+
+## Eixo dominante de uma direção (para o que só existe em 4 direções, como as ações).
+static func cardinal(direction: Vector2) -> Vector2:
+	if direction.length_squared() < 0.0001:
+		return Vector2.DOWN
+	if absf(direction.x) > absf(direction.y):
+		return Vector2(signf(direction.x), 0)
+	return Vector2(0, signf(direction.y))
+
+static func direction_row(direction: Vector2) -> int:
+	return DIRECTION_ROWS.find(facing8(direction))
+
+## Quadro da planilha de caminhada: parado (step < 0) ou um dos 4 quadros do ciclo.
 static func frame_region(direction: Vector2, step: int = -1) -> Rect2:
-	var row := 0
-	if direction.x < 0:
-		row = 1
-	elif direction.x > 0:
-		row = 2
-	elif direction.y < 0:
-		row = 3
-	var column: int = 1 if step < 0 else [1, 0, 1, 2][posmod(step, 4)]
-	return Rect2(column * CELL.x, row * CELL.y, CELL.x, CELL.y)
+	var column := 0 if step < 0 else 1 + posmod(step, 4)
+	return Rect2(column * CELL.x, direction_row(direction) * CELL.y, CELL.x, CELL.y)
+
+static func action_row(direction: Vector2) -> int:
+	return DIRECTION_ROWS.find(cardinal(direction))
+
+static func action_region(direction: Vector2, frame: String) -> Rect2:
+	return Rect2(maxi(ACTION_COLUMNS.find(frame), 0) * CELL.x, action_row(direction) * CELL.y, CELL.x, CELL.y)
+
+static func action_hand(direction: Vector2, frame: String) -> Vector2:
+	return ACTION_HANDS[action_row(direction)][maxi(ACTION_COLUMNS.find(frame), 0)]
+
+static func action_texture(has_backpack: bool) -> Texture2D:
+	return PLAYER_ACTIONS if has_backpack else PLAYER_ACTIONS_BARE
+
+static func draw_action(canvas: CanvasItem, foot: Vector2, direction: Vector2, frame: String, has_backpack: bool) -> void:
+	canvas.draw_texture_rect_region(action_texture(has_backpack), Rect2(foot - FOOT, Vector2(CELL)), action_region(direction, frame))
 
 static func draw_lia(canvas: CanvasItem, foot: Vector2, direction: Vector2, step: int = -1) -> void:
-	draw_character(canvas, LIA_SHEET, foot, direction, step)
+	draw_character(canvas, LIA_WALK, foot, direction, step)
 
+## Planilha de caminhada em 8 direções; sem mochila usa a versão gerada sem ela.
 static func player_texture(has_backpack: bool) -> Texture2D:
+	return PLAYER_WALK if has_backpack else PLAYER_WALK_BARE
+
+## Visual antigo de 4 direções sem mochila (mantido para comparação e testes).
+static func legacy_player_texture(has_backpack: bool) -> Texture2D:
 	if has_backpack:
 		return PLAYER_SHEET
 	if unequipped_player == null:

@@ -1,32 +1,63 @@
 extends SceneTree
 var failures := 0
 func _init() -> void:
-	check(CharacterArt.LIA_SHEET.get_size() == Vector2(96, 192), "spritesheet normalizada possui 96×192 pixels")
-	check(CharacterArt.PLAYER_SHEET.get_size() == Vector2(96, 192), "jogador usa a spritesheet nova 96×192")
+	check(CharacterArt.LIA_SHEET.get_size() == Vector2(96, 192), "spritesheet original da Lia preservada (96×192)")
+	check(CharacterArt.PLAYER_SHEET.get_size() == Vector2(96, 192), "spritesheet original do jogador preservada (96×192)")
 	for character in ["lia", "carlos"]:
 		for expression in ["happy", "worried", "thinking"]:
 			var texture := CharacterArt.portrait(character, expression)
 			check(texture != null and texture.get_width() == texture.get_height() and texture.get_width() >= 1024 and texture.get_image().get_pixel(0, 0).a == 0.0, "%s / %s: retrato válido" % [character, expression])
 	check(CharacterArt.portrait("lia", "worried") != CharacterArt.portrait("lia", "thinking"), "expressões usam imagens diferentes")
-	check(CharacterArt.player_texture(true) == CharacterArt.PLAYER_SHEET, "equipar mochila recupera sprite original")
-	check(CharacterArt.player_texture(false).get_image().get_data() != CharacterArt.PLAYER_SHEET.get_image().get_data(), "personagem sem equipamento usa visual sem mochila")
-	var expected := {Vector2.DOWN: 0, Vector2.LEFT: 48, Vector2.RIGHT: 96, Vector2.UP: 144}
-	var image := CharacterArt.LIA_SHEET.get_image()
-	for direction in expected:
-		var region := CharacterArt.frame_region(direction)
-		check(region == Rect2(32, expected[direction], 32, 48), "pose neutra da direção " + str(direction))
-		for step in range(4):
-			var cell := CharacterArt.frame_region(direction, step)
-			check(Rect2(0, 0, 96, 192).encloses(cell) and image.get_region(Rect2i(cell)).get_used_rect().has_area(), "quadro legível dentro da grade: %s / %d" % [direction, step])
-	check(CharacterArt.frame_region(Vector2.LEFT, -1).position.y != CharacterArt.frame_region(Vector2.RIGHT, -1).position.y, "esquerda e direita não estão invertidas")
-	for sheet in [CharacterArt.PLAYER_SHEET, CharacterArt.LIA_SHEET]:
-		var pixels: Image = sheet.get_image()
-		var valid := true
-		for row in range(4):
-			for column in range(3):
-				var bounds: Rect2i = pixels.get_region(Rect2i(column * 32, row * 48, 32, 48)).get_used_rect()
-				valid = valid and bounds.end.y == 47 and bounds.position.x > 0 and bounds.end.x < 32
-		check(valid, "pés alinhados e margem livre nos 12 quadros de " + sheet.resource_path.get_file())
+	for sheet in [CharacterArt.PLAYER_WALK, CharacterArt.PLAYER_WALK_BARE, CharacterArt.LIA_WALK]:
+		check(sheet.get_size() == Vector2(160, 384), "caminhada 5 × 8 quadros de 32×48: " + sheet.resource_path.get_file())
+	for sheet in [CharacterArt.PLAYER_ACTIONS, CharacterArt.PLAYER_ACTIONS_BARE]:
+		check(sheet.get_size() == Vector2(32 * CharacterArt.ACTION_COLUMNS.size(), 192), "ações 11 × 4 quadros: " + sheet.resource_path.get_file())
+	check(CharacterArt.player_texture(true) == CharacterArt.PLAYER_WALK, "equipar mochila usa a caminhada com mochila")
+	check(CharacterArt.player_texture(false) == CharacterArt.PLAYER_WALK_BARE, "sem equipamento usa a caminhada sem mochila")
+	check(CharacterArt.player_texture(false).get_image().get_data() != CharacterArt.PLAYER_WALK.get_image().get_data(), "versão sem mochila tem pixels diferentes")
+	check(CharacterArt.action_texture(false).get_image().get_data() != CharacterArt.action_texture(true).get_image().get_data(), "ações sem mochila também removem a mochila")
+	check(CharacterArt.legacy_player_texture(false).get_image().get_data() != CharacterArt.PLAYER_SHEET.get_image().get_data(), "remoção antiga da mochila continua funcionando")
+
+	# 8 direções: cada uma escolhe sua própria linha, e cada quadro é único.
+	var directions := [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2(-1, 1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, -1)]
+	var rows := {}
+	for direction in directions:
+		rows[CharacterArt.frame_region(direction).position.y] = true
+		check(CharacterArt.facing8(direction.normalized() * 3.0) == direction, "facing8 preserva a direção " + str(direction))
+	check(rows.size() == 8, "as 8 direções escolhem linhas distintas")
+	check(CharacterArt.facing8(Vector2(1, 0.3)) == Vector2.RIGHT and CharacterArt.facing8(Vector2(1, 0.8)) == Vector2(1, 1), "setores de 45° para direções intermediárias")
+	check(CharacterArt.cardinal(Vector2(1, 1)) == Vector2.DOWN or CharacterArt.cardinal(Vector2(1, 1)) == Vector2.RIGHT, "diagonal deriva um eixo dominante")
+	check(CharacterArt.cardinal(Vector2(-3, 1)) == Vector2.LEFT and CharacterArt.cardinal(Vector2(1, -3)) == Vector2.UP, "eixo dominante correto")
+	for sheet in [CharacterArt.PLAYER_WALK, CharacterArt.LIA_WALK]:
+		var image: Image = sheet.get_image()
+		var seen := {}
+		var aligned := true
+		for direction in directions:
+			for step in range(-1, 4):
+				var region := Rect2i(CharacterArt.frame_region(direction, step))
+				var cell := image.get_region(region)
+				var bounds := cell.get_used_rect()
+				aligned = aligned and bounds.end.y == 47 and bounds.position.x > 0 and bounds.end.x < 32
+				seen[cell.get_data()] = true
+		check(aligned, "pés na linha 46 e margem livre nos 40 quadros de " + sheet.resource_path.get_file())
+		check(seen.size() == 40, "40 quadros distintos (8 direções × parado + 4 passos) em " + sheet.resource_path.get_file())
+		for direction in directions:
+			var a := image.get_region(Rect2i(CharacterArt.frame_region(direction, 1)))
+			var b := image.get_region(Rect2i(CharacterArt.frame_region(direction, 3)))
+			check(a.get_used_rect().position.y == b.get_used_rect().position.y and a.get_used_rect().position.y + 1 == image.get_region(Rect2i(CharacterArt.frame_region(direction, 0))).get_used_rect().position.y, "passagens sobem 1 px em relação ao contato: %s / %s" % [sheet.resource_path.get_file(), direction])
+
+	# Ações: quadros desenhados (sem 'mão' extra) e mãos dentro da célula.
+	var actions: Image = CharacterArt.PLAYER_ACTIONS.get_image()
+	for direction in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2.UP]:
+		for frame in CharacterArt.ACTION_COLUMNS:
+			var cell := actions.get_region(Rect2i(CharacterArt.action_region(direction, frame)))
+			var hand := CharacterArt.action_hand(direction, frame) + CharacterArt.FOOT
+			check(cell.get_used_rect().end.y == 47 and Rect2(0, 0, 32, 48).has_point(hand), "ação %s / %s com pé no chão e mão na célula" % [frame, direction])
+	check(CharacterArt.action_region(Vector2(1, 1), "pickup_1") == CharacterArt.action_region(CharacterArt.cardinal(Vector2(1, 1)), "pickup_1"), "ação na diagonal usa o eixo dominante")
+	var crouch := actions.get_region(Rect2i(CharacterArt.action_region(Vector2.RIGHT, "pickup_1"))).get_used_rect()
+	var stand := actions.get_region(Rect2i(CharacterArt.action_region(Vector2.RIGHT, "pickup_3"))).get_used_rect()
+	check(crouch.position.y >= stand.position.y + 4, "agachar abaixa o corpo de verdade")
+	check(CharacterArt.action_hand(Vector2.RIGHT, "pickup_1").y > CharacterArt.action_hand(Vector2.RIGHT, "pickup_3").y + 8, "no agachamento a mão chega ao chão; ao levantar sobe junto ao corpo")
 	print("ASSETS DOS PERSONAGENS: %d falha(s)" % failures)
 	quit(failures)
 func check(condition: bool, text: String) -> void:
