@@ -31,7 +31,7 @@ Coletar, cavar, plantar, regar e reparar têm animações com ferramentas. O res
 1. Converse com Lia. A entrega da mochila é animada; o equipamento só fica disponível depois do gesto de vestir.
 2. Explore a praça, a oficina, a trilha, a associação, o pomar e a margem para recolher **seis conjuntos de madeira**. Cada um fornece duas tábuas.
 3. Examine a cabeceira da passagem e o apoio antigo. O diário registra a resistência necessária para o carrinho carregado: **3**.
-4. Vá à oficina e recupere as ferramentas, consumindo duas tábuas.
+4. Entre na Oficina comunitária pelo portão (E) e, na bancada, recupere as ferramentas, consumindo duas tábuas. Saia pelo capacho da porta.
 5. No painel junto ao rio, compare custo, resistência e impacto nas árvores. Teste o carrinho antes de construir. Os trechos inferiores têm resistência insuficiente; o atalho pela mata corta árvores.
 6. O projeto seguro usa S–N e N–V, por nove tábuas. A construção só gasta materiais depois do teste aprovado.
 7. Atravesse a ponte e pegue o kit de mudas no viveiro.
@@ -39,6 +39,19 @@ Coletar, cavar, plantar, regar e reparar têm animações com ferramentas. O res
 9. Siga com Lia para a clareira ou continue explorando a vila.
 
 A primeira fase salva mochila, materiais, inspeções, reparo, passagem e etapa do plantio. A pausa permite reiniciar a missão atual.
+
+### Interior da Oficina comunitária
+
+O portão da oficina (`VillageWorld.HOUSES[1]`) tem a interação **Entrar na oficina** em qualquer etapa. Um fade curto leva a um cômodo único em 3/4 (`scripts/exploration/workshop_interior.gd`): parede alta de tábuas, piso de madeira com entrada de tijolos, janela com feixe de luz, lampião, bancada com morsa e serragem, painel de ferramentas com silhuetas pintadas, prateleiras com latas e potes, armário, barril, balde, caixotes, cavalete com tábua e serrote, rolo de corda, vassoura, sacos de areia, tapete de entrada e capacho. Toda a arte é original, desenhada por código.
+
+- O cômodo fica na mesma cena da vila, numa área fora dos limites do mapa (`WorkshopInterior.ORIGIN`). Missão, HUD, mochila (I), diário (J), mapa (M, que mostra o jogador no portão), dicas e pausa continuam funcionando. Lia fica do lado de fora.
+- Dentro, `can_stand` delega para as colisões dos móveis do interior e a câmera fica fixa no centro do cômodo (zoom 2), com fundo escuro ao redor. Sair: andar pela porta embaixo ou E no capacho; o jogador volta à frente do portão, olhando para baixo.
+- Na etapa de reparo, a bancada oferece **Recuperar ferramentas (2 tábuas)**: mesma ação `repair`, mesma animação, mesmo efeito e a mesma regra de `FirstTask.repair_tools()`. Antes dela, a bancada só explica o que falta, sem gastar nada. Martelo, serrote, trena, pá e regador aparecem quebrados e espalhados antes do reparo, e organizados e brilhando no painel depois.
+- O cenário do interior e os móveis são desenhados uma vez (cache). Só o estado das ferramentas é redesenhado, e apenas no reparo; luz e brilhos animam por `modulate`.
+- O save não guarda a posição do jogador, então a vila sempre carrega do lado de fora; o reparo continua salvo no checkpoint.
+- A placa da oficina passou para o lado do portão, que antes ela bloqueava. Os marcadores de objetivo e o balão "E" agora desviam de placas (`_clear_of_signs`).
+
+Capturas em `docs/previews/oficina/` (1280×720 e 960×540), geradas por `tests/capture_workshop.gd`. `frente-inspecionar-antes` mostra o rótulo sobreposto à placa, `frente-inspecionar` mostra a correção, e há ainda `frente-portao`, `interior-antes`, `interior-reparando`, `interior-depois`, `interior-porta` e `frente-saida`.
 
 ## Capítulo 2: Águas Turvas
 
@@ -138,7 +151,7 @@ Cenário estático e personagens são desenhados separadamente. A água anima em
 GODOT=/caminho/do/Godot tools/run_tests.sh
 ```
 
-A suíte verifica grafos, colisões, acesso aos objetivos, conservação de recursos, a investigação (amostras, provas, tiras e erros), contenção, conectividade e pressão da irrigação, a nota, espécies, regador, checkpoints, cancelamento de ações, transparência das casas e a camada de água animada (sem redesenhar o cenário). Uma partida completa do Capítulo 2 roda as três cutscenes quadro a quadro, e o menu é testado sem gravar o save do jogador.
+A suíte verifica grafos, colisões, acesso aos objetivos, conservação de recursos, a investigação (amostras, provas, tiras e erros), contenção, conectividade e pressão da irrigação, a nota, espécies, regador, checkpoints, cancelamento de ações, o interior da oficina (porta, câmera, colisões, reparo e cache), transparência das casas e a camada de água animada (sem redesenhar o cenário). Uma partida completa do Capítulo 2 roda as três cutscenes quadro a quadro, e o menu é testado sem gravar o save do jogador.
 
 Testes em sessão gráfica:
 
