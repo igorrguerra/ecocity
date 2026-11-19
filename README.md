@@ -73,6 +73,22 @@ O progresso é salvo a cada etapa (versão 3) e reconstruído repetindo as açõ
 
 `scripts/exploration/cutscene.gd` executa um roteiro de passos: movimento de câmera, caminhada de Lia ou do jogador, diálogo, cartela de título, luz do mundo, chuva, tremor, som e animação de qualquer valor do cenário. Passos podem rodar em paralelo (`"wait": false`) e ser sincronizados (`sync`). Pular aplica o estado final de cada passo.
 
+### Card de conversa
+
+O diálogo (`_begin_dialogue` em `exploration.gd`, herdado por `restoration.gd` e usado pelas cutscenes) é um card de papel com cantos arredondados, borda dupla e sombra. Uma plaquinha na cor do personagem fica sobre a borda superior, com o nome em destaque e o cargo menor (`CharacterArt.PROFILES`: Lia verde, Carlos azul). O retrato tem fundo suave na cor do personagem e o busto sai acima do card.
+
+O texto aparece em máquina de escrever, a cerca de 50 caracteres por segundo. E, Enter, Espaço ou clique no card completam a fala e, no aperto seguinte, avançam. No canto, um indicador discreto mostra a página (`2/4`), "Continuar" ou "Fechar", a tecla E e uma seta que balança. O card entra e sai com deslize curto. `_advance_dialogue()` avança na hora, ignorando a digitação, e é o que os testes e as capturas usam. As capturas antes/depois estão em `docs/previews/dialogo/` e saem de `tests/capture_dialogue.gd`.
+
+### Menu de pausa e modais
+
+Esc abre o menu de pausa (`scripts/ui/pause_menu.gd`). Ele fica numa moldura de madeira em pixel-art, com veios, rebites de latão e interior de pergaminho, e uma placa de madeira com o título sobre o topo. Tudo é desenhado por código (`EcoTheme.wood_panel`, `plaque`, `wood_button`, `tab_button`, `keycap`). O menu tem três abas com ícones desenhados em blocos:
+
+- **Jogo:** capítulo, objetivo atual (o mesmo do HUD) e um resumo do progresso. Botões Continuar, Recomeçar exploração (nas mesmas etapas de antes) e Voltar ao menu, que pede confirmação.
+- **Controles:** tabela de teclas em tampas desenhadas.
+- **Opções:** alterna a tela cheia (o mesmo do F11). Não há volume porque o jogo não tem bus de áudio.
+
+Q/E, Tab/Shift+Tab ou ←/→ trocam de aba, Enter ativa o botão em foco (contorno dourado) e Esc volta ou fecha. Todos os modais de `_show_modal`, como diário, mapa, dicas, conclusões, ficha de suspeito e escolha de muda, além da mochila, usam a mesma moldura e abrem e fecham com escala e fade de cerca de 0,15 s. As capturas antes/depois estão em `docs/previews/pausa/` e saem de `tests/capture_pause.gd`.
+
 ## Arte e animação
 
 As quatro casas ativas estão em `assets/world/house_*.svg` (224 × 208, fundo transparente, `crispEdges`). Todas têm volume (fachada iluminada e lateral em sombra), telhado com fileiras de telhas, cumeeira e beiral, sombra de contato no chão e janelas com moldura, vidro e brilho. Cada uma tem identidade própria:

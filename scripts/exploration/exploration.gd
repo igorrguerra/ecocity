@@ -25,6 +25,9 @@ var toast_time := 0.0
 var planner: RoutePlanner
 var modal: Control
 var modal_kind := ""
+var modal_column: VBoxContainer
+var modal_body: Label
+var pause_menu: PauseMenu
 var dialogue: Array[Dictionary] = []
 var dialogue_index := 0
 var dialogue_callback: Callable
@@ -32,6 +35,19 @@ var dialogue_text: Label
 var dialogue_portrait: TextureRect
 var dialogue_speaker: Label
 var dialogue_panel: Control
+var dialogue_box: Control
+var dialogue_role: Label
+var dialogue_tag: PanelContainer
+var dialogue_frame: Panel
+var dialogue_glow: TextureRect
+var dialogue_counter: Label
+var dialogue_hint: Label
+var dialogue_arrow: Control
+var dialogue_key: PanelContainer
+var dialogue_tween: Tween
+var dialogue_character := ""
+const DIALOGUE_CARD := Rect2(112, 506, 1056, 196)
+const DIALOGUE_CHARS_PER_SECOND := 50.0
 var backpack_button: Button
 var player_visual: Node2D
 var lia_visual: Node2D
@@ -270,7 +286,7 @@ func _input(event: InputEvent) -> void:
 				cutscene.skip()
 				get_viewport().set_input_as_handled()
 			elif not dialogue.is_empty() and event.keycode in [KEY_E, KEY_ENTER, KEY_SPACE]:
-				_advance_dialogue()
+				_press_dialogue()
 				get_viewport().set_input_as_handled()
 		return
 	if field_action.active and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
@@ -289,10 +305,14 @@ func _input(event: InputEvent) -> void:
 		return
 	if not dialogue.is_empty():
 		if event.keycode in [KEY_E, KEY_ENTER, KEY_SPACE]:
-			_advance_dialogue()
+			_press_dialogue()
 			get_viewport().set_input_as_handled()
 		return
 	if is_instance_valid(modal):
+		if modal_kind == "pause" and is_instance_valid(pause_menu):
+			if pause_menu.handle_key(event):
+				get_viewport().set_input_as_handled()
+			return
 		if event.keycode == KEY_ESCAPE or (event.keycode == KEY_I and modal_kind == "inventory") or (event.keycode == KEY_M and modal_kind == "map") or (event.keycode == KEY_J and modal_kind == "journal") or (event.keycode == KEY_H and modal_kind == "hint"):
 			_close_modal()
 			get_viewport().set_input_as_handled()
@@ -582,45 +602,186 @@ func _begin_dialogue(pages: Array, callback: Callable = Callable()) -> void:
 		dialogue.append(entry if entry is Dictionary else CharacterArt.page(str(entry)))
 	if dialogue.is_empty():
 		return
+	if is_instance_valid(dialogue_panel):
+		dialogue_panel.queue_free()
 	dialogue_index = 0
 	dialogue_callback = callback
+	dialogue_character = ""
 	dialogue_panel = Control.new()
+	dialogue_panel.name = "Dialogue"
 	dialogue_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(dialogue_panel)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", EcoTheme.frame(Color("e8eddb")))
-	EcoTheme.place(panel, Rect2(104, 466, 1072, 238))
-	dialogue_panel.add_child(panel)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 22)
-	panel.add_child(row)
-	var portrait_frame := PanelContainer.new()
-	portrait_frame.add_theme_stylebox_override("panel", EcoTheme.frame(Color("d2dcc8")))
-	portrait_frame.custom_minimum_size = Vector2(176, 185)
-	row.add_child(portrait_frame)
+	dialogue_box = Control.new()
+	dialogue_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	EcoTheme.place(dialogue_box, DIALOGUE_CARD)
+	dialogue_panel.add_child(dialogue_box)
+	# Papel com sombra + segunda borda interna; o card inteiro avança ao clicar.
+	var card := Panel.new()
+	card.add_theme_stylebox_override("panel", EcoTheme.dialogue_card())
+	EcoTheme.place(card, Rect2(Vector2.ZERO, DIALOGUE_CARD.size))
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.gui_input.connect(_on_dialogue_card_input)
+	dialogue_box.add_child(card)
+	var inner := Panel.new()
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner.add_theme_stylebox_override("panel", EcoTheme.outline(Color(0.62, 0.55, 0.38, 0.45), 13))
+	EcoTheme.place(inner, Rect2(Vector2(7, 7), DIALOGUE_CARD.size - Vector2(14, 14)))
+	dialogue_box.add_child(inner)
+	# Retrato: quadro na cor do personagem e busto que sobe além da borda superior.
+	dialogue_frame = Panel.new()
+	dialogue_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	EcoTheme.place(dialogue_frame, Rect2(18, 18, 200, 160))
+	dialogue_box.add_child(dialogue_frame)
+	dialogue_glow = TextureRect.new()
+	dialogue_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue_glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var glow := GradientTexture2D.new()
+	glow.width = 64
+	glow.height = 64
+	glow.fill = GradientTexture2D.FILL_RADIAL
+	glow.fill_from = Vector2(0.5, 0.42)
+	glow.fill_to = Vector2(1.05, 0.42)
+	glow.gradient = Gradient.new()
+	dialogue_glow.texture = glow
+	EcoTheme.place(dialogue_glow, Rect2(4, 4, 192, 152))
+	dialogue_frame.add_child(dialogue_glow)
+	var clip := Control.new()
+	clip.clip_contents = true
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	EcoTheme.place(clip, Rect2(20, -64, 196, 240))
+	dialogue_box.add_child(clip)
 	dialogue_portrait = CharacterArt.portrait_view()
-	portrait_frame.add_child(dialogue_portrait)
-	var column := VBoxContainer.new()
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override("separation", 10)
-	row.add_child(column)
-	dialogue_speaker = EcoTheme.label("", 23)
-	column.add_child(dialogue_speaker)
+	EcoTheme.place(dialogue_portrait, Rect2(-16, 12, 228, 228))
+	clip.add_child(dialogue_portrait)
+	# Plaquinha de nome sobreposta à borda: nome em destaque, cargo secundário.
+	dialogue_tag = PanelContainer.new()
+	dialogue_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue_tag.position = Vector2(236, -21)
+	dialogue_box.add_child(dialogue_tag)
+	var tag_row := HBoxContainer.new()
+	tag_row.add_theme_constant_override("separation", 10)
+	dialogue_tag.add_child(tag_row)
+	dialogue_speaker = EcoTheme.label("", 22, EcoTheme.PAPER)
+	dialogue_speaker.add_theme_font_override("font", EcoTheme.DISPLAY)
+	tag_row.add_child(dialogue_speaker)
+	dialogue_role = EcoTheme.label("", 15, Color(1, 1, 1, 0.74))
+	dialogue_role.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tag_row.add_child(dialogue_role)
 	dialogue_text = EcoTheme.label("", 23)
 	dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	dialogue_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(dialogue_text)
-	var advance := EcoTheme.button("Continuar  E / Enter", _advance_dialogue, true)
-	advance.size_flags_horizontal = Control.SIZE_SHRINK_END
-	column.add_child(advance)
+	dialogue_text.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
+	dialogue_text.add_theme_constant_override("line_spacing", 2)
+	EcoTheme.place(dialogue_text, Rect2(246, 38, 778, 116))
+	dialogue_box.add_child(dialogue_text)
+	# Rodapé discreto: contador de páginas, ação e seta balançando.
+	var footer := HBoxContainer.new()
+	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	footer.alignment = BoxContainer.ALIGNMENT_END
+	footer.add_theme_constant_override("separation", 8)
+	EcoTheme.place(footer, Rect2(600, 156, 428, 28))
+	dialogue_box.add_child(footer)
+	dialogue_counter = EcoTheme.label("", 15, EcoTheme.MUTED)
+	footer.add_child(dialogue_counter)
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 8
+	footer.add_child(gap)
+	dialogue_hint = EcoTheme.label("", 16, EcoTheme.MUTED)
+	footer.add_child(dialogue_hint)
+	dialogue_key = PanelContainer.new()
+	var key_style := EcoTheme.outline(Color(0.41, 0.47, 0.39, 0.8), 5, 2)
+	key_style.content_margin_left = 7
+	key_style.content_margin_right = 7
+	key_style.content_margin_top = 0
+	key_style.content_margin_bottom = 1
+	dialogue_key.add_theme_stylebox_override("panel", key_style)
+	dialogue_key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue_key.add_child(EcoTheme.label("E", 14, EcoTheme.MUTED))
+	footer.add_child(dialogue_key)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(16, 26)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	footer.add_child(holder)
+	dialogue_arrow = Control.new()
+	dialogue_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue_arrow.position = Vector2(1, 7)
+	dialogue_arrow.draw.connect(_draw_dialogue_arrow.bind(dialogue_arrow))
+	holder.add_child(dialogue_arrow)
+	var bob := dialogue_arrow.create_tween().set_loops()
+	bob.tween_property(dialogue_arrow, "position:y", 12.0, 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	bob.tween_property(dialogue_arrow, "position:y", 6.0, 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# Entrada: sobe e aparece em cerca de 0,18 s.
+	dialogue_panel.modulate.a = 0.0
+	dialogue_box.position.y = DIALOGUE_CARD.position.y + 22
+	var enter := dialogue_panel.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	enter.tween_property(dialogue_panel, "modulate:a", 1.0, 0.18)
+	enter.tween_property(dialogue_box, "position:y", DIALOGUE_CARD.position.y, 0.18)
 	_show_dialogue_page()
+
+func _draw_dialogue_arrow(arrow: Control) -> void:
+	arrow.draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(14, 0), Vector2(7, 9)]), Color.WHITE)
 
 func _show_dialogue_page() -> void:
 	var entry: Dictionary = dialogue[dialogue_index]
+	var profile := CharacterArt.profile(entry.character)
 	dialogue_portrait.texture = CharacterArt.portrait(entry.character, entry.expression)
-	dialogue_speaker.text = CharacterArt.NAMES.get(entry.character, CharacterArt.NAMES.lia)
+	dialogue_speaker.text = profile.name
+	dialogue_role.text = profile.role
+	if entry.character != dialogue_character:
+		dialogue_character = entry.character
+		dialogue_tag.add_theme_stylebox_override("panel", EcoTheme.name_tag(profile.accent))
+		dialogue_frame.add_theme_stylebox_override("panel", EcoTheme.portrait_frame(profile.tint, profile.accent))
+		var gradient: Gradient = (dialogue_glow.texture as GradientTexture2D).gradient
+		gradient.set_color(0, profile.glow)
+		gradient.set_color(1, Color(profile.tint, 0.0))
+		dialogue_arrow.modulate = profile.accent
+	# Troca de página: o retrato reaparece de leve para marcar a nova fala.
+	dialogue_portrait.modulate.a = 0.55
+	dialogue_portrait.create_tween().tween_property(dialogue_portrait, "modulate:a", 1.0, 0.14)
+	# Máquina de escrever: revela cerca de 50 caracteres por segundo.
+	if dialogue_tween != null and dialogue_tween.is_valid():
+		dialogue_tween.kill()
 	dialogue_text.text = entry.text
+	dialogue_text.visible_characters = 0
+	var total: int = entry.text.length()
+	dialogue_tween = dialogue_text.create_tween()
+	dialogue_tween.tween_property(dialogue_text, "visible_characters", total, total / DIALOGUE_CHARS_PER_SECOND)
+	dialogue_tween.tween_callback(_finish_typing)
+	_refresh_dialogue_footer()
 
+func dialogue_typing() -> bool:
+	return not dialogue.is_empty() and is_instance_valid(dialogue_text) and dialogue_text.visible_characters != -1
+
+func _finish_typing() -> void:
+	if dialogue_tween != null and dialogue_tween.is_valid():
+		dialogue_tween.kill()
+	dialogue_tween = null
+	if is_instance_valid(dialogue_text) and not dialogue.is_empty():
+		dialogue_text.visible_characters = -1
+		_refresh_dialogue_footer()
+
+func _refresh_dialogue_footer() -> void:
+	var typing := dialogue_typing()
+	dialogue_counter.visible = dialogue.size() > 1
+	dialogue_counter.text = "%d/%d" % [dialogue_index + 1, dialogue.size()]
+	dialogue_hint.text = "Fechar" if dialogue_index >= dialogue.size() - 1 else "Continuar"
+	for node in [dialogue_hint, dialogue_key, dialogue_arrow]:
+		node.modulate.a = 0.0 if typing else 1.0
+
+func _on_dialogue_card_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_press_dialogue()
+		get_viewport().set_input_as_handled()
+
+## Entrada do jogador (E/Enter/Espaço/clique): completa a digitação ou avança.
+func _press_dialogue() -> void:
+	if dialogue.is_empty():
+		return
+	if dialogue_typing():
+		_finish_typing()
+	else:
+		_advance_dialogue()
+
+## Avança imediatamente para a próxima página (ou fecha), mesmo durante a digitação.
 func _advance_dialogue() -> void:
 	if dialogue.is_empty():
 		return
@@ -629,11 +790,30 @@ func _advance_dialogue() -> void:
 		_show_dialogue_page()
 	else:
 		dialogue.clear()
-		dialogue_panel.queue_free()
+		_close_dialogue_panel()
 		var callback := dialogue_callback
 		dialogue_callback = Callable()
 		if callback.is_valid():
 			callback.call()
+
+## Saída: desce e some em cerca de 0,15 s; o estado do diálogo já foi limpo antes.
+func _close_dialogue_panel() -> void:
+	if dialogue_tween != null and dialogue_tween.is_valid():
+		dialogue_tween.kill()
+	dialogue_tween = null
+	if not is_instance_valid(dialogue_panel):
+		return
+	var closing := dialogue_panel
+	var box := dialogue_box
+	dialogue_panel = null
+	closing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in box.get_children():
+		if child is Control:
+			child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var leave := closing.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	leave.tween_property(closing, "modulate:a", 0.0, 0.15)
+	leave.tween_property(box, "position:y", box.position.y + 18, 0.15)
+	leave.chain().tween_callback(closing.queue_free)
 
 func _update_hud() -> void:
 	if persist_progress:
@@ -659,22 +839,8 @@ func _inventory() -> void:
 		return
 	if is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
 		return
-	modal_kind = "inventory"
-	modal = Control.new()
-	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hud.add_child(modal)
-	var shade := ColorRect.new()
-	shade.color = Color(0.05, 0.12, 0.17, 0.8)
-	shade.size = Vector2(1280, 720)
-	modal.add_child(shade)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", EcoTheme.frame())
-	EcoTheme.place(panel, Rect2(160, 130, 960, 460))
-	modal.add_child(panel)
-	var column := VBoxContainer.new()
+	var column := _build_modal_frame("Sua mochila", "inventory", 960)
 	column.add_theme_constant_override("separation", 22)
-	panel.add_child(column)
-	column.add_child(EcoTheme.label("Sua mochila", 32))
 	var items := HBoxContainer.new()
 	items.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	items.add_theme_constant_override("separation", 16)
@@ -687,7 +853,7 @@ func _inventory() -> void:
 	for entry in entries:
 		var slot := PanelContainer.new()
 		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		slot.add_theme_stylebox_override("panel", EcoTheme.frame(Color("dce4d1")))
+		slot.add_theme_stylebox_override("panel", EcoTheme.paper_slot())
 		items.add_child(slot)
 		var content := VBoxContainer.new()
 		content.add_theme_constant_override("separation", 10)
@@ -696,12 +862,14 @@ func _inventory() -> void:
 		icon.custom_minimum_size = Vector2(112, 72)
 		icon.draw.connect(_draw_item_icon.bind(icon, int(entry[3]), bool(entry[4])))
 		content.add_child(icon)
-		content.add_child(EcoTheme.label(entry[0], 20))
-		content.add_child(EcoTheme.label(entry[1], 17))
-		var note := EcoTheme.label(entry[2], 16, EcoTheme.MUTED)
+		content.add_child(EcoTheme.label(entry[0], 20, EcoTheme.BROWN_INK))
+		content.add_child(EcoTheme.label(entry[1], 17, EcoTheme.BROWN_INK))
+		var note := EcoTheme.label(entry[2], 16, EcoTheme.BROWN_MUTED)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		content.add_child(note)
-	column.add_child(EcoTheme.button("Voltar ao jogo  I / Esc", _close_modal, true))
+	var back := EcoTheme.wood_button("Voltar ao jogo  I / Esc", _close_modal, true)
+	column.add_child(back)
+	back.grab_focus()
 
 func _tool_inventory_entry() -> Array:
 	return ["Ferramentas", "Recuperadas" if task.repaired_tools else "Na oficina", "Para o trabalho na vila.", 3, task.repaired_tools]
@@ -731,11 +899,30 @@ func _draw_item_icon(canvas: Control, kind: int, available: bool) -> void:
 func _pause() -> void:
 	if field_action.active or handoff_active or is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
 		return
-	var actions = [["Continuar", _close_modal]]
-	if task.stage != FirstTask.Stage.COMPLETE:
-		actions.append(["Recomeçar exploração", _restart])
-	actions.append(["Voltar ao menu", _menu])
-	_show_modal("Uma pausa na trilha", "Ande com WASD ou setas. Use E perto de pessoas e objetos. Sua mochila está em I. Você pode experimentar projetos sem gastar materiais até construir.", actions, "pause")
+	var column := _build_modal_frame("Uma pausa na trilha", "pause", 860)
+	pause_menu = PauseMenu.new()
+	column.add_child(pause_menu)
+	pause_menu.setup({
+		"chapter": _chapter_title(),
+		"objective": objective_label.text,
+		"progress": _pause_progress(),
+		"tip": "Você pode experimentar projetos sem gastar materiais até construir.",
+		"can_restart": task.stage != FirstTask.Stage.COMPLETE,
+		"on_continue": _close_modal,
+		"on_restart": _restart,
+		"on_menu": _menu,
+	})
+
+func _chapter_title() -> String:
+	return "Clareira das Águas" if world is RestorationWorld else "Vila do Ipê"
+
+## Resumo curto exibido na aba Jogo da pausa.
+func _pause_progress() -> Array:
+	return [
+		"Materiais: %d/6 conjuntos" % task.collected.size(),
+		"Apoios inspecionados: %d/2" % task.inspected.size(),
+		"Ferramentas: %s" % ("recuperadas" if task.repaired_tools else "precisam de reparo"),
+	]
 
 func _finish() -> void:
 	_show_modal("Um caminho sem cortes", "Tarefa 1 concluída!\n\n6 conjuntos de madeira recuperados\nPassagem testada e construída\n0 árvores cortadas\n1 ipê plantado\n\nLia vai levar você à Clareira das Águas. A próxima missão é recuperar o solo e irrigar quatro canteiros.", [["Seguir para a clareira", _next_chapter], ["Continuar explorando", _close_modal], ["Voltar ao menu", _menu]], "complete")
@@ -743,36 +930,88 @@ func _finish() -> void:
 func _next_chapter() -> void:
 	GameState.enter_chapter(2)
 
-func _show_modal(title: String, body: String, actions: Array, kind: String) -> void:
+## Monta o fundo escurecido, a moldura de madeira e a placa do título.
+## Devolve a coluna de conteúdo (também em modal_column).
+func _build_modal_frame(title: String, kind: String, width: float = 640) -> VBoxContainer:
 	modal_kind = kind
 	modal = Control.new()
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(modal)
 	var shade := ColorRect.new()
-	shade.color = Color(0.06, 0.16, 0.11, 0.75)
-	shade.size = Vector2(1280, 720)
+	shade.color = Color(0.09, 0.06, 0.03, 0.66)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	modal.add_child(shade)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", EcoTheme.frame())
-	EcoTheme.place(panel, Rect2(320, 90, 640, 540))
-	modal.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
-	panel.add_child(column)
-	column.add_child(EcoTheme.label(title, 31))
-	var description := EcoTheme.label(body, 20)
-	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	description.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(description)
-	for action in actions:
-		column.add_child(EcoTheme.button(action[0], action[1], true))
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	modal.add_child(center)
+	var holder := PanelContainer.new()
+	holder.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(holder)
+	var offset := MarginContainer.new()
+	offset.add_theme_constant_override("margin_top", 24)
+	offset.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(offset)
+	var frame := EcoTheme.wood_panel(Vector2(width, 0))
+	offset.add_child(frame)
+	var plaque := EcoTheme.plaque(title)
+	plaque.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	plaque.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	holder.add_child(plaque)
+	modal_column = VBoxContainer.new()
+	modal_column.add_theme_constant_override("separation", 14)
+	frame.add_child(modal_column)
+	modal_body = null
+	pause_menu = null
+	# Abertura: leve aumento de escala com fade, cerca de 0,15 s.
+	center.pivot_offset = get_viewport().get_visible_rect().size * 0.5
+	center.scale = Vector2.ONE * 0.94
+	modal.modulate.a = 0.0
+	var opening := modal.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	opening.tween_property(center, "scale", Vector2.ONE, 0.15)
+	opening.tween_property(modal, "modulate:a", 1.0, 0.12)
+	return modal_column
 
+func _show_modal(title: String, body: String, actions: Array, kind: String) -> void:
+	var column := _build_modal_frame(title, kind, 680 if kind == "map" else 640)
+	modal_body = EcoTheme.label(body, 20, EcoTheme.BROWN_INK)
+	modal_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	modal_body.visible = body != ""
+	column.add_child(modal_body)
+	var first: Button
+	for action in actions:
+		var button := EcoTheme.wood_button(action[0], action[1], first == null)
+		column.add_child(button)
+		if first == null:
+			first = button
+			var gap := Control.new()
+			gap.custom_minimum_size.y = 4
+			column.add_child(gap)
+			column.move_child(gap, button.get_index())
+	if first != null:
+		first.grab_focus()
+
+## Fecha o modal na hora (estado) e deixa a moldura sumir em cerca de 0,15 s.
 func _close_modal() -> void:
 	if is_instance_valid(modal):
-		modal.get_parent().remove_child(modal)
-		modal.queue_free()
+		var closing := modal
+		closing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for node in closing.find_children("*", "Control", true, false):
+			node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			if node is BaseButton:
+				node.disabled = true
+				node.focus_mode = Control.FOCUS_NONE
+		var center: Control = closing.get_child(1)
+		var leaving := closing.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		leaving.tween_property(center, "scale", Vector2.ONE * 0.95, 0.15)
+		leaving.tween_property(closing, "modulate:a", 0.0, 0.15)
+		leaving.chain().tween_callback(closing.queue_free)
 	modal = null
 	modal_kind = ""
+	modal_column = null
+	modal_body = null
+	pause_menu = null
 
 func _restart() -> void:
 	if task.stage == FirstTask.Stage.COMPLETE:
@@ -976,8 +1215,10 @@ func _open_map() -> void:
 	_show_modal(title, "", [["Fechar mapa", _close_modal]], "map")
 	var drawing := Control.new()
 	drawing.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	EcoTheme.place(drawing, Rect2(341, 151, 598, 408))
-	modal.add_child(drawing)
+	drawing.custom_minimum_size = Vector2(598, 408)
+	drawing.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	modal_column.add_child(drawing)
+	modal_column.move_child(drawing, 0)
 	drawing.draw.connect(_draw_map.bind(drawing))
 
 func _draw_map(drawing: Control) -> void:
@@ -1161,6 +1402,9 @@ func _update_cinema(delta: float) -> void:
 	weather.queue_redraw()
 
 func _abort_dialogue() -> void:
+	if dialogue_tween != null and dialogue_tween.is_valid():
+		dialogue_tween.kill()
+	dialogue_tween = null
 	dialogue.clear()
 	dialogue_callback = Callable()
 	if is_instance_valid(dialogue_panel):
