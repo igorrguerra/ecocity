@@ -20,6 +20,15 @@ const PORTRAITS := {
 	},
 }
 const NAMES := {"lia": "Lia · engenheira ambiental", "carlos": "Carlos · prefeito de VerdeVale"}
+## Identidade visual de cada personagem no card de diálogo: nome curto, cargo,
+## cor da plaquinha (accent), fundo do retrato (tint) e brilho central (glow).
+const PROFILES := {
+	"lia": {"name": "Lia", "role": "engenheira ambiental", "accent": Color("3c7449"), "tint": Color("cfe3c4"), "glow": Color("f3f8e4")},
+	"carlos": {"name": "Carlos", "role": "prefeito de VerdeVale", "accent": Color("2e5674"), "tint": Color("cddbe8"), "glow": Color("f2f1e6")},
+}
+
+static func profile(character: String) -> Dictionary:
+	return PROFILES.get(character, PROFILES.lia)
 
 static func portrait(character: String, expression: String) -> Texture2D:
 	var portraits: Dictionary = PORTRAITS.get(character, PORTRAITS.lia)

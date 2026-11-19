@@ -388,24 +388,14 @@ func _choose_seed(index: int) -> void:
 		actions.append([species, _select_seed.bind(index, species)])
 	actions.append(["Voltar", _close_modal])
 	_show_modal("Escolha da muda", "Canteiro %d: %s.\n\nIpê-amarelo: sol e solo seco.\nIngá: umidade e margem de água.\nEmbaúba: coloniza áreas degradadas.\nAroeira: resiste a terreno pedregoso." % [index + 1, RestorationTask.SOILS[index]], actions, "seeds")
-	var column: VBoxContainer = modal.get_child(1).get_child(0)
-	column.add_theme_constant_override("separation", 7)
-	for child in column.get_children():
+	modal_column.add_theme_constant_override("separation", 7)
+	for child in modal_column.get_children():
 		if child is Button:
-			child.custom_minimum_size.y = 34
-			for state in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color"]:
-				child.add_theme_color_override(state, Color("f4f1d8"))
-			for state in ["normal", "hover", "pressed"]:
-				var style := EcoTheme.frame(Color("354f60"))
-				style.content_margin_top = 5
-				style.content_margin_bottom = 5
-				child.add_theme_stylebox_override(state, style)
+			child.custom_minimum_size.y = 36
 
 func _select_seed(index: int, species: String) -> void:
 	if species != RestorationTask.SPECIES[index]:
-		var column: VBoxContainer = modal.get_child(1).get_child(0)
-		var description: Label = column.get_child(1)
-		description.text = "Escolha incompatível. Este canteiro é: " + RestorationTask.SOILS[index] + ".\nIpê: seco. Ingá: úmido. Embaúba: degradado. Aroeira: pedregoso."
+		modal_body.text = "Escolha incompatível. Este canteiro é: " + RestorationTask.SOILS[index] + ".\nIpê: seco. Ingá: úmido. Embaúba: degradado. Aroeira: pedregoso."
 		return
 	_close_modal()
 	_start_action("plant", RestorationWorld.GARDENS[index], _sow_bed.bind(index, species))
@@ -515,10 +505,9 @@ func _inventory() -> void:
 	if is_instance_valid(modal):
 		_replace_material_label(modal)
 		if recovery.stage == RestorationTask.Stage.COMPLETE:
-			var column: VBoxContainer = modal.get_child(1).get_child(0)
-			var reward := EcoTheme.label("Kit de irrigação conquistado", 18)
-			column.add_child(reward)
-			column.move_child(reward, 1)
+			var reward := EcoTheme.label("Kit de irrigação conquistado", 18, EcoTheme.BROWN_INK)
+			modal_column.add_child(reward)
+			modal_column.move_child(reward, 0)
 
 func _replace_material_label(node: Node) -> void:
 	if node is Label:
@@ -581,16 +570,31 @@ func _journal_text() -> String:
 			return recovery.objective() + "\n\nFonte: cano de drenagem da oficina fechada.\nRegistro: %s\nBarreiras: %d/2" % ["fechado" if recovery.valve_closed else "aberto", recovery.barriers.size()]
 	return recovery.objective() + "\n\nResíduos: %d/6\nCanteiros preparados: %d/4\nMudas plantadas: %d/4\nCanteiros regados: %d/4\nRegador: %d/2\n\nIpê: sol e solo seco. Ingá: umidade. Embaúba: área degradada. Aroeira: pedras.\nRede: até %d passos até cada canteiro; pedras custam 2 trechos; solo contaminado bloqueia." % [recovery.cleared.size(), recovery.prepared.size(), recovery.sown.size(), recovery.planted.size(), recovery.water, RestorationTask.PRESSURE_LIMIT]
 
+func _pause_progress() -> Array:
+	match recovery.stage:
+		RestorationTask.Stage.BRIEFING, RestorationTask.Stage.INVESTIGATE:
+			return ["Tiras de teste: %d" % recovery.strips, "Amostras: %d/6" % recovery.sampled.size()]
+		RestorationTask.Stage.CONTAIN:
+			return ["Registro: %s" % ("fechado" if recovery.valve_closed else "aberto"), "Barreiras: %d/2" % recovery.barriers.size()]
+	return ["Resíduos: %d/6" % recovery.cleared.size(), "Mudas plantadas: %d/4" % recovery.sown.size(), "Canteiros regados: %d/4" % recovery.planted.size()]
+
 func _open_journal() -> void:
 	if cutscene_active() or is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty(): return
 	super._open_journal()
 	if recovery.stage > RestorationTask.Stage.INVESTIGATE or not is_instance_valid(modal):
 		return
 	# Laudo visual: o córrego de cima para baixo, com leituras e suspeitos na mesma escala.
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(540, 296)
+	holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	modal_column.add_child(holder)
+	modal_column.move_child(holder, modal_body.get_index() + 1)
 	var chart := Control.new()
-	EcoTheme.place(chart, Rect2(370, 252, 540, 280))
+	chart.name = "Laudo"
+	EcoTheme.place(chart, Rect2(0, 14, 540, 280))
 	chart.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	modal.add_child(chart)
+	holder.add_child(chart)
 	chart.draw.connect(_draw_report.bind(chart))
 
 func _draw_report(chart: Control) -> void:

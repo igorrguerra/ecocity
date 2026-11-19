@@ -62,6 +62,8 @@ func run() -> void:
 	scene._inventory()
 	check(scene.modal_kind == "inventory", "inventário liberado após a entrega")
 	scene._close_modal()
+	await dialogue_card(scene)
+	await pause_menu_checks(scene)
 	scene.interact()
 	check(scene.dialogue_portrait.texture == CharacterArt.portrait("lia", "thinking"), "dica de coleta mostra Lia pensativa")
 	scene._advance_dialogue()
@@ -110,6 +112,13 @@ func run() -> void:
 	check(scene.dialogue_portrait.texture == CharacterArt.portrait("carlos", "happy"), "conclusão comemora com Carlos")
 	scene._advance_dialogue()
 	check(scene.dialogue_portrait.texture == CharacterArt.portrait("lia", "happy"), "fecho retorna à Lia")
+	while not scene.dialogue.is_empty():
+		scene._advance_dialogue()
+	check(scene.modal_kind == "complete" and scene.modal_column.get_child_count() > 0, "conclusão usa a moldura de madeira")
+	scene._close_modal()
+	scene._pause()
+	check(scene.modal_kind == "pause" and scene.pause_menu.restart_button == null and scene.pause_menu.menu_button != null, "pausa após concluir não oferece recomeçar")
+	scene._close_modal()
 	game_state.exploration_completed = old_completed
 	scene.queue_free()
 	await process_frame
@@ -143,3 +152,110 @@ func check(condition: bool, text: String) -> void:
 	else:
 		failures += 1
 		printerr("  ✗ " + text)
+
+## Card de diálogo: máquina de escrever, aperto duplo, contador e fechamento.
+func dialogue_card(scene) -> void:
+	var closed := [0]
+	scene._begin_dialogue([
+		CharacterArt.page("Primeira fala de teste, longa o bastante para a máquina de escrever.", "carlos", "happy"),
+		CharacterArt.page("Segunda fala.", "lia", "thinking"),
+	], func() -> void: closed[0] += 1)
+	await process_frame
+	check(scene.dialogue_typing() and scene.dialogue_text.visible_characters < scene.dialogue_text.text.length(), "texto começa a ser digitado aos poucos")
+	check(scene.dialogue_speaker.text == "Carlos" and scene.dialogue_role.text == "prefeito de VerdeVale", "plaquinha separa nome e cargo")
+	check(scene.dialogue_counter.visible and scene.dialogue_counter.text == "1/2", "contador mostra página 1/2")
+	check(scene.dialogue_hint.text == "Continuar" and scene.dialogue_hint.modulate.a == 0.0, "indicador de continuar oculto durante a digitação")
+	await create_timer(0.3).timeout
+	var partial: int = scene.dialogue_text.visible_characters
+	check(partial > 0 and partial < scene.dialogue_text.text.length(), "digitação revela caracteres com o tempo")
+	var key := InputEventKey.new()
+	key.keycode = KEY_E
+	key.pressed = true
+	scene._input(key)
+	check(not scene.dialogue_typing() and scene.dialogue_text.visible_characters == -1 and scene.dialogue_index == 0, "apertar E completa o texto sem avançar")
+	check(scene.dialogue_hint.modulate.a == 1.0, "indicador aparece com o texto completo")
+	scene._input(key)
+	check(scene.dialogue_index == 1 and scene.dialogue_speaker.text == "Lia", "segundo aperto avança para a próxima página")
+	check(scene.dialogue_counter.text == "2/2" and scene.dialogue_hint.text == "Fechar", "última página mostra 2/2 e Fechar")
+	check((scene.dialogue_tag.get_theme_stylebox("panel") as StyleBoxFlat).bg_color == CharacterArt.profile("lia").accent, "plaquinha usa a cor da personagem")
+	await create_timer(0.6).timeout
+	check(not scene.dialogue_typing(), "digitação termina sozinha")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	var panel: Control = scene.dialogue_panel
+	scene._on_dialogue_card_input(click)
+	check(scene.dialogue.is_empty() and closed[0] == 1, "clique no card fecha e chama o callback uma vez")
+	check(is_instance_valid(panel) and panel.mouse_filter == Control.MOUSE_FILTER_IGNORE, "card sai com animação sem bloquear o mouse")
+	await create_timer(0.4).timeout
+	check(not is_instance_valid(panel), "card é liberado após a animação de saída")
+	scene._begin_dialogue(["Fala única."])
+	await process_frame
+	check(not scene.dialogue_counter.visible, "fala única não mostra contador")
+	scene._advance_dialogue()
+	check(scene.dialogue.is_empty(), "_advance_dialogue avança imediatamente mesmo digitando")
+
+func press(scene, keycode: Key, shift := false) -> void:
+	var key := InputEventKey.new()
+	key.keycode = keycode
+	key.pressed = true
+	key.shift_pressed = shift
+	scene._input(key)
+
+## Menu de pausa: Esc abre e fecha, abas, confirmação de saída e Continuar.
+func pause_menu_checks(scene) -> void:
+	press(scene, KEY_ESCAPE)
+	check(scene.modal_kind == "pause" and is_instance_valid(scene.pause_menu), "Esc abre o menu de pausa")
+	var menu: PauseMenu = scene.pause_menu
+	check(menu.tabs.size() == 3 and menu.tabs[0].text == "Jogo" and menu.tabs[1].text == "Controles" and menu.tabs[2].text == "Opções", "pausa tem abas Jogo, Controles e Opções")
+	check(menu.continue_button != null and menu.restart_button != null and menu.menu_button != null, "aba Jogo oferece continuar, recomeçar e menu antes de concluir")
+	check(menu.find_children("*", "Label", true, false).any(func(l): return l.text == scene.objective_label.text), "aba Jogo mostra o objetivo atual")
+	press(scene, KEY_E)
+	check(menu.current == 1 and menu.pages[1].visible and not menu.pages[0].visible, "E vai para a aba Controles")
+	check(menu.pages[1].find_children("*", "Label", true, false).any(func(l): return l.text == "F11"), "Controles lista F11 em tampa de tecla")
+	press(scene, KEY_TAB)
+	check(menu.current == 2 and menu.fullscreen_button != null, "Tab vai para Opções com tela cheia")
+	press(scene, KEY_RIGHT)
+	check(menu.current == 0, "abas dão a volta")
+	press(scene, KEY_Q)
+	check(menu.current == 2, "Q volta uma aba")
+	press(scene, KEY_TAB, true)
+	press(scene, KEY_LEFT)
+	check(menu.current == 0 and menu.tabs[0].button_pressed and not menu.tabs[2].button_pressed, "Shift+Tab e seta voltam para Jogo")
+	menu.menu_button.pressed.emit()
+	check(menu.confirming and menu.confirm_box.visible and not menu.actions_box.visible, "Voltar ao menu pede confirmação")
+	press(scene, KEY_ESCAPE)
+	check(not menu.confirming and is_instance_valid(scene.modal) and scene.modal_kind == "pause", "Esc cancela a confirmação sem fechar a pausa")
+	press(scene, KEY_ESCAPE)
+	check(not is_instance_valid(scene.modal) and scene.modal_kind == "" and scene.pause_menu == null, "Esc fecha a pausa")
+	await create_timer(0.3).timeout
+	check(not is_instance_valid(menu), "moldura é liberada após a animação de saída")
+	scene._pause()
+	scene.pause_menu.continue_button.pressed.emit()
+	check(not is_instance_valid(scene.modal) and scene.modal_kind == "", "Continuar fecha e despausa")
+	var before: Vector2 = scene.player_position
+	scene._process(0.016)
+	check(scene.dialogue.is_empty() and not is_instance_valid(scene.modal) and scene.player_position == before, "jogo volta ao estado normal após continuar")
+	# Componente isolado: Enter ativa o botão focado e a confirmação chama o menu.
+	var calls := {"continue": 0, "menu": 0}
+	var solo := PauseMenu.new()
+	root.add_child(solo)
+	solo.setup({"chapter": "Teste", "objective": "Objetivo", "progress": [], "can_restart": false,
+		"on_continue": func() -> void: calls.continue += 1, "on_menu": func() -> void: calls.menu += 1})
+	await process_frame
+	check(solo.restart_button == null, "recomeçar some quando não está disponível")
+	solo.continue_button.grab_focus()
+	solo.handle_key(make_key(KEY_ENTER))
+	check(calls.continue == 1, "Enter ativa o botão focado")
+	solo.request_menu()
+	check(calls.menu == 0, "pedir para sair não sai sem confirmar")
+	solo.confirm_yes.pressed.emit()
+	check(calls.menu == 1, "confirmar chama a volta ao menu")
+	solo.queue_free()
+	await process_frame
+
+func make_key(keycode: Key) -> InputEventKey:
+	var key := InputEventKey.new()
+	key.keycode = keycode
+	key.pressed = true
+	return key
