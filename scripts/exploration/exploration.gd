@@ -3,7 +3,9 @@ extends Node2D
 const LIA_POSITION := Vector2(540, 510)
 const BOARD_POSITION := VillageWorld.BOARD_POSITION
 const NURSERY_POSITION := VillageWorld.NURSERY_POSITION
-const WORKSHOP_TOOLS := Vector2(789, 413)
+## Portão da Oficina comunitária (VillageWorld.HOUSES[1]) e onde o jogador reaparece ao sair.
+const WORKSHOP_DOOR := Vector2(744, 360)
+const WORKSHOP_EXIT := Vector2(744, 376)
 const PLANT_POSITION := Vector2(1352, 652)
 const PACK_POSITIONS := {"praca": Vector2(310, 450), "oficina": Vector2(744, 650), "trilha": Vector2(600, 830), "associacao": Vector2(348, 940), "pomar": Vector2(780, 900), "margem": Vector2(920, 760)}
 var task := FirstTask.new()
@@ -101,6 +103,12 @@ var rain_on := false
 var rain_alpha := 0.0
 var rain_time := 0.0
 var tint: CanvasModulate
+# Interior da oficina: mesmo nó da cena, fora dos limites do mapa (ver workshop_interior.gd).
+var interior: WorkshopInterior
+var inside_workshop := false
+var door_busy := false
+var door_fade: ColorRect
+var location_label: Label
 
 func _ready() -> void:
 	tree_exiting.connect(AudioManager.set_weather.bind("clear"))
@@ -200,7 +208,7 @@ func _hud_text(text: String, rect: Rect2, size: int, color: Color) -> Label:
 	return label
 
 func _build_hud() -> void:
-	_hud_text("Vila do Ipê", Rect2(28, 22, 300, 34), 24, Color("fff5d8"))
+	location_label = _hud_text("Vila do Ipê", Rect2(28, 22, 300, 34), 24, Color("fff5d8"))
 	objective_label = _hud_text("", Rect2(28, 62, 360, 62), 17, Color.WHITE)
 	objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	inventory_label = _hud_text("", Rect2(28, 130, 300, 26), 16, Color("fff5d8"))
@@ -254,7 +262,7 @@ func _process(delta: float) -> void:
 	if handoff_active:
 		_tick_handoff(delta)
 	context_label.get_parent().visible = dialogue.is_empty() and not handoff_active and not field_action.active and not is_instance_valid(modal) and not is_instance_valid(planner)
-	if not action_locked and not handoff_active and not GameState.transitioning and not is_instance_valid(planner) and not is_instance_valid(modal) and dialogue.is_empty() and (get_window().has_focus() or move_override != Vector2.INF):
+	if not action_locked and not handoff_active and not door_busy and not GameState.transitioning and not is_instance_valid(planner) and not is_instance_valid(modal) and dialogue.is_empty() and (get_window().has_focus() or move_override != Vector2.INF):
 		var direction := move_override if move_override != Vector2.INF else Vector2(
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
 			float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
@@ -272,6 +280,7 @@ func _process(delta: float) -> void:
 			walking = distance > 0.05
 			moved = moved or walking
 			walk_time += distance / 148.0
+			if inside_workshop and interior.at_exit(player_position): exit_workshop()
 		else:
 			last_move_input = Vector2.ZERO
 	var camera_target := player_position - Vector2(0, 100)
@@ -279,6 +288,9 @@ func _process(delta: float) -> void:
 	camera.zoom = Vector2.ONE * (1.5 + 0.55 * cinematic_weight)
 	camera_target = camera_target.lerp((player_position + lia_position) * 0.5 - Vector2(0, 28), cinematic_weight)
 	camera.position = camera_target.round()
+	if inside_workshop:
+		camera.zoom = Vector2.ONE * WorkshopInterior.ZOOM
+		camera.position = interior.camera_center()
 	hud.visible = not handoff_active
 	var nearby := nearest_interaction()
 	cached_nearby = nearby
@@ -311,8 +323,8 @@ func _move(amount: Vector2) -> void:
 		player_position.y = next.y
 
 func can_stand(point: Vector2) -> bool:
-	if task.stage == FirstTask.Stage.REPAIR and Rect2(WORKSHOP_TOOLS - Vector2(24, 14), Vector2(48, 24)).has_point(point):
-		return false
+	if inside_workshop:
+		return interior.can_stand(point)
 	return world.can_stand(point) and point.distance_to(lia_position) > 24
 
 func _input(event: InputEvent) -> void:
@@ -333,7 +345,7 @@ func _input(event: InputEvent) -> void:
 		_toast("Ação cancelada. Nenhum item foi gasto.")
 		get_viewport().set_input_as_handled()
 		return
-	if action_locked or handoff_active or GameState.transitioning or not event is InputEventKey or not event.pressed or event.echo:
+	if action_locked or handoff_active or door_busy or GameState.transitioning or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if event.alt_pressed and event.keycode == KEY_ENTER:
 		return
@@ -378,8 +390,8 @@ func _interaction_candidates() -> Array:
 	if task.stage == FirstTask.Stage.INSPECT:
 		if not task.inspected.has("bank"): options.append({"id": "bank", "position": Vector2(900, 570), "label": "Inspecionar cabeceira da ponte"})
 		if not task.inspected.has("support"): options.append({"id": "support", "position": Vector2(780, 430), "label": "Inspecionar apoio antigo"})
-	if task.stage == FirstTask.Stage.REPAIR:
-		options.append({"id": "workshop", "position": WORKSHOP_TOOLS, "label": "Recuperar ferramentas na oficina"})
+	if is_instance_valid(interior):
+		options.append({"id": "workshop_door", "position": WORKSHOP_DOOR, "label": "Entrar na oficina"})
 	for id in PACK_POSITIONS:
 		if not task.collected.has(id):
 			options.append({"id": id, "position": PACK_POSITIONS[id], "label": "Recolher materiais reaproveitáveis"})
@@ -392,10 +404,10 @@ func _interaction_revision() -> int:
 	return hash([task.stage, task.collected.size(), task.inspected.size(), tutorial_plot])
 
 func nearest_interaction() -> Dictionary:
-	var revision := _interaction_revision()
+	var revision := hash([_interaction_revision(), inside_workshop])
 	if revision != interaction_revision:
 		interaction_revision = revision
-		interaction_options = _interaction_candidates()
+		interaction_options = interior.interaction_options(task.stage) if inside_workshop else _interaction_candidates()
 	var nearest: Dictionary = {}
 	var best := 76.0
 	for option in interaction_options:
@@ -433,8 +445,14 @@ func interact() -> void:
 			_start_action("pickup", object.position, _collect_planks.bind(id))
 	elif id in ["bank", "support"]:
 		_start_action("inspect", object.position, _inspect_support.bind(id))
-	elif id == "workshop":
-		_start_action("repair", object.position, _repair_workshop)
+	elif id == "workshop_door":
+		enter_workshop()
+	elif id == "workshop_exit":
+		exit_workshop()
+	elif id == "workshop_shelves":
+		_toast(object.message)
+	elif id == "workbench":
+		_use_workbench(object.position)
 	elif id == "board":
 		if task.stage == FirstTask.Stage.PLAN:
 			_open_planner()
@@ -520,9 +538,79 @@ func _inspect_support(id: String) -> void:
 func _repair_workshop() -> void:
 	if task.repair_tools():
 		_rebuild_props()
-		_equipment_effect(WORKSHOP_TOOLS, "repair")
+		if is_instance_valid(interior): interior.set_repaired(true)
+		_equipment_effect(interior.bench_point() if inside_workshop else WORKSHOP_DOOR, "repair")
 		_toast("Ferramentas recuperadas. 2 tábuas usadas. O projeto da passagem foi liberado.")
 		_update_hud()
+
+# --- Oficina comunitária: porta, interior e bancada ------------------------------------
+## Entra pelo portão (E). `instant` pula o fade (testes e capturas).
+func enter_workshop(instant := false) -> void:
+	if inside_workshop or door_busy or not is_instance_valid(interior):
+		return
+	_door_transition(true, instant)
+
+## Sai pelo capacho/porta, de volta à frente do portão, olhando para baixo.
+func exit_workshop(instant := false) -> void:
+	if not inside_workshop or door_busy:
+		return
+	_door_transition(false, instant)
+
+func _door_transition(entering: bool, instant: bool) -> void:
+	if instant:
+		_set_inside(entering)
+		return
+	door_busy = true
+	walking = false
+	if door_fade == null:
+		var layer := CanvasLayer.new()
+		layer.layer = 4
+		add_child(layer)
+		door_fade = ColorRect.new()
+		door_fade.color = Color("0e0b09")
+		door_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		door_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		layer.add_child(door_fade)
+	door_fade.modulate.a = 0.0
+	var fade := door_fade.create_tween()
+	fade.tween_property(door_fade, "modulate:a", 1.0, 0.16)
+	fade.tween_callback(_set_inside.bind(entering))
+	fade.tween_property(door_fade, "modulate:a", 0.0, 0.22)
+	fade.tween_callback(func() -> void: door_busy = false)
+
+func _set_inside(value: bool) -> void:
+	inside_workshop = value
+	player_position = interior.entry_point() if value else WORKSHOP_EXIT
+	facing = Vector2.UP if value else Vector2.DOWN
+	walking = false
+	last_player_frame = -99
+	interaction_revision = -1
+	location_label.text = "Oficina comunitária" if value else "Vila do Ipê"
+	# Fora: limites do mapa da vila. Dentro: câmera fixa no cômodo, sem limites.
+	camera.limit_left = -100000 if value else 0
+	camera.limit_top = -100000 if value else 0
+	camera.limit_right = 100000 if value else int(world.bounds().size.x)
+	camera.limit_bottom = 100000 if value else int(world.bounds().size.y)
+	camera.zoom = Vector2.ONE * (WorkshopInterior.ZOOM if value else 1.5)
+	camera.position = interior.camera_center() if value else (player_position - Vector2(0, 100)).round()
+	cached_nearby = nearest_interaction()
+	_sync_visuals()
+	if value and task.stage == FirstTask.Stage.REPAIR:
+		_toast("Oficina comunitária. As ferramentas estão na bancada, no fundo.")
+
+## Bancada: na etapa REPAIR usa a mesma ação e a mesma regra de antes (2 tábuas).
+func _use_workbench(point: Vector2) -> void:
+	if task.stage == FirstTask.Stage.REPAIR:
+		if task.planks < 2:
+			_toast("Você precisa de 2 tábuas para recuperar as ferramentas.")
+			return
+		_start_action("repair", point, _repair_workshop)
+	elif task.repaired_tools:
+		_toast("Martelo, serrote, trena, pá e regador estão no painel, prontos para a obra.")
+	elif task.stage == FirstTask.Stage.INSPECT:
+		_begin_dialogue(["O martelo está sem cabo e o serrote, torto. Antes de consertar, inspecione os dois apoios da passagem para saber que reparo fazer."])
+	else:
+		_begin_dialogue(["As ferramentas estão quebradas e espalhadas pela bancada. Para refazer os cabos você vai precisar de tábuas: recolha os materiais pela vila primeiro."])
 
 func _receive_backpack() -> void:
 	if task.has_backpack or handoff_active:
@@ -594,6 +682,7 @@ func _phase_hint() -> String:
 	match task.stage:
 		FirstTask.Stage.MEET_LIA: return "Procure a Lia na praça. Converse até ela entregar a mochila de coleta."
 		FirstTask.Stage.COLLECT: return "Abra o mapa com M e recolha as seis pilhas de tábuas. Atenda aos marcadores perto da praça, da oficina, da associação, da trilha, do pomar e da margem."
+		FirstTask.Stage.REPAIR: return "A oficina comunitária fica ao norte da praça, com portão duplo cinza. Pressione E no portão para entrar, use E na bancada para recuperar as ferramentas com 2 tábuas e saia pelo capacho da porta."
 		FirstTask.Stage.PLAN: return "No painel do rio, ligue a vila ao ponto do alto e esse ponto ao viveiro. São os dois trechos de cima. Selecione, teste o carrinho e escolha Construir passagem."
 		FirstTask.Stage.PLANT: return "No canteiro ao sul do viveiro, use E três vezes, aguardando cada gesto terminar. Primeiro prepare a terra, depois plante e regue."
 		FirstTask.Stage.COMPLETE: return "Fale com Lia na praça para seguir à Clareira das Águas."
@@ -603,7 +692,7 @@ func _lia_hint() -> String:
 	match task.stage:
 		FirstTask.Stage.COLLECT: return "Tem material perto da praça, ao sul da oficina e na trilha mais abaixo. A mochila guarda tudo que você recolher."
 		FirstTask.Stage.INSPECT: return "Inspecione a cabeceira junto ao painel e o apoio antigo ao norte da praça. O mapa mostra os dois pontos."
-		FirstTask.Stage.REPAIR: return "Na oficina, recupere as ferramentas usando duas tábuas. Depois projetaremos a passagem."
+		FirstTask.Stage.REPAIR: return "Entre na oficina comunitária pelo portão e recupere as ferramentas na bancada usando duas tábuas. Depois projetaremos a passagem."
 		FirstTask.Stage.PLAN: return "Use o painel perto do rio. Clique nos trechos e teste o carrinho. Compare resistência e custo: uma passagem barata pode ceder com o carrinho carregado."
 		FirstTask.Stage.REACH_NURSERY: return "Você conseguiu! Atravesse a passagem até o viveiro. Há um kit de mudas esperando no armário."
 		FirstTask.Stage.PLANT: return "Com seu kit, cuide do canteiro ao sul do viveiro. Um pequeno ipê pode começar a recuperação desse lugar."
@@ -1078,7 +1167,7 @@ func _draw_actors() -> void:
 		if not task.inspected.has("bank"): _marker(Vector2(900, 570), "Inspecionar")
 		if not task.inspected.has("support"): _marker(Vector2(780, 430), "Inspecionar")
 	elif task.stage == FirstTask.Stage.REPAIR:
-		_marker(WORKSHOP_TOOLS, "Ferramentas")
+		_marker(interior.bench_point() + Vector2(0, -4) if inside_workshop else WORKSHOP_DOOR, "Ferramentas" if inside_workshop else "Oficina")
 	elif task.stage == FirstTask.Stage.PLAN:
 		_marker(BOARD_POSITION + Vector2(0, -28), "Planejar")
 	elif task.stage == FirstTask.Stage.REACH_NURSERY:
@@ -1087,16 +1176,41 @@ func _draw_actors() -> void:
 		_marker(PLANT_POSITION + Vector2(0, -16), ["Preparar", "Plantar", "Regar"][mini(tutorial_plot, 2)])
 	var nearby := cached_nearby
 	if not handoff_active and not field_action.active and not cutscene_active() and not nearby.is_empty() and dialogue.is_empty() and not is_instance_valid(planner) and not is_instance_valid(modal):
-		actors.draw_style_box(EcoTheme.panel(Color("f4eed2"), 4), Rect2(player_position + Vector2(-25, -67), Vector2(50, 24)))
-		actors.draw_string(EcoTheme.FONT, player_position + Vector2(-20, -50), "E", HORIZONTAL_ALIGNMENT_CENTER, 40, 16, EcoTheme.INK)
+		var bubble := Rect2(player_position + Vector2(-25, -67), Vector2(50, 24))
+		bubble.position += _clear_of_signs(bubble, [Vector2(40, 22), Vector2(-40, 22), Vector2(0, -30)])
+		actors.draw_style_box(EcoTheme.panel(Color("f4eed2"), 4), bubble)
+		actors.draw_string(EcoTheme.FONT, bubble.position + Vector2(5, 17), "E", HORIZONTAL_ALIGNMENT_CENTER, 40, 16, EcoTheme.INK)
 
 func _marker(point: Vector2, text: String) -> void:
 	if handoff_active or field_action.active or cutscene_active():
 		return
 	if not cached_nearby.is_empty() and point.distance_to(cached_nearby.position) < 24:
 		return
+	# Seta + rótulo nunca cobrem placas: tentam acima, depois ao lado do alvo.
+	var width := EcoTheme.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	var area := Rect2(point + Vector2(-maxf(width * 0.5, 8), -68), Vector2(maxf(width, 16), 34))
+	point += _clear_of_signs(area, [Vector2(width * 0.5 + 44, 0), Vector2(-width * 0.5 - 44, 0), Vector2(0, -30)])
 	actors.draw_colored_polygon(PackedVector2Array([point + Vector2(-7, -44), point + Vector2(7, -44), point + Vector2(0, -35)]), Color("fff3b4"))
 	actors.draw_string(EcoTheme.FONT, point + Vector2(-65, -52), text, HORIZONTAL_ALIGNMENT_CENTER, 130, 16, Color("254e3d"))
+
+## Deslocamento que tira `area` de cima das placas do mapa (zero se já estiver livre).
+func _clear_of_signs(area: Rect2, alternatives: Array) -> Vector2:
+	if inside_workshop:
+		return Vector2.ZERO
+	for offset in [Vector2.ZERO] + alternatives:
+		var moved := Rect2(area.position + offset, area.size)
+		var free := true
+		for prop in world.props:
+			if prop.kind == "sign" and sign_board(prop).intersects(moved):
+				free = false
+				break
+		if free:
+			return offset
+	return Vector2.ZERO
+
+## Retângulo desenhado de uma placa (tabuleta + postes), em coordenadas do mundo.
+static func sign_board(prop: Dictionary) -> Rect2:
+	return Rect2(prop.position + Vector2(-6, -14), Vector2(116, 46))
 
 func _chime(frequency: float) -> void:
 	if not GameState.sound_enabled or DisplayServer.get_name() == "headless":
@@ -1134,6 +1248,9 @@ func _build_visuals() -> void:
 			pack_visuals[id] = item
 			add_child(item)
 		_sync_pack_visibility()
+		interior = WorkshopInterior.new()
+		interior.repaired = task.repaired_tools
+		add_child(interior)
 	player_visual = Node2D.new()
 	player_visual.draw.connect(_draw_player_visual)
 	add_child(player_visual)
@@ -1149,9 +1266,6 @@ func _rebuild_props() -> void:
 	for child in prop_layer.get_children():
 		child.queue_free()
 	var props := world.depth_props()
-	if not world is RestorationWorld:
-		if task.stage == FirstTask.Stage.REPAIR:
-			props.append({"kind": "toolbox", "position": WORKSHOP_TOOLS, "sort_y": WORKSHOP_TOOLS.y})
 	for prop in props:
 		if prop.kind == "chest" and task.has_seed_kit:
 			prop = prop.duplicate()
@@ -1325,7 +1439,7 @@ func _draw_map(drawing: Control) -> void:
 	var lia_dot := origin + lia_position * scale_map
 	drawing.draw_circle(lia_dot, 5, paper, true, -1, true)
 	drawing.draw_circle(lia_dot, 3, ink, true, -1, true)
-	var player_dot := origin + player_position * scale_map
+	var player_dot := origin + (WORKSHOP_DOOR if inside_workshop else player_position) * scale_map
 	drawing.draw_circle(player_dot, 8, ink, true, -1, true)
 	drawing.draw_circle(player_dot, 5, Color("ffdb79"), true, -1, true)
 	drawing.draw_rect(soil, Color("8fa88a"), false, 1)
@@ -1339,6 +1453,8 @@ func _draw_map(drawing: Control) -> void:
 func _map_name(id: String) -> String:
 	if id.begins_with("garden:"):
 		return "Muda " + str(int(id.get_slice(":", 1)) + 1)
+	if id == "workshop_door":
+		return "Ferramentas" if task.stage == FirstTask.Stage.REPAIR else ""
 	return {"board": "Passagem", "plant": "Canteiro", "bank": "Cabeceira", "support": "Apoio"}.get(id, "")
 
 func _map_label(canvas: Control, text: String, center: Vector2, ink: Color) -> void:
