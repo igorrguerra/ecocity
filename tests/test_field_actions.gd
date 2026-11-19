@@ -81,6 +81,33 @@ func run() -> void:
 	var straight: Vector2 = scene.walk_velocity(Vector2(1, 0))
 	var diagonal: Vector2 = scene.walk_velocity(Vector2(1, 1))
 	check(is_equal_approx(straight.length(), diagonal.length()) and is_equal_approx(scene.walk_velocity(Vector2(-1, 1), true).length(), scene.walk_velocity(Vector2.UP, true).length()), "na diagonal a velocidade é a mesma (andar e correr)")
+	# Caminhada diagonal em cena real (teclas simuladas): soltar uma tecla um quadro antes não
+	# vira o personagem para reto, segurar a reta de verdade vira, e o desenho fica em pixel inteiro.
+	scene.player_position = Vector2(420, 470)
+	scene.lia_position = Vector2(350, 430)
+	var integer_draw := true
+	for i in range(40):
+		scene.move_override = Vector2(1, -1)
+		scene._process(1.0 / 60.0)
+		integer_draw = integer_draw and scene.player_visual.position == scene.player_visual.position.round() and scene.camera.position == scene.camera.position.round() and scene.lia_visual.position == scene.lia_visual.position.round()
+	check(scene.facing == Vector2(1, -1) and scene.player_visual.position.x > 420, "W+D anda e olha para cima-direita")
+	check(integer_draw, "posição de desenho do jogador, da Lia e da câmera sempre inteira")
+	var frames_seen := {}
+	for i in range(40):
+		scene.move_override = Vector2(1, -1)
+		scene._process(1.0 / 60.0)
+		frames_seen[scene.last_player_frame] = true
+	check(frames_seen.size() == 4, "ciclo de 4 passos na diagonal sem reiniciar")
+	scene.move_override = Vector2(1, 0)
+	scene._process(1.0 / 60.0)
+	scene.move_override = Vector2.ZERO
+	scene._process(1.0 / 60.0)
+	check(scene.facing == Vector2(1, -1), "soltar W um quadro antes de D mantém a diagonal ao parar")
+	for i in range(12):
+		scene.move_override = Vector2(1, 0)
+		scene._process(1.0 / 60.0)
+	check(scene.facing == Vector2.RIGHT, "segurar só D depois da tolerância vira para a direita")
+	scene.move_override = Vector2.INF
 	check(CharacterArt.facing8(Vector2(1, 1)) == Vector2(1, 1) and CharacterArt.cardinal(Vector2(1, 1)) in [Vector2.RIGHT, Vector2.DOWN], "diagonal preservada ao andar; ações derivam o eixo dominante")
 	scene._open_map()
 	check(scene.modal_kind == "map", "mapa disponível para exploração")

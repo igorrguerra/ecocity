@@ -72,6 +72,13 @@ static func facing8(direction: Vector2) -> Vector2:
 	var sector := posmod(roundi(direction.angle() / (PI / 4.0)), 8)
 	return [Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(-1, 1), Vector2(-1, 0), Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1)][sector]
 
+## Como facing8, mas só troca de setor quando a direção sai do setor atual com folga
+## (histerese): evita a Lia piscar entre dois setores ao seguir o jogador.
+static func facing8_sticky(direction: Vector2, current: Vector2, margin_degrees: float = 12.0) -> Vector2:
+	if current != Vector2.ZERO and direction.length_squared() > 0.0001 and absf(direction.angle_to(current)) <= PI / 8.0 + deg_to_rad(margin_degrees):
+		return current
+	return facing8(direction)
+
 ## Eixo dominante de uma direção (para o que só existe em 4 direções, como as ações).
 static func cardinal(direction: Vector2) -> Vector2:
 	if direction.length_squared() < 0.0001:
