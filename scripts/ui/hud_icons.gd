@@ -13,6 +13,11 @@ const COLORS := {
 	"S": Color("e8b48a"),
 }
 const GRIDS := {
+	# Saúde de VerdeVale: gota (água), árvore (mata), pessoas (comunidade) e folha-coração.
+	"agua": ["....OO....", "...OaaO...", "...OaaO...", "..OaaAAO..", ".OaaAAAAO.", ".OaAAAAAO.", "OaAAAAAAAO", "OaAAAAAAAO", ".OAAAAAAO.", "..OOOOOO.."],
+	"mata": ["...OOOO...", "..OgggGO..", ".OgggGGGO.", "OggGGGGGGO", "OgGGGGGGGO", ".OGGGGGGO.", "..OOWWOO..", "....OWO...", "....OWO...", "..OOOOOOO."],
+	"comunidade": [".OO....OO.", "OSSO..OSSO", "OSSO..OSSO", ".OO....OO.", "OAAO..ORRO", "OAAAOORRRO", "OAAAAOrRRO", "OAAAOORRRO", "OAAO..ORRO", ".OO....OO."],
+	"saude": ["..OO..OO..", ".OggOOggO.", "OgggggGGgO", "OggggGGGGO", "OgggGGGGGO", ".OgGGGGGO.", "..OGGGGO..", "...OGGO...", "....OO....", "....OW...."],
 	# Resíduos: lixeira verde de reciclagem com o triângulo ♻.
 	"debris": ["...OOOO...", "OOOOOOOOOO", "OggggggggO", "OOOOOOOOOO", ".OGGPPGGO.", ".OGPPPPGO.", ".OPPGGPPO.", ".OPPPPPPO.", ".OGGGGGGO.", "..OOOOOO.."],
 	# Tábuas: pilha de três tábuas.

@@ -37,6 +37,20 @@ const PORTRAITS := {
 		"worried": preload("res://assets/art/raw/carlos_preocupado.png"),
 		"thinking": preload("res://assets/art/raw/carlos_pensativo.png"),
 	},
+	# Moradores: retratos gerados no mesmo traço (assets/GENERATION.md).
+	"bento": {
+		"happy": preload("res://assets/art/portraits/bento_feliz.png"),
+		"worried": preload("res://assets/art/portraits/bento_preocupado.png"),
+	},
+	"tiago": {"happy": preload("res://assets/art/portraits/tiago_feliz.png")},
+	"cida": {"happy": preload("res://assets/art/portraits/cida_feliz.png")},
+}
+## Planilhas de caminhada dos moradores (tools/gen_npc_frames.py), mesmo layout da Lia.
+const NPC_WALK := {
+	"carlos": preload("res://assets/art/npc_carlos_walk8.png"),
+	"bento": preload("res://assets/art/npc_bento_walk8.png"),
+	"tiago": preload("res://assets/art/npc_tiago_walk8.png"),
+	"cida": preload("res://assets/art/npc_cida_walk8.png"),
 }
 const NAMES := {"lia": "Lia · engenheira ambiental", "carlos": "Carlos · prefeito de VerdeVale"}
 ## Identidade visual de cada personagem no card de diálogo: nome curto, cargo,
@@ -44,6 +58,9 @@ const NAMES := {"lia": "Lia · engenheira ambiental", "carlos": "Carlos · prefe
 const PROFILES := {
 	"lia": {"name": "Lia", "role": "engenheira ambiental", "accent": Color("3c7449"), "tint": Color("cfe3c4"), "glow": Color("f3f8e4")},
 	"carlos": {"name": "Carlos", "role": "prefeito de VerdeVale", "accent": Color("2e5674"), "tint": Color("cddbe8"), "glow": Color("f2f1e6")},
+	"bento": {"name": "Seu Bento", "role": "pescador do córrego", "accent": Color("4a7a3e"), "tint": Color("dfe6c8"), "glow": Color("f6f3e2")},
+	"tiago": {"name": "Tiago", "role": "catador de recicláveis", "accent": Color("b07d16"), "tint": Color("f2e2b0"), "glow": Color("fbf5e2")},
+	"cida": {"name": "Dona Cida", "role": "horta comunitária", "accent": Color("6f5390"), "tint": Color("e3d9ee"), "glow": Color("f7f2f8")},
 }
 
 static func profile(character: String) -> Dictionary:
@@ -110,6 +127,9 @@ static func action_texture(has_backpack: bool) -> Texture2D:
 static func draw_action(canvas: CanvasItem, foot: Vector2, direction: Vector2, frame: String, has_backpack: bool) -> void:
 	canvas.draw_texture_rect_region(action_texture(has_backpack), Rect2(foot - FOOT, Vector2(CELL)), action_region(direction, frame))
 
+static func draw_npc(canvas: CanvasItem, id: String, foot: Vector2, direction: Vector2, step: int = -1) -> void:
+	draw_character(canvas, NPC_WALK.get(id, LIA_WALK), foot, direction, step)
+
 static func draw_lia(canvas: CanvasItem, foot: Vector2, direction: Vector2, step: int = -1) -> void:
 	draw_character(canvas, LIA_WALK, foot, direction, step)
 
@@ -129,43 +149,74 @@ static func legacy_player_texture(has_backpack: bool) -> Texture2D:
 		unequipped_player = ImageTexture.create_from_image(image)
 	return unequipped_player
 
+# Camisa de trabalho nos quadros sem mochila. Cada caractere ocupa um pixel.
+# Espaços preservam a gola, as mãos e as bordas do quadro original.
+const FRONT_SHIRT := [
+	"l   ll   m",
+	"llmmmmmmms",
+	"lmmmmmmmms",
+	"lmmmmmmmms",
+	"mmmmmmmmms",
+	"mmmmmmmmms",
+	"mmmmmmmmms",
+	"mmmmmmmmss",
+	"mmmmmmmsss",
+	"ssssssssss",
+]
+const BACK_SHIRT := [
+	" lllllllll  ",
+	"lmmmmmmmmmms",
+	"lmmmmmmmmmms",
+	"lmmmmmmmmmms",
+	"mmmmmmmmmmms",
+	"mmmmmmmmmmms",
+	"mmmmmmmmmmms",
+	"mmmmmmmmmmms",
+	"mmmmmmmmmmss",
+	" mmmmmmmmss ",
+	" ssssssssss ",
+]
+const WORK_SHIRT := {
+	"l": Color("7b9aac"),
+	"m": Color("537c94"),
+	"s": Color("3a566d"),
+}
+
 static func _remove_pack_from_frame(image: Image, origin: Vector2i, row: int) -> void:
-	var outline := Color("172433")
-	var shadow := Color("36576d")
-	var shirt := Color("557e95")
-	var light := Color("7099a9")
 	if row == 0:
-		for y in range(23, 31):
-			for x in [11, 12, 19, 20]:
-				var point := origin + Vector2i(x, y)
-				var pixel := image.get_pixelv(point)
-				if pixel.a > 0 and pixel.r > pixel.b and pixel.r > pixel.g:
-					image.set_pixelv(point, light if x < 16 else shadow)
-	elif row == 3:
-		for y in range(24, 36):
-			var inset := 1 if y >= 33 else 0
-			for x in range(10, 22):
-				var point := origin + Vector2i(x, y)
-				var pixel := image.get_pixelv(point)
-				if pixel.a <= 0:
-					continue
-				var color := shirt
-				if x <= 10 + inset or x >= 21 - inset or y >= 34:
-					color = shadow
-				elif y == 24 or x == 12:
-					color = light
-				image.set_pixelv(point, color)
-	else:
-		# Os dois perfis usam a mesma borda do tronco espelhada.
-		var edge := [20, 20, 20, 20, 20, 20, 20, 20, 20, 19, 19]
-		for y in range(23, 34):
-			for x in range(edge[y - 23], 28):
-				var point := origin + Vector2i(x if row == 1 else 31 - x, y)
-				if image.get_pixelv(point).a > 0:
-					image.set_pixelv(point, outline if x == edge[y - 23] else Color.TRANSPARENT)
-			var inside := origin + Vector2i(edge[y - 23] - 1 if row == 1 else 32 - edge[y - 23], y)
-			if image.get_pixelv(inside).a > 0:
-				image.set_pixelv(inside, shadow)
+		_paint_shirt(image, origin + Vector2i(11, 24), FRONT_SHIRT)
+		return
+	if row == 3:
+		_paint_shirt(image, origin + Vector2i(10, 24), BACK_SHIRT)
+		# Remove a base da bolsa, preservando os pontos escuros do contorno da cintura.
+		for x in range(10, 22):
+			var point := origin + Vector2i(x, 35)
+			var pixel := image.get_pixelv(point)
+			if pixel.a > 0 and pixel.r > pixel.b:
+				image.set_pixelv(point, WORK_SHIRT.s)
+		return
+	# Aparar o volume da bolsa atrás do ombro em cada perfil.
+	for y in range(23, 36):
+		var edge := 20 if y < 31 else 19 if y < 34 else 20
+		for x in range(edge - 2, 28):
+			var point := origin + Vector2i(x if row == 1 else 31 - x, y)
+			if image.get_pixelv(point).a <= 0:
+				continue
+			if x > edge:
+				image.set_pixelv(point, Color.TRANSPARENT)
+			elif x == edge:
+				image.set_pixelv(point, Color("172433"))
+			else:
+				image.set_pixelv(point, WORK_SHIRT.s if x == edge - 1 else WORK_SHIRT.m)
+
+static func _paint_shirt(image: Image, origin: Vector2i, pattern: Array) -> void:
+	for y in pattern.size():
+		var line: String = pattern[y]
+		for x in line.length():
+			var ink: String = line[x]
+			var point := origin + Vector2i(x, y)
+			if WORK_SHIRT.has(ink) and image.get_pixelv(point).a > 0:
+				image.set_pixelv(point, WORK_SHIRT[ink])
 
 static func draw_player(canvas: CanvasItem, foot: Vector2, direction: Vector2, step: int = -1, has_backpack: bool = false) -> void:
 	draw_character(canvas, player_texture(has_backpack), foot, direction, step)
