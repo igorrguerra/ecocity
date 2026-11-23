@@ -15,6 +15,10 @@ var return_to_village := false
 var show_village_intro := false
 var restoration_progress: Dictionary = {}
 var village_progress: Dictionary = {}
+## Saúde de VerdeVale: conquistas já obtidas e tarefas dos moradores.
+signal health_gained(id: String, before: int, after: int)
+var health_done: Array = []
+var villager_progress: Dictionary = {}
 
 func _init() -> void:
 	_isolated_save = TestStorage.is_test_run()
@@ -48,7 +52,7 @@ func save_game() -> void:
 	if file == null:
 		push_warning("Não foi possível salvar o progresso: " + error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"stars": stars, "sound_enabled": sound_enabled, "exploration_completed": exploration_completed, "restoration_completed": restoration_completed, "restoration_progress": restoration_progress, "village_progress": village_progress}))
+	file.store_string(JSON.stringify({"stars": stars, "sound_enabled": sound_enabled, "exploration_completed": exploration_completed, "restoration_completed": restoration_completed, "restoration_progress": restoration_progress, "village_progress": village_progress, "health_done": health_done, "villager_progress": villager_progress}))
 	file.close()
 	var result := DirAccess.rename_absolute(temporary, _save_path)
 	if result != OK:
@@ -65,8 +69,14 @@ func _apply_save(data: Variant) -> void:
 	restoration_completed = false
 	restoration_progress = {}
 	village_progress = {}
+	health_done = []
+	villager_progress = {}
 	if not data is Dictionary:
 		return
+	if data.get("health_done") is Array:
+		for id in data.health_done:
+			if id is String and VillageHealth.is_valid(id) and not health_done.has(id): health_done.append(id)
+	if data.get("villager_progress") is Dictionary: villager_progress = data.villager_progress
 	if data.get("village_progress") is Dictionary: village_progress = data.village_progress
 	var raw: Variant = data.get("stars", {})
 	if raw is Dictionary:
@@ -84,6 +94,30 @@ func _apply_save(data: Variant) -> void:
 		restoration_completed = data.restoration_completed and exploration_completed
 	if data.get("restoration_progress") is Dictionary and exploration_completed:
 		restoration_progress = data.restoration_progress
+	# Saves anteriores ao objetivo maior recebem as conquistas que a história já garante.
+	for id in VillageHealth.implied_by_progress(exploration_completed, restoration_completed):
+		if not health_done.has(id): health_done.append(id)
+
+## Registra uma conquista uma única vez e avisa a HUD. Devolve se houve ganho.
+func award_health(id: String, persist := true) -> bool:
+	if not VillageHealth.is_valid(id) or health_done.has(id):
+		return false
+	var before := VillageHealth.percent(health_done)
+	health_done.append(id)
+	if persist: save_game()
+	health_gained.emit(id, before, VillageHealth.percent(health_done))
+	return true
+
+func health_percent() -> int:
+	return VillageHealth.percent(health_done)
+
+func villager_state(id: String) -> Dictionary:
+	var state: Variant = villager_progress.get(id, {})
+	return state if state is Dictionary else {}
+
+func set_villager_state(id: String, state: Dictionary) -> void:
+	villager_progress[id] = state
+	save_game()
 
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:

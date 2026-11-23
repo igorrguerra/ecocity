@@ -220,6 +220,9 @@ func interact() -> void:
 	if object.is_empty():
 		return
 	var id: String = object.id
+	if villagers != null and villagers.owns(id):
+		villagers.interact(object)
+		return
 	if id == "lia":
 		_talk_to_lia()
 	elif id.begins_with("sample:"):
@@ -373,6 +376,7 @@ func _accuse(suspect: String) -> void:
 	match recovery.accuse(suspect):
 		"confirmed":
 			_update_hud()
+			award_health("fonte_encontrada")
 			play_cutscene(_discovery_scene(), func() -> void: _toast(recovery.objective()))
 		"no_evidence":
 			_begin_dialogue([CharacterArt.page("Pode até ser aqui, mas precisamos provar: uma amostra limpa acima e uma contaminada logo abaixo, sem outro suspeito no meio.", "lia", "thinking")])
@@ -398,6 +402,7 @@ func _after_containment_step(message: String) -> void:
 	world.queue_redraw()
 	_update_hud()
 	if recovery.stage == RestorationTask.Stage.CLEAN:
+		award_health("vazamento_contido")
 		play_cutscene([
 			{"do": "cam", "to": Vector2(2120, 900), "zoom": 1.5, "t": 1.6},
 			{"do": "tween", "from": 1.0, "to": 0.45, "t": 2.4, "fn": func(value: float) -> void:
@@ -416,6 +421,7 @@ func _complete_chapter() -> void:
 	GameState.restoration_completed = true
 	if persist_progress:
 		GameState.save_game()
+	award_health("clareira_irrigada")
 	_sync_world()
 	set_world_tint(STAGE_LIGHT[RestorationTask.Stage.COMPLETE])
 	_update_hud()
@@ -456,6 +462,8 @@ func _collect_debris(id: String) -> void:
 		_pickup_effect(player_position, "+%d mangueira" % RestorationTask.DEBRIS[id], Color("c9edf0"))
 		_toast(recovery.objective())
 		_update_hud()
+		if recovery.cleared.size() == RestorationTask.DEBRIS.size():
+			award_health("clareira_limpa")
 
 func _repair_cistern() -> void:
 	if recovery.repair_cistern():
@@ -725,7 +733,7 @@ func _finish() -> void:
 	var stars := recovery.rating()
 	var star_line := "★".repeat(stars) + "☆".repeat(3 - stars)
 	var notes := "Tiras extras: %s\nRegistros errados: %d\nTestes da rede: %d" % ["nenhuma" if recovery.strip_refills == 0 else str(recovery.strip_refills * RestorationTask.REFILL_STRIPS), recovery.wrong_accusations, recovery.design_tests]
-	_show_modal("Águas Turvas  " + star_line, "Fonte da poluição encontrada e contida\n6 depósitos de resíduos separados\n4 canteiros irrigados sem cortar raízes\n\n" + notes + "\n\n3 estrelas: sem tiras extras, sem registro errado e até 3 testes da rede.", [["Explorar a clareira", _close_modal], ["Voltar à vila", _return_to_village], ["Menu", _menu]], "complete")
+	_show_modal("Águas Turvas  " + star_line, "Fonte da poluição encontrada e contida\n6 depósitos de resíduos separados\n4 canteiros irrigados sem cortar raízes\n\n" + notes + "\n\n3 estrelas: sem tiras extras, sem registro errado e até 3 testes da rede.\n\n" + _health_line(), [["Explorar a clareira", _close_modal], ["Voltar à vila", _return_to_village], ["Menu", _menu]], "complete")
 
 func _return_to_village() -> void:
 	GameState.enter_chapter(1, true)

@@ -115,6 +115,7 @@ var inside_workshop := false
 var door_busy := false
 var door_fade: ColorRect
 var location_label: Label
+var villagers: Villagers
 
 func _ready() -> void:
 	AudioManager.follow_environment(self)
@@ -167,6 +168,9 @@ func _ready() -> void:
 		world.planted = true
 		world.queue_redraw()
 	_build_visuals()
+	villagers = Villagers.new()
+	add_child(villagers)
+	villagers.setup(self, "clareira" if world is RestorationWorld else "vila")
 	_update_hud()
 	_sync_visuals()
 	if get_script().resource_path == "res://scripts/exploration/exploration.gd" and GameState.show_village_intro:
@@ -219,7 +223,7 @@ func _hud_text(text: String, rect: Rect2, size: int, color: Color) -> Label:
 func _build_hud() -> void:
 	game_hud = GameHud.new()
 	hud.add_child(game_hud)
-	game_hud.build(self, _chapter_title(), {"hint": _open_hint, "inventory": _inventory, "pause": _pause})
+	game_hud.build(self, _chapter_title(), {"hint": _open_hint, "inventory": _inventory, "pause": _pause, "health": _open_health})
 	objective_label = game_hud.objective_label
 	inventory_label = game_hud.inventory_label
 	context_label = game_hud.context_label
@@ -320,7 +324,7 @@ func _move(amount: Vector2) -> void:
 func can_stand(point: Vector2) -> bool:
 	if inside_workshop:
 		return interior.can_stand(point)
-	return world.can_stand(point) and point.distance_to(lia_position) > 24
+	return world.can_stand(point) and point.distance_to(lia_position) > 24 and (villagers == null or not villagers.blocks(point))
 
 func _input(event: InputEvent) -> void:
 	if cutscene != null and cutscene.active:
@@ -382,6 +386,9 @@ func _input(event: InputEvent) -> void:
 		KEY_ESCAPE:
 			_pause()
 			get_viewport().set_input_as_handled()
+		KEY_V:
+			_open_health()
+			get_viewport().set_input_as_handled()
 
 func _interaction_candidates() -> Array:
 	var options: Array = [{"id": "lia", "position": lia_position, "label": "Conversar com Lia"}, {"id": "board", "position": BOARD_POSITION, "label": "Examinar painel da passagem"}, {"id": "nursery", "position": NURSERY_POSITION, "label": "Abrir armário do viveiro"}, {"id": "plant", "position": PLANT_POSITION, "label": ["Preparar terra", "Plantar ipê", "Regar muda"][mini(tutorial_plot, 2)] if task.stage == FirstTask.Stage.PLANT else "Examinar canteiro"}]
@@ -403,10 +410,12 @@ func _interaction_revision() -> int:
 
 ## Candidatos de interação com cache por revisão (mesmas posições do mapa e dos marcadores).
 func _current_candidates() -> Array:
-	var revision := hash([_interaction_revision(), inside_workshop])
+	var revision := hash([_interaction_revision(), inside_workshop, villagers.revision() if villagers != null else 0])
 	if revision != interaction_revision:
 		interaction_revision = revision
 		interaction_options = interior.interaction_options(task.stage) if inside_workshop else _interaction_candidates()
+		if not inside_workshop and villagers != null:
+			interaction_options = interaction_options + villagers.candidates()
 	return interaction_options
 
 func nearest_interaction() -> Dictionary:
@@ -504,6 +513,9 @@ func interact() -> void:
 		_toast("Aproxime-se da Lia, de um objeto ou de uma placa e pressione E.")
 		return
 	var id: String = object.id
+	if villagers != null and villagers.owns(id):
+		villagers.interact(object)
+		return
 	if id.begins_with("sign:"):
 		_toast(object.message)
 	elif id == "lia":
@@ -577,6 +589,7 @@ func _finish_tutorial_plot() -> void:
 	GameState.exploration_completed = true
 	if persist_progress:
 		GameState.save_game()
+	award_health("primeiro_ipe")
 	_update_hud()
 	_begin_dialogue([
 		CharacterArt.page("Primeira tarefa concluída! Você reaproveitou materiais, reconectou o viveiro e não cortou nenhuma árvore.", "carlos", "happy"),
@@ -607,6 +620,8 @@ func _collect_planks(id: String) -> void:
 		_chime(720)
 		_toast(task.objective())
 		_update_hud()
+		if task.collected.size() == FirstTask.PACKS.size():
+			award_health("madeira_reaproveitada")
 
 func _inspect_support(id: String) -> void:
 	if task.inspect(id):
@@ -788,6 +803,7 @@ func _open_planner() -> void:
 
 func _construct(indices: Array) -> void:
 	if task.apply_route(indices):
+		award_health("ponte_sem_cortes")
 		_chime(740.0)
 		world.bridge_built = true
 		world.queue_redraw()
@@ -1147,7 +1163,7 @@ func _pause_progress() -> Array:
 	]
 
 func _finish() -> void:
-	_show_modal("Um caminho sem cortes", "Tarefa 1 concluída!\n\n6 conjuntos de madeira recuperados\nPassagem testada e construída\n0 árvores cortadas\n1 ipê plantado\n\nLia vai levar você à Clareira das Águas. A próxima missão é recuperar o solo e irrigar quatro canteiros.", [["Seguir para a clareira", _next_chapter], ["Continuar explorando", _close_modal], ["Voltar ao menu", _menu]], "complete")
+	_show_modal("Um caminho sem cortes", "Tarefa 1 concluída!\n\n6 conjuntos de madeira recuperados\nPassagem testada e construída\n0 árvores cortadas\n1 ipê plantado\n\nLia vai levar você à Clareira das Águas. A próxima missão é recuperar o solo e irrigar quatro canteiros.\n\n" + _health_line(), [["Seguir para a clareira", _next_chapter], ["Continuar explorando", _close_modal], ["Voltar ao menu", _menu]], "complete")
 
 func _next_chapter() -> void:
 	GameState.enter_chapter(2)
@@ -1550,6 +1566,10 @@ func _draw_map(drawing: Control) -> void:
 	drawing.draw_string(EcoTheme.FONT, Vector2(195, 399), "Ponto de interesse", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
 
 func _map_name(id: String) -> String:
+	if id.begins_with("npc:"):
+		return CharacterArt.profile(id.get_slice(":", 1)).name
+	if id.begins_with("can:"):
+		return "Lata"
 	if id.begins_with("garden:"):
 		return "Muda " + str(int(id.get_slice(":", 1)) + 1)
 	if id == "workshop_door":
@@ -1768,3 +1788,25 @@ func cine_range(zoom: float) -> Rect2:
 ## Arredonda no pixel da TELA (não no do mundo): com zoom 1,6 não há degraus de 1,6 px.
 static func cine_snap(point: Vector2, zoom: float) -> Vector2:
 	return (point * zoom).round() / zoom
+
+# --- Saúde de VerdeVale ----------------------------------------------------------------
+## Painel com o objetivo maior: indicadores, vista da vila e conquistas (tecla V).
+func _open_health() -> void:
+	if ui_busy():
+		return
+	var column := _build_modal_frame("Saúde de VerdeVale", "health", 760)
+	column.add_child(HealthView.create(GameState.health_done))
+	var close := EcoTheme.wood_button("Voltar ao jogo", _close_modal, true)
+	column.add_child(close)
+	close.grab_focus()
+
+## Registra uma conquista. A faixa de ganho aparece na HUD quando a tela estiver livre.
+func award_health(id: String) -> void:
+	GameState.award_health(id, persist_progress)
+
+func _health_line() -> String:
+	var value := GameState.health_percent()
+	var line := "Saúde de VerdeVale: %d%% · %s" % [value, VillageHealth.rank(value)[1]]
+	if value < 100:
+		line += "\nOs moradores também precisam de ajuda. Veja o painel com V."
+	return line
