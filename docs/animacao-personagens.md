@@ -127,6 +127,25 @@ field_action.release()        # ao fechar a janela
 verdadeiro, o jogador não anda nem interage, e Esc no mundo chama `cancel()`, que também solta a
 pose. `holding` informa se a pose está mantida.
 
+## Moradores
+
+`tools/gen_npc_frames.py` gera `assets/art/npc_{carlos,bento,tiago,cida}_walk8.png`, no mesmo layout da caminhada (5 × 8, células 32 × 48, pé em (16, 47)), desenhados com `CharacterArt.draw_npc`.
+
+```sh
+py tools/gen_npc_frames.py   # regrava as planilhas dos moradores
+```
+
+Cada morador parte de uma planilha de caminhada existente: Carlos, Seu Bento e Tiago da do jogador sem mochila; Dona Cida da da Lia. Todas as cores das planilhas base estão classificadas em grupos (boné, cabelo, pele, camisa, calça, sapato, contorno). O gerador troca cada grupo por uma rampa nova na mesma ordem de luminância, preservando contorno e sombreamento. Cores compartilhadas são decididas pela posição na célula: sombra da pele e sapato do jogador, realces do rosto e da camisa da Lia, botas e cabelo da Lia.
+
+Edições de forma, em coordenadas da cabeça (iguais em todos os quadros de uma direção, com o deslocamento de 1 px dos quadros de passagem):
+
+- **Carlos:** boné vira cabelo grisalho com mechas, aba removida nas vistas laterais, bigode, terno azul-marinho e gravata verde.
+- **Seu Bento:** chapéu de palha, cabelo e bigode grisalhos, camisa xadrez e calça cáqui.
+- **Tiago:** boné verde, camiseta amarela e pele morena.
+- **Dona Cida:** lenço estampado, cabelo grisalho, avental lilás e saia marrom.
+
+Os retratos dos diálogos (`assets/art/portraits/{bento_feliz,bento_preocupado,tiago_feliz,cida_feliz}.png`) estão registrados em `assets/GENERATION.md`.
+
 ## Prévias
 
 `docs/previews/animacao/` — tiras ampliadas 4× (nearest) e GIFs, antes e depois.

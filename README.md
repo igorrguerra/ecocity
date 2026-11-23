@@ -164,6 +164,38 @@ Cada prévia reflete o estado do capítulo:
 
 A moldura é de madeira, com rebites, e a textura é exibida 1:1 com filtro nearest. As capturas estão em `docs/previews/capitulos/` e saem de `tests/capture_chapters.gd`.
 
+## Objetivo maior: Saúde de VerdeVale
+
+A campanha tem um objetivo que liga os capítulos: devolver a saúde à vila. São quatro indicadores, **Água, Mata, Resíduos e Comunidade**, cada um valendo até 25%. O selo **Vila X%** fica na HUD, abaixo dos botões, e **V** abre o painel com a vista da vila (fica verde conforme o progresso), as barras e a lista de conquistas.
+
+| Conquista | Quando | Pontos |
+| --- | --- | --- |
+| Madeira da vila reaproveitada | Cap. 1, seis conjuntos de tábuas | +5 Resíduos |
+| Passagem reaberta sem cortar árvores | Cap. 1, ponte construída | +10 Mata, +10 Comunidade |
+| Primeiro ipê plantado | Cap. 1, plantio no viveiro | +5 Mata |
+| Fonte da poluição descoberta | Cap. 2, registro do cano | +5 Água |
+| Vazamento de óleo contido | Cap. 2, registro e barreiras | +10 Água |
+| Resíduos da clareira separados | Cap. 2, seis depósitos | +10 Resíduos |
+| Clareira irrigada e replantada | Cap. 2, conclusão | +5 Mata, +5 Água |
+| Latas levadas à reciclagem | Tarefa do Tiago | +10 Resíduos, +5 Comunidade |
+| Muda na horta comunitária | Tarefa da Dona Cida | +5 Mata, +5 Comunidade |
+| Peixes de volta ao rio | Tarefa do Seu Bento | +5 Água, +5 Comunidade |
+
+A história principal leva a vila a **65%**; os **100%** exigem ajudar os três moradores. A vila passa por cinco faixas: *Vila em alerta* (0%), *em recuperação* (25%), *em equilíbrio* (50%), *sustentável* (75%) e *VerdeVale modelo* (100%, com cartela de celebração). Cada ganho aparece numa faixa de pergaminho sob o selo; ganhos durante cutscenes, diálogos ou janelas esperam a tela ficar livre. As telas de fim de capítulo e o menu (item **VerdeVale** e linha do Continuar) também mostram a porcentagem. Saves anteriores recebem as conquistas que a história já garante.
+
+### Moradores
+
+| Morador | Onde | Tarefa |
+| --- | --- | --- |
+| **Tiago**, catador de recicláveis | Praça | Depois da mochila, pede ajuda com três latas: perto da oficina, atrás da associação e além do rio. |
+| **Dona Cida**, horta comunitária | Sul, junto à trilha | Com o kit do viveiro, o jogador planta uma muda na horta dela. |
+| **Seu Bento**, pescador | Píer do rio; no Cap. 2, píer do lago da clareira | Na investigação dá uma pista sobre onde os peixes ainda nadam; depois do Cap. 2 comemora os peixes de volta. |
+| **Carlos**, prefeito | Praça, depois do Cap. 1 | Resume a saúde da vila, sugere o próximo morador a ajudar e abre o painel. |
+
+Um **!** sobre o morador indica algo novo a dizer ou pedir; **✓** indica tarefa pronta para entregar. Os moradores viram para o jogador quando ele se aproxima e têm colisão. As falas mudam conforme o capítulo e o progresso. O estado das tarefas fica em `GameState.villager_progress`.
+
+Código: `scripts/core/village_health.gd` (regras), `scripts/exploration/villagers.gd` (moradores e tarefas), `scripts/ui/health_badge.gd` e `scripts/ui/health_view.gd` (interface). Testes: `tests/test_village_health.gd`.
+
 ## Arte e animação
 
 As quatro casas ativas estão em `assets/world/house_*.svg` (224 × 208, fundo transparente, `crispEdges`). Todas têm volume (fachada iluminada e lateral em sombra), telhado com fileiras de telhas, cumeeira e beiral, sombra de contato no chão e janelas com moldura, vidro e brilho. Cada uma tem identidade própria:

@@ -17,3 +17,18 @@ Prompt final:
 > Use case: stylized-concept. Asset type: transparent character sprite for EcoCity top-down 2D educational game. Single friendly young adult Brazilian community gardener, short dark curly hair, warm medium brown skin, sage green shirt, dark trousers, tan shoes and a small ochre backpack. Full body, standing neutral, facing camera with slight overhead view suitable for a top-down game. Hand-painted cozy indie game illustration with simple readable shapes, clean edges and soft shading, matches warm sunny neighborhood park art. Character centered, entire body visible, large in frame, no floor, no environment, no shadow outside character, no text, no extra objects, no sheet or multiple views. Genuine transparent background.
 
 O cenário é usado no menu e no mapa Godot. Os bairros e ruas são desenhos procedurais no Godot, sem arquivos externos; a Lia usa o retrato original do projeto. O personagem é uma pose estática, não uma spritesheet de caminhada.
+
+
+# Retratos dos moradores
+
+Gerados no Higgsfield com GPT Image 2.6 (qualidade alta, 1024 × 1024, fundo transparente). Referências: `lia_feliz.png` e `carlos_feliz.png` para o traço e o sprite do próprio morador (quadro parado de frente, ampliado) para identidade e figurino.
+
+Prompt base:
+
+> Character dialogue portrait in exactly the same illustration style as reference images 1 and 2: clean cartoon vector art, bold dark brown outlines, flat cel shading with soft highlights, bust framing from the chest up, same scale and camera as references, fully transparent background, no text.
+
+Personagens acrescentados ao prompt:
+
+- `bento_preocupado.png` / `bento_feliz.png`: Seu Bento, pescador idoso, pele morena, cabelo curto e bigode grisalhos, chapéu de palha, camisa xadrez verde. Preocupado com a mão erguida / sorriso largo com polegar para cima.
+- `tiago_feliz.png`: Tiago, menino de uns 10 anos, pele morena, cabelo preto, boné verde, camiseta amarela, segurando uma lata amassada como troféu.
+- `cida_feliz.png`: Dona Cida, senhora negra da horta comunitária, cabelo grisalho em rabo de cavalo, lenço laranja-avermelhado de bolinhas brancas, avental lilás sobre blusa creme, segurando folhas verdes.

@@ -44,6 +44,7 @@ var last_toast := ""
 var toast_center := 640.0
 var last_interaction := ""
 var objective_tween: Tween
+var health_badge: HealthBadge
 
 func build(owner_node: Node, region: String, actions: Dictionary) -> void:
 	host = owner_node
@@ -52,6 +53,10 @@ func build(owner_node: Node, region: String, actions: Dictionary) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_mission(region)
 	_build_buttons(actions)
+	if actions.has("health"):
+		health_badge = HealthBadge.new()
+		add_child(health_badge)
+		health_badge.setup(owner_node, actions.health)
 	_build_hints()
 	_build_interaction()
 	_build_toast()
@@ -416,6 +421,8 @@ func region_rects() -> Array[Rect2]:
 		rects.append(Rect2(mission.position, card.position + card.size).grow(4))
 	if buttons.visible:
 		rects.append(Rect2(buttons.position, buttons.size).grow(4))
+	if health_badge != null and health_badge.visible:
+		rects.append(health_badge.rect().grow(4))
 	if toast.visible:
 		rects.append(Rect2(toast.position, toast.size).grow(4))
 	return rects
@@ -436,6 +443,10 @@ func _process(delta: float) -> void:
 	buttons.visible = mission.visible
 	buttons.size = buttons.get_combined_minimum_size()
 	buttons.position = Vector2(view.x - MARGIN - buttons.size.x, MARGIN)
+	if health_badge != null:
+		health_badge.visible = buttons.visible
+		health_badge.modulate.a = buttons.modulate.a
+		health_badge.layout(view, Rect2(buttons.position, buttons.size))
 	# Dicas de controle: aparecem no começo, somem depois de andar e voltam se ficar parado.
 	var wanted := 0.0
 	if not has_moved or since_move < HINT_FADE_AFTER_MOVE:

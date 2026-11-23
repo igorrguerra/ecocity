@@ -32,6 +32,7 @@ var play_button: Button
 var continue_button: Button
 var new_button: Button
 var chapters_button: Button
+var health_button: Button
 var options_button: Button
 var help_button: Button
 var credits_button: Button
@@ -201,10 +202,11 @@ func _build_menu() -> void:
 	info_card.name = "ChapterHint"
 	info_card.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var chapter := _current_chapter()
-	info_card.text = "Capítulo %d · %s" % [chapter + 1, CHAPTERS[chapter].title]
+	info_card.text = "Capítulo %d · %s   ·   Vila %d%%" % [chapter + 1, CHAPTERS[chapter].title, GameState.health_percent()]
 	items.add_child(info_card)
 	new_button = _menu_item("Novo jogo", _new_game)
 	chapters_button = _menu_item("Capítulos", _chapters)
+	health_button = _menu_item("VerdeVale", _village_health)
 	options_button = _menu_item("Opções", _options)
 	help_button = _menu_item("Como jogar", _help)
 	credits_button = _menu_item("Créditos", _credits)
@@ -365,6 +367,8 @@ func _start_new_game() -> void:
 	GameState.restoration_progress = {}
 	GameState.exploration_completed = false
 	GameState.restoration_completed = false
+	GameState.health_done = []
+	GameState.villager_progress = {}
 	GameState.save_game()
 	_lock_menu()
 	GameState.enter_chapter(1, false, true)
@@ -482,6 +486,11 @@ func _help() -> void:
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tip.custom_minimum_size.x = 760
 	_add_content(tip)
+
+## O objetivo maior da campanha: a Saúde de VerdeVale (o mesmo painel do jogo).
+func _village_health() -> void:
+	_show_overlay("Saúde de VerdeVale", "", [["Voltar ao menu", _close_overlay, true]], Vector2(800, 0))
+	_add_content(HealthView.create(GameState.health_done))
 
 func _credits() -> void:
 	_show_overlay("Créditos", "", [["Voltar ao menu", _close_overlay, true]], Vector2(880, 0))
