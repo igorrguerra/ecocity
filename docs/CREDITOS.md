@@ -108,3 +108,35 @@ As três amostras em `docs/previews/audio/` têm oito segundos e 512044 bytes ca
 Validação sobre a master `e3ca855`: `tools/run_tests.sh` concluiu todos os 13 grupos (incluindo HUD E SETA) com `0 falha(s)` e exit 0. O grupo ÁUDIO passou também em cinco repetições sequenciais, todas com exit 0 e sem erros ou avisos. Os testes novos cobrem dia/noite/chuva/interior/menu, os dois contatos do ciclo e maior frequência ao correr, bloqueios por diálogo/ação/cutscene, superfícies e deques, ganho/pan/brilho da água, poluição, mudo, volume do ambiente, cache limitado e desligamento da geração fora de alcance. A suíte completa emitiu um aviso de foco no teste `modal_focus_checks` (`tests/test_exploration.gd:286`, que tenta forçar foco no botão do HUD); nenhuma asserção falhou e não houve erro de áudio. Toda a validação foi headless, sem abrir janelas, imagens ou players.
 
 Polimento do pool, após rebase sobre a master que contém `8b8e3b4` (base local `2aeaa42`): os 13 grupos passaram com `0 falha(s)` e exit 0; cinco repetições isoladas de ÁUDIO também passaram, sem erros ou avisos. Os novos testes verificam preparação de no máximo um canto por quadro, limite de 12 streams, reutilização em 100 disparos com pan variável e sem repetição imediata, roteamento para Ambience e desligamento do rio em oito quadros na oficina. A suíte completa ainda registrou erros do renderizador Dummy em `chapter_preview.gd:107` (`texture_2d_get`, parâmetro nulo) e o aviso de foco em `test_exploration.gd:286`, ambos fora do áudio; nenhuma asserção falhou. Validação exclusivamente headless, sem abrir janelas ou reproduzir amostras.
+
+## Água corrente × água parada
+
+Relato: perto do lago da Clareira (com o píer de Seu Bento) tocava um "barulho alto de água". **Causa confirmada:** `environment_audio.gd` procurava a água mais próxima em todas as `WaterShape` do mundo (rio da vila, córrego, brejo e lago). Para qualquer uma delas, tocava a mesma correnteza de `river_audio.gd`, com ganho máximo de 0,65 junto à margem (≈ −22,6 dBFS RMS antes do bus Ambience). O valor `flow` de cada linha, que o shader já usava, era ignorado.
+
+Correção:
+
+- `nearest_water` agora calcula o `flow` local: a média das linhas próximas, ponderada por 1/(d+12)³. Com ele, separa dois ganhos: correnteza = curva longa × flow, e água parada = curva curta × (1 − flow).
+- Um segundo gerador, `still_water_audio.gd`, faz a água parada. Ele reutiliza o buffer limitado da chuva e soa como marolinha grave (~200 Hz) com envelope lento e bolhas raras.
+- Os dois geradores param quando a camada correspondente fica abaixo de 1%.
+- O timbre de `river_audio.gd` ficou mais limpo: passa-baixa de dois polos (750–1300 Hz conforme o brilho), remoção do rumor abaixo de ~40 Hz, ondulação lenta e gotejos agudos discretos a cada 0,6–2,4 s. Saíram o termo de ruído branco e o rumor marrom forte.
+
+| Camada | Antes | Depois | Alcance |
+| --- | --- | --- | --- |
+| Rio da vila, margem | 0,65 → ≈ −22,6 dBFS RMS | 0,18 (−14,9 dB) → ≈ −34,6 dBFS RMS (−12 dB) | 200 → 24 px (antes 350 → 24 px) |
+| Córrego da Clareira | ×0,65 → ≈ −26,3 dBFS | ×0,65 → ≈ −38,3 dBFS | igual ao rio |
+| Lago / brejo | correnteza ≈ −26,3 dBFS | correnteza 0; marolinha 0,14 (−17,1 dB) → ≈ −47 dBFS RMS | 120 → 8 px |
+
+Os valores são medidos antes do bus Ambience. Com o volume de ambiente padrão (0,7), soma-se −3,1 dB. As trilhas musicais medem −14,3 dBFS RMS (FFmpeg `volumedetect`), então a correnteza fica uns 20 dB abaixo da música. Pássaros, passos, chuva e música não mudaram.
+
+A amostra [agua-rio-vs-lago.wav](previews/audio/agua-rio-vs-lago.wav) (8 s, 512044 bytes) tem 4 s de rio na margem e 4 s junto ao lago, nos ganhos reais dos players, com troca cruzada de 0,5 s. A amostra `rio-aproximando.wav` foi regravada com o novo timbre e o novo teto. As duas foram gravadas em headless, sem abrir players, e não houve avaliação auditiva humana.
+
+Testes novos em `tests/test_audio.gd`:
+
+- teto e nível da correnteza na margem (entre −40 e −32 dBFS RMS);
+- timbre sem energia aguda larga;
+- curva de distância;
+- `flow` zero no lago, com correnteza em zero e gerador parado perto dele;
+- marolinha abaixo de −38 dBFS e pelo menos 8 dB abaixo do rio;
+- troca córrego → brejo gradual (no máximo 0,8/s), cruzando as camadas;
+- `flow` 0,5 dividindo as camadas;
+- nenhum gerador ativo longe da água.
