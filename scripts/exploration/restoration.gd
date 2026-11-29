@@ -213,11 +213,9 @@ func _bank_point(y: float) -> Vector2:
 	var span: Vector2 = (world as RestorationWorld).stream_shape.span_at(y)
 	return Vector2(span.x, y) if span != Vector2.ZERO else Vector2(RestorationWorld.SAMPLE_X + 21, y)
 
-## Centro do volante do registro fixo junto ao cano (RestorationWorld.VALVE_WHEEL quando
-## existir; senão o ponto onde o registro é desenhado hoje, cano + (-30, -16)).
+## Centro do volante do registro fixo junto ao cano (as mãos da animação "valve" fecham nele).
 static func valve_wheel() -> Vector2:
-	var constants: Dictionary = (RestorationWorld as Script).get_script_constant_map()
-	return constants.get("VALVE_WHEEL", RestorationWorld.SUSPECT_POINTS.cano + Vector2(-30, -16))
+	return RestorationWorld.VALVE_WHEEL
 
 func _sample_point(index: int) -> Vector2:
 	return Vector2(RestorationWorld.SAMPLE_X, RestorationTask.SAMPLE_Y[index])
@@ -251,7 +249,7 @@ func interact() -> void:
 			_update_hud()
 			_toast("+%d tiras de teste. Use-as com cuidado." % RestorationTask.REFILL_STRIPS)
 	elif id == "valve":
-		_start_action("valve", valve_wheel(), _close_valve)
+		_start_action("valve", object.position, _close_valve)
 	elif id.begins_with("barrier:"):
 		_start_action("barrier", _bank_point(object.position.y), _place_barrier.bind(int(id.get_slice(":", 1))))
 	elif RestorationTask.DEBRIS.has(id):

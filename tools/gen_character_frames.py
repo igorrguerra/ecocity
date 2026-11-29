@@ -444,10 +444,11 @@ SIDE_POSES = {
                "legs": [((14, 40), (15, 43), (11, 45)), ((16, 40), (21, 41), (19, 45))]},
     "reel_1": {"bend": 3, "drop": 5, "lean": 2, "arm": ((17, 30), (19, 36), (22, 39)),
                "legs": [((14, 40), (15, 43), (11, 45)), ((16, 40), (21, 41), (19, 45))]},
-    # Girar o volante do registro: mão no alto / embaixo do aro.
-    "turn_0": {"bend": 1, "drop": 1, "lean": 1, "arm": ((16, 27), (19, 31), (23, 27)),
+    # Girar o volante do registro: mão no alto / embaixo do aro, braços esticados para o
+    # personagem ficar ao lado da caixa do registro sem cobri-la.
+    "turn_0": {"bend": 1, "drop": 1, "lean": 1, "arm": ((16, 27), (23, 29), (29, 27)),
                "legs": [((14, 37), (12, 41), (11, 45)), ((16, 37), (19, 41), (20, 45))]},
-    "turn_1": {"bend": 2, "drop": 2, "lean": 1, "arm": ((16, 28), (19, 33), (23, 33)),
+    "turn_1": {"bend": 2, "drop": 2, "lean": 1, "arm": ((16, 28), (23, 32), (29, 33)),
                "legs": [((14, 38), (12, 41), (11, 45)), ((16, 38), (19, 41), (20, 45))]},
     # Serrar na bancada: braço estendido / recolhido.
     "saw_0": {"bend": 2, "drop": 1, "lean": 1, "arm": ((16, 27), (20, 31), (25, 31)),
