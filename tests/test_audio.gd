@@ -418,6 +418,7 @@ func test_nature() -> void:
 	var clean: Dictionary = env.nearest_water(clearing, Vector2(2180, 640))
 	check(dirty.pollution > clean.pollution and dirty.strength < 1.0, "clareira usa água mais suave e informa poluição ao sintetizador")
 	clearing.free()
+	test_water_kinds(scene, env)
 	manager.set_ambience_volume(0.0)
 	env._process(0.2)
 	check(not env.bird_player.playing and not env.river_player.playing and not env.river_player.is_processing(), "ambiente em zero para pássaros e gerador do rio")
@@ -439,11 +440,76 @@ func test_nature() -> void:
 	env.spatial_clock = 0
 	env._process(2.0)
 	check(env.river_target == 0.0 and not env.river_player.playing and not env.river_player.is_processing(), "longe da água o rio zera e não gera amostras")
+	check(env.still_target == 0.0 and env.still_gain == 0.0 and not env.still_player.playing and not env.still_player.is_processing(), "longe da água a água parada também não gera amostras")
 	scene.queue_free()
 	await process_frame
 	env._process(2.0)
 	check(not env.birds_allowed and not env.is_processing() and not env.bird_player.playing, "sem cena de exploração (menu), ambiente fica inativo")
 	check(env.step_cache.size() <= 20, "cache de passos tem limite de cinco superfícies por quatro variantes")
+
+## Assenta os ganhos do ambiente em `point` simulando `seconds` a 60 quadros/s.
+func settle_water(scene: Node, env: Node, point: Vector2, seconds := 2.0) -> void:
+	scene.player_position = point
+	env.spatial_clock = 0
+	for i in int(seconds * 60): env._process(1.0 / 60.0)
+
+func test_water_kinds(scene: Node, env: Node) -> void:
+	var village: VillageWorld = scene.world
+	var bank: float = village.river_shape.span_at(650).x
+	# Rio da vila (correnteza): presente, mas limitado pelo teto definido.
+	settle_water(scene, env, Vector2(bank - 4, 650))
+	check(env.river_gain == 1.0 and env.still_target == 0.0, "margem do rio da vila: correnteza no máximo, sem camada de água parada")
+	check(env.river_player.volume_linear <= env.RUNNING_MAX_GAIN + 0.0001 and env.RUNNING_MAX_GAIN <= 0.2, "correnteza junto ao rio respeita o teto (%.2f linear, %.1f dB)" % [env.river_player.volume_linear, linear_to_db(env.river_player.volume_linear)])
+	var murmur: PackedVector2Array = env.river_player.render_frames(16000 * 4)
+	var murmur_energy := 0.0
+	var hiss_energy := 0.0
+	for i in range(1, murmur.size()):
+		murmur_energy += murmur[i].x * murmur[i].x
+		var diff: float = murmur[i].x - murmur[i - 1].x # diferença ≈ passa-alta: mede o chiado
+		hiss_energy += diff * diff
+	var river_rms: float = sqrt(murmur_energy / murmur.size()) * env.RUNNING_MAX_GAIN
+	check(linear_to_db(river_rms) < -32.0 and linear_to_db(river_rms) > -40.0, "correnteza na margem fica presente e baixa (%.1f dBFS RMS antes do bus)" % linear_to_db(river_rms))
+	check(hiss_energy / murmur_energy < 0.5, "timbre limpo: pouca energia aguda (razão %.2f)" % (hiss_energy / murmur_energy))
+	check(env.proximity_gain(env.RUNNING_FAR) == 0.0 and env.proximity_gain(env.RUNNING_NEAR) == 1.0 and env.proximity_gain(120.0) < 0.5, "curva de distância da correnteza: zero a %d px, máximo a %d px" % [env.RUNNING_FAR, env.RUNNING_NEAR])
+	# Lago da Clareira (píer de Seu Bento): sem correnteza, só marolinha baixa.
+	var clearing := RestorationWorld.new()
+	scene.world = clearing
+	check(clearing.pond_shape.flow.max() == 0.0 and env.nearest_water(clearing, Vector2(260, 392)).flow == 0.0, "lago tem flow zero em todas as linhas")
+	settle_water(scene, env, Vector2(260, 392), 3.0)
+	check(env.river_target == 0.0 and env.river_gain == 0.0 and not env.river_player.playing and not env.river_player.is_processing(), "perto do lago a correnteza fica em zero e não gera amostras")
+	check(env.still_gain > 0.8 and env.still_player.playing, "perto do lago toca a marolinha de água parada")
+	check(env.still_player.volume_linear <= env.STILL_MAX_GAIN + 0.0001, "água parada respeita o teto (%.2f linear, %.1f dB)" % [env.still_player.volume_linear, linear_to_db(env.still_player.volume_linear)])
+	var lapping: PackedVector2Array = env.still_player.render_frames(16000 * 4)
+	var energy := 0.0
+	for v in lapping: energy += v.x * v.x
+	var rms: float = sqrt(energy / lapping.size()) * env.STILL_MAX_GAIN
+	check(rms > 0.0 and linear_to_db(rms) < -38.0 and linear_to_db(rms) < linear_to_db(river_rms) - 8.0, "marolinha no máximo fica abaixo de −38 dBFS RMS e 8 dB abaixo do rio (%.1f dB)" % linear_to_db(rms))
+	# Córrego → brejo: a troca entre as camadas é gradual, sem saltos.
+	clearing.pollution = 0.0
+	settle_water(scene, env, Vector2(2190, 600), 3.0)
+	check(env.river_gain > 0.5 and env.still_gain == 0.0, "córrego corrente toca só a correnteza (mais suave na clareira)")
+	var max_step := 0.0
+	var crossed := false
+	var previous := Vector2(env.river_gain, env.still_gain)
+	for frame in 360:
+		scene.player_position = Vector2(2190, 600).lerp(Vector2(2150, 880), minf(1.0, frame / 120.0))
+		env._process(1.0 / 60.0)
+		var now := Vector2(env.river_gain, env.still_gain)
+		max_step = maxf(max_step, maxf(absf(now.x - previous.x), absf(now.y - previous.y)))
+		crossed = crossed or (env.still_gain > 0.0 and env.river_gain > 0.0)
+		previous = now
+	check(max_step <= 0.8 / 60.0 + 0.0001 and crossed, "troca córrego → brejo é suave (passo máximo %.4f por quadro) e cruza as camadas" % max_step)
+	check(env.still_gain > 0.5 and env.river_gain < 0.5, "junto ao brejo predomina a água parada")
+	# Linha com correnteza parcial interpola as duas camadas.
+	var mixed := VillageWorld.new()
+	mixed.river_shape = WaterShape.build("teste:misto", 0, 64, [[0, 100, 200, 0.5]], true)
+	var half: Dictionary = env.nearest_water(mixed, Vector2(150, 32))
+	check(is_equal_approx(half.running, 0.5) and is_equal_approx(half.still, 0.5) and is_equal_approx(half.flow, 0.5), "flow 0,5 divide igualmente correnteza e água parada")
+	mixed.free()
+	scene.world = village
+	clearing.free()
+	settle_water(scene, env, Vector2(200, 650), 3.0)
+	check(not env.still_player.playing and not env.still_player.is_processing() and not env.river_player.playing, "longe de toda água nenhum gerador produz frames")
 
 func write_nature_samples() -> void:
 	var synth = load("res://scripts/autoload/nature_synth.gd")
@@ -469,6 +535,7 @@ func write_nature_samples() -> void:
 		for i in step.size(): frames[int((0.5 + index * 0.85) * 16000) + i] += step[i] * 0.8
 	print("PASSOS: %.2f ms por variante gerada; depois usa cache" % (step_usec / 6000.0))
 	save_nature_sample("passos-grama-terra-madeira", frames, synth)
+	var env_script = load("res://scripts/autoload/environment_audio.gd")
 	var river = load("res://scripts/autoload/river_audio.gd").new()
 	root.add_child(river)
 	river.rng.seed = 20261119
@@ -478,9 +545,28 @@ func write_nature_samples() -> void:
 		river.brightness = 0.15 + proximity * 0.85
 		river.pan = -0.6 + float(offset) / frames.size() * 1.2
 		var block: PackedVector2Array = river.render_frames(mini(256, frames.size() - offset))
-		for i in block.size(): frames[offset + i] = block[i] * proximity * 0.65
+		for i in block.size(): frames[offset + i] = block[i] * proximity * env_script.RUNNING_MAX_GAIN
 	print("RIO: 8 s sintetizados em %.2f ms (%.2f%% de um núcleo estimado)" % [(Time.get_ticks_usec() - start) / 1000.0, (Time.get_ticks_usec() - start) / 80000.0])
 	save_nature_sample("rio-aproximando", frames, synth)
+	# Rio da vila na margem (0–4 s) e lago da Clareira junto ao píer (4–8 s), nos
+	# ganhos reais dos players antes do bus Ambience, com troca cruzada de 0,5 s.
+	var still = load("res://scripts/autoload/still_water_audio.gd").new()
+	root.add_child(still)
+	still.rng.seed = 20261119
+	river.brightness = 1.0
+	river.pan = 0.3
+	still.pan = -0.2
+	start = Time.get_ticks_usec()
+	var river_frames: PackedVector2Array = river.render_frames(frames.size())
+	var still_frames: PackedVector2Array = still.render_frames(frames.size())
+	print("LAGO: 8 s sintetizados em %.2f ms" % ((Time.get_ticks_usec() - start) / 1000.0))
+	for i in frames.size():
+		var t := float(i) / 16000.0
+		var mix := smoothstep(3.75, 4.25, t)
+		var edge := minf(1.0, minf(t, 8.0 - t) / 0.2)
+		frames[i] = (river_frames[i] * (1.0 - mix) * env_script.RUNNING_MAX_GAIN + still_frames[i] * mix * env_script.STILL_MAX_GAIN) * edge
+	save_nature_sample("agua-rio-vs-lago", frames, synth)
+	still.free()
 	river.free()
 
 func save_nature_sample(id: String, frames: PackedVector2Array, synth: Script) -> void:
