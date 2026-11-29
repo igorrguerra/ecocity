@@ -319,6 +319,9 @@ func scene_playthrough() -> void:
 	scene.player_position = RestorationWorld.SUSPECT_POINTS.cano + Vector2(-30, 30)
 	scene.interact()
 	check(scene.field_action.kind == "valve", "fechar registro é uma ação física (girar o volante)")
+	walk_to_action(scene)
+	var hands: Vector2 = scene.player_position + FieldAction._wheel_center(Vector2.RIGHT)
+	check(scene.facing == Vector2.RIGHT and hands.distance_to(scene.valve_wheel()) <= 8.0 and scene.world.can_stand(scene.player_position), "registro: para em terra, de frente para o volante fixo, mãos no volante (%.0f px)" % hands.distance_to(scene.valve_wheel()))
 	scene.field_action.advance(scene.field_action.duration * 0.7)
 	scene._input(escape)
 	check(not scene.field_action.active and not scene.recovery.valve_closed, "Esc no meio do giro não fecha o registro")
@@ -330,6 +333,8 @@ func scene_playthrough() -> void:
 	for i in RestorationTask.BARRIER_COUNT:
 		scene.player_position = RestorationWorld.BARRIER_POINTS[i] + Vector2(-20, 0)
 		scene.interact()
+		walk_to_action(scene)
+		check_bank(scene, "barreira %d" % (i + 1))
 		scene.field_action.advance(3)
 	check(scene.recovery.stage == RestorationTask.Stage.CLEAN and scene.cutscene_active(), "contenção completa anima a água clareando")
 	check(run_cutscene(scene) and is_equal_approx(scene.world.pollution, 0.45), "córrego fica menos poluído após a contenção")
@@ -341,7 +346,10 @@ func scene_playthrough() -> void:
 		check(scene.field_action.kind == "salvage", "depósito %s anima a separação" % id)
 		scene.field_action.advance(scene.field_action.duration * 0.5)
 		scene._process(0.0)
-		check(not scene.debris_visuals[id].visible, "depósito %s some ao ser levantado" % id)
+		check(scene.debris_visuals[id].visible and scene.field_action.held_item() in ["trash", ""], "depósito %s continua no chão enquanto o lixo é recolhido" % id)
+		scene.field_action.advance(scene.field_action.duration * 0.4)
+		scene._process(0.0)
+		check(not scene.debris_visuals[id].visible, "depósito %s some quando a mangueira é puxada" % id)
 		scene.field_action.advance(3)
 		scene._process(0.0)
 		check(scene.recovery.cleared.has(id) and not scene.debris_visuals[id].visible, "depósito %s some após a coleta" % id)
@@ -436,6 +444,8 @@ func check_sample_minigame(scene) -> void:
 	scene.interact()
 	check(scene.field_action.active, "coleta anima a aproximação da estaca %d" % (first + 1))
 	check(scene.sampler == null, "a janela só abre depois do gesto")
+	walk_to_action(scene)
+	check_bank(scene, "amostra")
 	scene.field_action.advance(3)
 	check(is_instance_valid(scene.sampler) and scene.modal_kind == "sample" and scene.ui_busy(), "E na estaca abre o minijogo de coleta")
 	check(scene.field_action.active and scene.field_action.holding and scene.field_action.kind == "sample" and scene.field_action.frame() == "squat_0" and scene.field_action.held_item() == "flask", "pose de coleta (ajoelhado com o frasco) mantida com o minijogo aberto")
@@ -512,6 +522,20 @@ func check_sample_minigame(scene) -> void:
 	var second: int = SOLUTION.SAMPLES[1]
 	check(SOLUTION.collect_sample(scene, second) == RestorationTask.reading(second), "segunda amostra pelo minijogo")
 	check(RestorationWorld.stake_state(clearing.sample_readings[second]) == "clean", "estaca limpa: fita verde")
+
+## Deixa o jogador dar os passos de aproximação da ação atual (sem completar o gesto).
+func walk_to_action(scene) -> void:
+	var guard := 0
+	while scene.field_action.active and scene.field_action.approaching() and guard < 40:
+		guard += 1
+		scene._process(0.05)
+
+## Amostra e barreira: ajoelha na margem, em terra, a no máximo 16 px da água, virado para ela.
+func check_bank(scene, what: String) -> void:
+	var pos: Vector2 = scene.player_position
+	var span: Vector2 = scene.world.stream_shape.span_at(pos.y)
+	var gap := span.x - pos.x
+	check(scene.facing == Vector2.RIGHT and gap > 0.0 and gap <= 16.0 and scene.world.can_stand(pos) and not scene.world.stream_shape.contains(pos), "%s: na margem a %.0f px da água, virado para ela, em terra" % [what, gap])
 
 func flood(scene: Node) -> Dictionary:
 	var start := Vector2i(22, 28)
