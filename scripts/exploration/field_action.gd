@@ -29,7 +29,7 @@ const REACH := {
 	"water": [Vector2(22, 2), Vector2(0, 14), Vector2(0, -12)],
 	"repair": [Vector2(14, 0), Vector2(0, 10), Vector2(0, -10)],
 	"inspect": [Vector2(14, 0), Vector2(0, 10), Vector2(0, -10)],
-	"valve": [Vector2(14, 0), Vector2(0, 10), Vector2(0, -10)],
+	"valve": [Vector2(20, 0), Vector2(0, 10), Vector2(0, -10)],
 	"filter": [Vector2(12, 0), Vector2(0, 9), Vector2(0, -8)],
 	"fill": [Vector2(12, 2), Vector2(0, 9), Vector2(0, -7)],
 	"sample": [Vector2(12, 0), Vector2(0, 8), Vector2(0, -7)],
@@ -56,7 +56,7 @@ var focus := ""
 ## A bancada da oficina é sempre trabalhada de frente para ela (de costas para a câmera).
 ## Na M2, córrego e registro ficam a leste dos pontos de interação: amostra, barreira e
 ## registro são feitos de frente para a água/volante (o restoration.gd passa o ponto da
-## beira d'água ou do volante como alvo).
+## beira d'água ou o ponto do cano, cujo volante fica em + WorldProps.PIPE_WHEEL).
 const FACING := {"repair": Vector2.UP, "sample": Vector2.RIGHT, "barrier": Vector2.RIGHT, "valve": Vector2.RIGHT}
 ## Largura do córrego atravessada pela barreira (a barreira assenta de margem a margem).
 const BARRIER_SPAN := 50.0
@@ -73,8 +73,9 @@ static func stand_point(type: String, point: Vector2, facing: Vector2, callback 
 		reach = FOCUS_REACH[_focus_of(callback)]
 	var dir := CharacterArt.cardinal(FACING.get(type, facing))
 	if type == "valve":
-		# As mãos param exatamente no volante fixo do registro.
-		return point - _wheel_center(dir)
+		# `point` é o ponto de interação do cano; o volante fixo fica em point + PIPE_WHEEL.
+		# As mãos param exatamente nele, com o corpo à esquerda da caixa do registro.
+		return point + WorldProps.PIPE_WHEEL - _wheel_center(dir)
 	var offset: Vector2 = reach[1] if dir == Vector2.DOWN else reach[2] if dir == Vector2.UP else reach[0] * Vector2(dir.x, 1)
 	return point - offset
 
@@ -470,7 +471,7 @@ func _draw_held(canvas: CanvasItem, dir: Vector2, name: String, hand: Vector2, s
 					_put(canvas, hand, -1.75 + turn, Vector2(0.8, 0.8), func(): WorldProps.draw_wrench(canvas))
 		"valve":
 			# O volante é o do registro fixo no mundo (alvo): só os raios girando por cima.
-			WorldProps.draw_valve_spokes(canvas, target - actor, 6.0, g * TAU * 2.5 * side)
+			WorldProps.draw_valve_spokes(canvas, target + WorldProps.PIPE_WHEEL - actor, 6.0, g * TAU * 2.5 * side)
 		"filter":
 			if g < 0.28:
 				return
@@ -602,7 +603,7 @@ func _draw_effects(canvas: CanvasItem, dir: Vector2, name: String, hand: Vector2
 			# "Rangido": dois risquinhos ao lado do volante a cada meia-volta.
 			var phase := _phase(g, 0.08, 0.94, 4.0)
 			if g > 0.08 and g < 0.94 and phase > 0.35 and phase < 0.65:
-				var center := target - actor
+				var center := target + WorldProps.PIPE_WHEEL - actor
 				for i in range(2):
 					var at := center + Vector2(side * (9 + i * 3), -4 + i * 2)
 					canvas.draw_line(at, at + Vector2(side * 2, -2), Color(1, 1, 1, 0.8), 1.0)
