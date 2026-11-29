@@ -180,6 +180,12 @@ Cada prévia reflete o estado do capítulo:
 
 A moldura é de madeira, com rebites, e a textura é exibida 1:1 com filtro nearest. As capturas estão em `docs/previews/capitulos/` e saem de `tests/capture_chapters.gd`.
 
+### Mapa (M) e nitidez das fontes
+
+O mapa (`Exploration.map_layout` e `_draw_map`, herdados pela Clareira) troca as bolinhas por ícones pixel-art de `HudIcons`, os mesmos da seta de objetivo: lixeira ♻, tábuas, lupa, martelo e chave, pontezinha, muda, tubo de ensaio, tiras, volante, boia, caixa d'água, gota, regador, porta e balão da Lia. Cada ícone tem contorno claro de 1 px (`HudIcons.draw_outlined`) e cai num pixel inteiro, com filtro nearest. O objetivo atual pulsa num disco dourado com anel. O jogador é um rosto que olha para onde está virado, com uma seta à frente. A legenda mostra Você, Lia, Objetivo e Ponto de interesse. Os nomes vão em etiquetas de papel com sombra de 1 px e fonte de 14 px. Lugares são posicionados primeiro, depois objetivos e por último os demais pontos. Cada etiqueta tenta ficar acima, abaixo, à direita ou à esquerda do ícone, sem cobrir outra etiqueta.
+
+A Outfit é rasterizada com hinting leve, glifos em pixel inteiro (sem subpixel), antialiasing em tons de cinza, sem mipmaps nem MSDF, e oversampling automático do viewport (`EcoTheme.sharpen`). Rótulos desenhados no mundo, como os marcadores de objetivo e o texto flutuante de coleta, passam pelo zoom da câmera. Para não saírem borrados, são desenhados com a escala do nó desfeita, em tamanho de fonte compensado (16 × zoom, inteiro) e num pixel inteiro da tela (`_draw_marker_label`, `draw_world_text`). `tests/test_map.gd` cobre ícone por tipo de alvo, rótulos sem sobreposição, posições inteiras e as flags da fonte.
+
 ## Objetivo maior: Saúde de VerdeVale
 
 A campanha tem um objetivo que liga os capítulos: devolver a saúde à vila. São quatro indicadores, **Água, Mata, Resíduos e Comunidade**, cada um valendo até 25%. O selo **Vila X%** fica na HUD, abaixo dos botões, e **V** abre o painel com a vista da vila (fica verde conforme o progresso), as barras e a lista de conquistas.

@@ -91,6 +91,33 @@ static func draw(canvas: CanvasItem, id: String, origin: Vector2, scale: float =
 			canvas.draw_rect(Rect2(origin + Vector2(x, y) * unit, Vector2(run, 1) * unit), COLORS[key])
 			x += run
 
+## Desenha só a silhueta do ícone (todas as células não transparentes numa cor).
+static func draw_silhouette(canvas: CanvasItem, id: String, origin: Vector2, color: Color, scale: float = 1.0) -> void:
+	var rows: Array = GRIDS.get(id, GRIDS.flag)
+	var unit := 2.0 * scale
+	origin = origin.round()
+	for y in rows.size():
+		var row: String = rows[y]
+		var x := 0
+		while x < row.length():
+			if row[x] == ".":
+				x += 1
+				continue
+			var run := 1
+			while x + run < row.length() and row[x + run] != ".":
+				run += 1
+			canvas.draw_rect(Rect2(origin + Vector2(x, y) * unit, Vector2(run, 1) * unit), color)
+			x += run
+
+## Ícone centrado em `center`, com contorno claro de `halo` px (legível sobre o mapa).
+## Escalas inteiras (1, 2...) ou 1,5 mantêm cada célula num número inteiro de pixels.
+static func draw_outlined(canvas: CanvasItem, id: String, center: Vector2, scale: float = 1.0, outline: Color = Color("fbf2d9"), halo: int = 1) -> Vector2:
+	var origin := (center - Vector2.ONE * SIZE * scale * 0.5).round()
+	for offset in [Vector2(-halo, 0), Vector2(halo, 0), Vector2(0, -halo), Vector2(0, halo)]:
+		draw_silhouette(canvas, id, origin + offset, outline, scale)
+	draw(canvas, id, origin, scale)
+	return origin
+
 ## Control de tamanho fixo que mostra um ícone (troque com set_meta("icon", ...) + queue_redraw()).
 static func view(id: String, scale: float = 1.0) -> Control:
 	var node := Control.new()
