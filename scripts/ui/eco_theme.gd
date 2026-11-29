@@ -5,7 +5,35 @@ const FONT_SOURCE = preload("res://assets/fonts/Outfit.ttf")
 static var FONT: FontVariation = _make_font(450.0)
 static var DISPLAY: FontVariation = _make_font(600.0)
 
+## Rasterização nítida da Outfit (vale para todo texto do jogo, que usa FONT/DISPLAY):
+## tons de cinza (sem LCD colorido), hinting leve (encaixa as hastes no pixel sem
+## deformar), glifos em pixel inteiro (sem subpixel, que borra tamanhos pequenos),
+## sem mipmaps/MSDF e oversampling automático do viewport (stretch canvas_items).
+## Texto desenhado no mundo deve compensar o zoom da câmera (ver Exploration._marker).
+const SHARP_ANTIALIASING := TextServer.FONT_ANTIALIASING_GRAY
+const SHARP_HINTING := TextServer.HINTING_LIGHT
+const SHARP_SUBPIXEL := TextServer.SUBPIXEL_POSITIONING_DISABLED
+
+static func sharpen(font: FontFile) -> void:
+	# Só grava o que mudou: cada atribuição limpa o cache de glifos.
+	if font.antialiasing != SHARP_ANTIALIASING: font.antialiasing = SHARP_ANTIALIASING
+	if font.hinting != SHARP_HINTING: font.hinting = SHARP_HINTING
+	if font.subpixel_positioning != SHARP_SUBPIXEL: font.subpixel_positioning = SHARP_SUBPIXEL
+	if font.generate_mipmaps: font.generate_mipmaps = false
+	if font.multichannel_signed_distance_field: font.multichannel_signed_distance_field = false
+	if font.oversampling != 0.0: font.oversampling = 0.0
+
+static func is_sharp(font: Font) -> bool:
+	var data: Font = font
+	if data is FontVariation:
+		data = (data as FontVariation).base_font
+	if not data is FontFile:
+		return false
+	var file := data as FontFile
+	return file.antialiasing == SHARP_ANTIALIASING and file.hinting == SHARP_HINTING and file.subpixel_positioning == SHARP_SUBPIXEL and not file.generate_mipmaps and not file.multichannel_signed_distance_field
+
 static func _make_font(weight: float) -> FontVariation:
+	sharpen(FONT_SOURCE)
 	var variation := FontVariation.new()
 	variation.base_font = FONT_SOURCE
 	variation.variation_opentype = {2003265652: weight} # OpenType wght; Godot usa o identificador numérico.

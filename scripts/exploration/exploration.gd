@@ -1416,9 +1416,50 @@ func _marker(point: Vector2, text: String, target_id: String = "") -> void:
 	var width := EcoTheme.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	var area := Rect2(point + Vector2(-maxf(width * 0.5, 8), -68), Vector2(maxf(width, 16), 34))
 	point += _clear_of_signs(area, [Vector2(width * 0.5 + 44, 0), Vector2(-width * 0.5 - 44, 0), Vector2(0, -30)])
-	actors.draw_colored_polygon(PackedVector2Array([point + Vector2(-7, -44), point + Vector2(7, -44), point + Vector2(0, -35)]), Color("fff3b4"))
-	actors.draw_string(EcoTheme.FONT, point + Vector2(-65, -52), text, HORIZONTAL_ALIGNMENT_CENTER, 130, 16, Color("254e3d"))
+	_draw_marker_label(point, text)
 	drawn_markers.append(text)
+
+## Zoom da câmera aplicado aos rótulos do mundo (1 sem câmera).
+func marker_zoom() -> float:
+	return camera.zoom.x if is_instance_valid(camera) and camera.zoom.x > 0.0 else 1.0
+
+## Seta + texto do marcador desenhados em pixels de TELA: o texto é rasterizado já no
+## tamanho final (16 × zoom, inteiro) com a escala do nó desfeita, e a posição cai num
+## pixel inteiro da tela. Assim a câmera não amplia o glifo (que ficaria borrado).
+## Tamanho aparente e posição são os mesmos de antes (16 px do mundo, 52 px acima do alvo).
+func _draw_marker_label(point: Vector2, text: String) -> void:
+	var zoom := marker_zoom()
+	var font_size := marker_font_size(zoom)
+	var canvas_origin := actors.get_global_transform_with_canvas().origin if actors.is_inside_tree() else Vector2.ZERO
+	var anchor := ((canvas_origin + point * zoom).round() - canvas_origin)
+	actors.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / zoom)
+	var tip := (Vector2(0, -35) * zoom).round()
+	var wing := (Vector2(7, -44) * zoom).round()
+	actors.draw_colored_polygon(PackedVector2Array([anchor + Vector2(-wing.x, wing.y), anchor + wing, anchor + tip]), Color("fff3b4"))
+	var box := roundf(130 * zoom)
+	var baseline := anchor + Vector2(-roundf(box * 0.5), roundf(-52 * zoom))
+	actors.draw_string_outline(EcoTheme.FONT, baseline, text, HORIZONTAL_ALIGNMENT_CENTER, box, font_size, 2, Color(1.0, 0.97, 0.86, 0.55))
+	actors.draw_string(EcoTheme.FONT, baseline, text, HORIZONTAL_ALIGNMENT_CENTER, box, font_size, Color("254e3d"))
+	actors.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+static func marker_font_size(zoom: float, world_size: int = 16) -> int:
+	return maxi(8, roundi(world_size * zoom))
+
+## Texto do mundo (centrado em `width`) rasterizado no tamanho de tela, como _draw_marker_label.
+func draw_world_text(canvas: CanvasItem, at: Vector2, text: String, world_size: int, color: Color, width: float) -> void:
+	var zoom := marker_zoom()
+	var spot := world_text_spot(canvas, at)
+	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / zoom)
+	canvas.draw_string(EcoTheme.DISPLAY, spot, text, HORIZONTAL_ALIGNMENT_CENTER, roundf(width * zoom), marker_font_size(zoom, world_size), color)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+## Ponto `at` (local de `canvas`) levado ao pixel inteiro da tela, nas coordenadas já
+## escaladas por 1/zoom do desenho. Só vale para o quadro atual: quem se move ou depende
+## da câmera precisa redesenhar a cada quadro (ver _pickup_effect).
+func world_text_spot(canvas: CanvasItem, at: Vector2) -> Vector2:
+	var zoom := marker_zoom()
+	var canvas_origin := canvas.get_global_transform_with_canvas().origin if canvas.is_inside_tree() else Vector2.ZERO
+	return (canvas_origin + at * zoom).round() - canvas_origin
 
 ## Deslocamento que tira `area` de cima das placas do mapa (zero se já estiver livre).
 func _clear_of_signs(area: Rect2, alternatives: Array) -> Vector2:
@@ -1554,13 +1595,18 @@ func _draw_lia_visual() -> void:
 
 func _pickup_effect(point: Vector2, text: String, color: Color) -> void:
 	var effect := Node2D.new()
-	effect.position = point + Vector2(0, -44)
+	effect.position = (point + Vector2(0, -44)).round()
 	effect.z_index = 2000
 	effect.draw.connect(func() -> void:
-		effect.draw_string(EcoTheme.DISPLAY, Vector2(-110, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 220, 15, color))
+		draw_world_text(effect, Vector2(-110, 0), text, 15, color, 220))
 	add_child(effect)
 	var tween := effect.create_tween().set_parallel(true)
-	tween.tween_property(effect, "position:y", effect.position.y - 28, 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	# Redesenha a cada passo: o encaixe no pixel da TELA (draw_world_text) depende da
+	# posição e da câmera do quadro, que mudam enquanto o texto sobe.
+	var start_y := effect.position.y
+	tween.tween_method(func(y: float) -> void:
+		effect.position.y = y
+		effect.queue_redraw(), start_y, start_y - 28, 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tween.tween_property(effect, "modulate:a", 0.0, 0.35).set_delay(0.5)
 	tween.chain().tween_callback(effect.queue_free)
 
@@ -1598,90 +1644,230 @@ func _open_journal() -> void:
 	if is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty(): return
 	_show_modal("Diário de campo", _journal_text(), [["Voltar ao jogo", _close_modal]], "journal")
 
+## Mapa (M): área do desenho, cores e fonte dos rótulos (tamanhos inteiros, sem escala).
+const MAP_SIZE := Vector2(598, 375)
+const MAP_PAPER := Color("eee5cd")
+const MAP_INK := Color("294a40")
+const MAP_GOLD := Color("d8a847")
+const MAP_LABEL_SIZE := 14
+const MAP_LABEL_HEIGHT := 18.0
+const MAP_LEGEND_SIZE := 15
+const MAP_LEGEND_Y := 394.0
+
 func _open_map() -> void:
 	if is_instance_valid(modal) or is_instance_valid(planner) or not dialogue.is_empty():
 		return
 	var title := "Clareira das Águas" if world is RestorationWorld else "Vila do Ipê"
 	_show_modal(title, "", [["Fechar mapa", _close_modal]], "map")
 	var drawing := Control.new()
+	drawing.name = "MapDrawing"
 	drawing.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	drawing.custom_minimum_size = Vector2(598, 408)
 	drawing.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	drawing.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	modal_column.add_child(drawing)
 	modal_column.move_child(drawing, 0)
 	drawing.draw.connect(_draw_map.bind(drawing))
+	# Redesenha em ritmo baixo só para o pulso do objetivo atual.
+	var pulse := Timer.new()
+	pulse.wait_time = 0.06
+	pulse.autostart = true
+	pulse.process_mode = Node.PROCESS_MODE_ALWAYS
+	pulse.timeout.connect(drawing.queue_redraw)
+	drawing.add_child(pulse)
+
+## Mundo → mapa: escala, origem (pixel inteiro) e retângulo do terreno.
+func map_frame() -> Dictionary:
+	var area := world.bounds().size
+	var scale_map := minf((MAP_SIZE.x - 34) / area.x, (MAP_SIZE.y - 20) / area.y)
+	var origin := ((MAP_SIZE - area * scale_map) * 0.5).round()
+	return {"scale": scale_map, "origin": origin, "soil": Rect2(origin, (area * scale_map).round())}
+
+static func _map_point(frame: Dictionary, point: Vector2) -> Vector2:
+	return (frame.origin + point * frame.scale).round()
+
+static func _map_rect(frame: Dictionary, rect: Rect2) -> Rect2:
+	var top_left := _map_point(frame, rect.position)
+	return Rect2(top_left, _map_point(frame, rect.end) - top_left)
+
+## Ícone do mapa de um candidato de interação: os mesmos da seta de objetivo (HudIcons).
+func map_icon(id: String) -> String:
+	if id == "return" or id == "workshop_exit": return "exit"
+	if id == "lia": return "lia"
+	if id.begins_with("npc:"): return "comunidade"
+	if id.begins_with("can:"): return "debris"
+	return str(_objective_style(id).get("icon", "flag"))
+
+func _map_locations() -> Array:
+	if world is RestorationWorld:
+		return [["Abrigo", Vector2(724, 246)], ["Cisterna", Vector2(934, 340)], ["Oficina", Vector2(1950, 241)], ["Brejo", Vector2(2230, 882)], ["Saída", Vector2(435, 664)]]
+	return [["Casa da praça", VillageWorld.HOUSES[0].get_center()], ["Oficina", VillageWorld.HOUSES[1].get_center()], ["Associação", VillageWorld.HOUSES[2].get_center()], ["Viveiro", VillageWorld.HOUSES[3].get_center()]]
+
+## Tudo o que o mapa mostra, já em pixels inteiros do mapa:
+## {frame, icons: [{id, icon, center, rect, objective, name}], labels: [{text, rect, place}], lia, player}.
+## Os rótulos não se sobrepõem: lugares primeiro, depois objetivos, depois demais pontos;
+## cada um tenta acima/abaixo/direita/esquerda do ícone e evita ícones quando dá.
+func map_layout() -> Dictionary:
+	var frame := map_frame()
+	var bounds := Rect2(Vector2(4, 4), MAP_SIZE - Vector2(8, 8))
+	# Destaque = exatamente os alvos efetivos da seta (objective_targets), com o mesmo
+	# ícone: Lia, portão/bancada/saída da oficina e alvos da Clareira inclusive.
+	var targets: Array = objective_targets()
+	var objective_ids: Array = targets.map(func(target: Dictionary) -> String: return str(target.id))
+	var half := HudIcons.SIZE * 0.5
+	var icons: Array = []
+	var blockers: Array = []
+	for candidate in _interaction_candidates():
+		var id: String = candidate.id
+		if id.begins_with("sign:") or id == "lia" or objective_ids.has(id):
+			continue
+		var center := _map_point(frame, candidate.position)
+		var rect := Rect2(center - Vector2.ONE * half, Vector2.ONE * HudIcons.SIZE)
+		icons.append({"id": id, "icon": map_icon(id), "center": center, "rect": rect, "objective": false, "name": _map_name(id)})
+		blockers.append(rect)
+	var lia_objective := objective_ids.has("lia")
+	for target in targets:
+		var id: String = target.id
+		# Alvos do interior da oficina ficam fora do mapa: aparecem no portão, onde está o jogador.
+		var where: Vector2 = lia_position if id == "lia" else (WORKSHOP_DOOR if inside_workshop else target.position)
+		var center := _map_point(frame, where)
+		var rect := Rect2(center - Vector2.ONE * half, Vector2.ONE * HudIcons.SIZE)
+		icons.append({"id": id, "icon": str(target.icon), "center": center, "rect": rect, "objective": true, "name": "" if id == "lia" else _map_name(id)})
+		blockers.append(rect)
+	var lia_center := _map_point(frame, lia_position)
+	var player_center := _map_point(frame, WORKSHOP_DOOR if inside_workshop else player_position)
+	blockers.append(Rect2(lia_center - Vector2.ONE * half, Vector2.ONE * HudIcons.SIZE))
+	blockers.append(Rect2(player_center - Vector2.ONE * 12, Vector2.ONE * 24))
+	var labels: Array = []
+	for location in _map_locations():
+		_place_map_label(labels, blockers, bounds, location[0], _map_point(frame, location[1]), 0.0, true)
+	var ordered: Array = icons.filter(func(icon: Dictionary) -> bool: return icon.objective) + icons.filter(func(icon: Dictionary) -> bool: return not icon.objective)
+	for icon in ordered:
+		if not str(icon.name).is_empty():
+			_place_map_label(labels, blockers, bounds, icon.name, icon.center, half, false)
+	return {"frame": frame, "icons": icons, "labels": labels, "lia": lia_center, "lia_objective": lia_objective, "player": player_center}
+
+static func _map_label_size(text: String) -> Vector2:
+	return Vector2(ceilf(EcoTheme.DISPLAY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, MAP_LABEL_SIZE).x) + 10, MAP_LABEL_HEIGHT)
+
+## Acha um lugar livre para o rótulo; devolve false (e não o mostra) se todos colidem com rótulos.
+static func _place_map_label(labels: Array, blockers: Array, bounds: Rect2, text: String, center: Vector2, half: float, place: bool) -> bool:
+	var size := _map_label_size(text)
+	var gap := half + 3.0
+	var spots: Array = [center - size * 0.5, center + Vector2(-size.x * 0.5, -size.y - 6), center + Vector2(-size.x * 0.5, 6)] if place else [
+		center + Vector2(-size.x * 0.5, -gap - size.y), center + Vector2(-size.x * 0.5, gap),
+		center + Vector2(gap, -size.y * 0.5), center + Vector2(-gap - size.x, -size.y * 0.5)]
+	var fallback := Rect2()
+	var has_fallback := false
+	for spot in spots:
+		var at := Vector2(clampf(spot.x, bounds.position.x, bounds.end.x - size.x), clampf(spot.y, bounds.position.y, bounds.end.y - size.y)).round()
+		var rect := Rect2(at, size)
+		var grown := rect.grow(1)
+		if labels.any(func(other: Dictionary) -> bool: return grown.intersects(other.rect)):
+			continue
+		if blockers.any(func(block: Rect2) -> bool: return rect.intersects(block)):
+			if not has_fallback:
+				fallback = rect
+				has_fallback = true
+			continue
+		labels.append({"text": text, "rect": rect, "place": place})
+		return true
+	if has_fallback:
+		labels.append({"text": text, "rect": fallback, "place": place})
+		return true
+	return false
 
 func _draw_map(drawing: Control) -> void:
 	var clearing := world is RestorationWorld
-	var map_size := Vector2(598, 375)
-	var area := world.bounds().size
-	var scale_map := minf((map_size.x - 34) / area.x, (map_size.y - 20) / area.y)
-	var origin := (map_size - area * scale_map) * 0.5
-	var soil := Rect2(origin, area * scale_map)
-	var paper := Color("eee5cd")
-	var ink := Color("294a40")
-	drawing.draw_style_box(EcoTheme.panel(paper, 8), Rect2(Vector2.ZERO, map_size))
+	var layout := map_layout()
+	var frame: Dictionary = layout.frame
+	var soil: Rect2 = frame.soil
+	drawing.draw_style_box(EcoTheme.panel(MAP_PAPER, 8), Rect2(Vector2.ZERO, MAP_SIZE))
 	drawing.draw_rect(soil, Color("c7d4a8"))
 	for prop in world.props:
 		if prop.kind == "tree":
-			var tree: Vector2 = origin + prop.position * scale_map
-			drawing.draw_circle(tree, 5.0 if clearing else 6.0, Color("91ad83"), true, -1, true)
+			drawing.draw_circle(_map_point(frame, prop.position), 5.0 if clearing else 6.0, Color("91ad83"), true, -1, false)
 	var trails: Array = RestorationWorld.CLEARING_TRAILS if clearing else VillageWorld.TRAILS
 	for trail in trails:
-		drawing.draw_style_box(EcoTheme.panel(Color("e0caa0"), 4), Rect2(origin + trail.position * scale_map, trail.size * scale_map))
+		drawing.draw_style_box(EcoTheme.panel(Color("e0caa0"), 4), _map_rect(frame, trail))
 	var waters: Array = [RestorationWorld.POND, RestorationWorld.WETLAND] + RestorationWorld.STREAMS if clearing else [VillageWorld.RIVER]
 	for water in waters:
-		var river := Rect2(origin + water.position * scale_map, water.size * scale_map)
+		var river := _map_rect(frame, water)
 		var color := Color("76a8ad")
 		if clearing and water != RestorationWorld.POND:
 			var clearing_world := world as RestorationWorld
 			color = color.lerp(Color("827555"), clearing_world.pollution_at(water.get_center().y))
 		drawing.draw_rect(river, color)
-		drawing.draw_line(Vector2(river.get_center().x, river.position.y), Vector2(river.get_center().x, river.end.y), Color("a6c8c2"), 1, true)
+		var middle := roundf(river.get_center().x) + 0.5
+		drawing.draw_line(Vector2(middle, river.position.y), Vector2(middle, river.end.y), Color("a6c8c2"), 1, false)
 	if not clearing:
-		var bridge := VillageWorld.BRIDGE
 		var fill := Color("b08759") if task.bridge_built else Color("507681")
-		drawing.draw_rect(Rect2(origin + bridge.position * scale_map, bridge.size * scale_map), fill, task.bridge_built, 2)
+		drawing.draw_rect(_map_rect(frame, VillageWorld.BRIDGE), fill, task.bridge_built, -1.0 if task.bridge_built else 2.0)
 	var buildings: Array = [RestorationWorld.SHED, RestorationWorld.WORKSHOP] if clearing else VillageWorld.HOUSES
 	for house in buildings:
-		var roof := Rect2(origin + house.position * scale_map, house.size * scale_map)
+		var roof := _map_rect(frame, house)
 		drawing.draw_style_box(EcoTheme.panel(Color("9c6a56"), 4), roof)
-		drawing.draw_line(roof.position + Vector2(5, 5), roof.position + Vector2(roof.size.x - 5, 5), Color("b78569"), 2, true)
-	var locations: Array = [
-		["Abrigo", Vector2(724, 246)], ["Cisterna", Vector2(934, 340)],
-		["Oficina", Vector2(1950, 241)], ["Brejo", Vector2(2230, 882)],
-		["Saída", Vector2(435, 664)]
-	] if clearing else [
-		["Casa da praça", VillageWorld.HOUSES[0].get_center()],
-		["Oficina", VillageWorld.HOUSES[1].get_center()],
-		["Associação", VillageWorld.HOUSES[2].get_center()],
-		["Viveiro", VillageWorld.HOUSES[3].get_center()]
-	]
-	for location in locations:
-		_map_label(drawing, location[0], origin + location[1] * scale_map, ink)
-	for candidate in _interaction_candidates():
-		var id: String = candidate.id
-		if id.begins_with("sign:") or id == "lia":
-			continue
-		var point: Vector2 = origin + candidate.position * scale_map
-		drawing.draw_circle(point, 3, Color("577c5c"), true, -1, true)
-		var name := _map_name(id)
-		if not name.is_empty():
-			var label_x := -40.0 if clearing and point.x > 480 else 0.0
-			_map_label(drawing, name, point + Vector2(label_x, -13), ink)
-	var lia_dot := origin + lia_position * scale_map
-	drawing.draw_circle(lia_dot, 5, paper, true, -1, true)
-	drawing.draw_circle(lia_dot, 3, ink, true, -1, true)
-	var player_dot := origin + (WORKSHOP_DOOR if inside_workshop else player_position) * scale_map
-	drawing.draw_circle(player_dot, 8, ink, true, -1, true)
-	drawing.draw_circle(player_dot, 5, Color("ffdb79"), true, -1, true)
+		drawing.draw_rect(Rect2(roof.position + Vector2(5, 4), Vector2(maxf(roof.size.x - 10, 0), 2)), Color("b78569"))
 	drawing.draw_rect(soil, Color("8fa88a"), false, 1)
-	drawing.draw_circle(Vector2(24, 394), 6, Color("d8a847"), true, -1, true)
-	drawing.draw_string(EcoTheme.FONT, Vector2(36, 399), "Você", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
-	drawing.draw_circle(Vector2(108, 394), 4, ink, true, -1, true)
-	drawing.draw_string(EcoTheme.FONT, Vector2(118, 399), "Lia", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
-	drawing.draw_circle(Vector2(184, 394), 4, Color("577c5c"), true, -1, true)
-	drawing.draw_string(EcoTheme.FONT, Vector2(195, 399), "Ponto de interesse", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.004)
+	for icon in layout.icons:
+		if not icon.objective:
+			HudIcons.draw_outlined(drawing, icon.icon, icon.center)
+	if not layout.lia_objective:
+		HudIcons.draw_outlined(drawing, "lia", layout.lia)
+	for label in layout.labels:
+		_draw_map_tag(drawing, label.text, label.rect, label.place)
+	for icon in layout.icons:
+		if icon.objective:
+			_draw_map_objective(drawing, icon.icon, icon.center, pulse)
+	_draw_map_player(drawing, layout.player, facing)
+	_draw_map_legend(drawing, pulse)
+
+## Etiqueta de papel com sombra de 1 px e texto em tamanho inteiro, na linha de base inteira.
+static func _draw_map_tag(canvas: CanvasItem, text: String, rect: Rect2, place: bool) -> void:
+	canvas.draw_style_box(EcoTheme.panel(Color(0.18, 0.11, 0.05, 0.35), 4), Rect2(rect.position + Vector2(0, 1), rect.size))
+	canvas.draw_style_box(EcoTheme.panel(Color("fff4d6") if place else Color("f7edd4"), 4), rect)
+	canvas.draw_string(EcoTheme.DISPLAY, Vector2(rect.position.x + 5, map_baseline(rect, MAP_LABEL_SIZE)), text, HORIZONTAL_ALIGNMENT_LEFT, -1, MAP_LABEL_SIZE, MAP_INK if place else Color("3b5a4c"))
+
+## Linha de base (pixel inteiro) que centra o texto na altura do retângulo.
+static func map_baseline(rect: Rect2, font_size: int) -> float:
+	var ascent := EcoTheme.DISPLAY.get_ascent(font_size)
+	var descent := EcoTheme.DISPLAY.get_descent(font_size)
+	return rect.position.y + roundf((rect.size.y - ascent - descent) * 0.5 + ascent)
+
+## Objetivo atual: disco dourado pulsante, anel e ícone com contorno claro, saltando 2 px.
+static func _draw_map_objective(canvas: CanvasItem, icon: String, center: Vector2, pulse: float) -> void:
+	var radius := roundf(15.0 + 3.0 * pulse)
+	canvas.draw_circle(center, radius + 2, Color(MAP_GOLD, 0.18 + 0.22 * pulse), true, -1, false)
+	canvas.draw_arc(center, radius, 0.0, TAU, 40, MAP_GOLD, 2.0, false)
+	HudIcons.draw_outlined(canvas, icon, center + Vector2(0, -roundf(2.0 * pulse)), 1.0, Color("fff1b0"))
+
+## Jogador: rosto redondo olhando para `direction`, com seta de direção à frente.
+static func _draw_map_player(canvas: CanvasItem, center: Vector2, direction: Vector2) -> void:
+	var dir := direction.normalized() if direction != Vector2.ZERO else Vector2.DOWN
+	var side := Vector2(-dir.y, dir.x)
+	var tip := center + dir * 15.0
+	var base := center + dir * 7.0
+	canvas.draw_colored_polygon(PackedVector2Array([(tip + dir * 2.0).round(), (base + side * 7.0 - dir).round(), (base - side * 7.0 - dir).round()]), MAP_INK)
+	canvas.draw_colored_polygon(PackedVector2Array([tip.round(), (base + side * 5.0).round(), (base - side * 5.0).round()]), Color("ffdb79"))
+	canvas.draw_circle(center, 8, MAP_INK, true, -1, false)
+	canvas.draw_circle(center, 6, Color("ffdb79"), true, -1, false)
+	for eye in [-1.0, 1.0]:
+		canvas.draw_rect(Rect2((center + dir * 2.0 + side * 2.5 * eye - Vector2.ONE).round(), Vector2(2, 2)), MAP_INK)
+
+func _draw_map_legend(canvas: CanvasItem, pulse: float) -> void:
+	var font := EcoTheme.FONT
+	var baseline := map_baseline(Rect2(0, MAP_LEGEND_Y - 10, 0, 20), MAP_LEGEND_SIZE)
+	var x := 14.0
+	for entry in [["player", "Você"], ["lia", "Lia"], ["objective", "Objetivo"], ["inspect", "Ponto de interesse"]]:
+		var center := Vector2(x + 10, MAP_LEGEND_Y)
+		match entry[0]:
+			"player": _draw_map_player(canvas, center - Vector2(4, 0), Vector2.RIGHT)
+			"objective": _draw_map_objective(canvas, "flag", center, pulse)
+			_: HudIcons.draw_outlined(canvas, entry[0], center)
+		var text: String = entry[1]
+		canvas.draw_string(font, Vector2(x + 26, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, MAP_LEGEND_SIZE, MAP_INK)
+		x += 26 + ceilf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, MAP_LEGEND_SIZE).x) + 20
 
 func _map_name(id: String) -> String:
 	if id.begins_with("npc:"):
@@ -1692,13 +1878,7 @@ func _map_name(id: String) -> String:
 		return "Muda " + str(int(id.get_slice(":", 1)) + 1)
 	if id == "workshop_door":
 		return "Ferramentas" if task.stage == FirstTask.Stage.REPAIR else ""
-	return {"board": "Passagem", "plant": "Canteiro", "bank": "Cabeceira", "support": "Apoio"}.get(id, "")
-
-func _map_label(canvas: Control, text: String, center: Vector2, ink: Color) -> void:
-	var width := EcoTheme.DISPLAY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 12
-	var left := center - Vector2(width * 0.5, 9)
-	canvas.draw_style_box(EcoTheme.panel(Color("f7edd4"), 4), Rect2(left, Vector2(width, 18)))
-	canvas.draw_string(EcoTheme.DISPLAY, left + Vector2(6, 13), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
+	return {"board": "Passagem", "plant": "Canteiro", "bank": "Cabeceira", "support": "Apoio", "workbench": "Bancada", "workshop_exit": "Saída da oficina"}.get(id, "")
 
 # --- Cinema: cutscenes, título, chuva e luz do mundo ---------------------------------
 func _build_cinema() -> void:
