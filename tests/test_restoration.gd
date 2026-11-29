@@ -88,10 +88,13 @@ func run_cutscene(scene, limit := 900) -> bool:
 		frames += 1
 	return not scene.cutscene_active()
 
-## Os seis depósitos têm arte própria (lixo + rolo de mangueira) ligada ao id.
+## Os seis depósitos têm arte própria ligada ao id: silhueta, tamanho e paleta diferentes,
+## com a mangueira reaproveitável presente mas discreta, e a lista de itens visíveis.
 func check_debris_art(scene) -> void:
 	check(scene.debris_visuals.size() == 6, "seis depósitos de resíduos na clareira")
 	var signatures := {}
+	var looks := {}
+	var item_sets := {}
 	for id in scene.DEBRIS_POSITIONS:
 		var prop: Node2D = scene.debris_visuals[id]
 		check(prop.position == scene.DEBRIS_POSITIONS[id] and prop.z_index == int(prop.position.y), "depósito %s na posição e profundidade originais" % id)
@@ -104,13 +107,47 @@ func check_debris_art(scene) -> void:
 		var used := image.get_used_rect()
 		check(used.size.x >= 60 and used.size.x <= 96 and used.size.y >= 24, "depósito %s com tamanho legível (%s)" % [id, used.size])
 		var hose_pixels := 0
+		var opaque := 0
+		var mask := {}
+		var tones := {}
 		for y in range(used.position.y, used.end.y):
 			for x in range(used.position.x, used.end.x):
 				var c := image.get_pixel(x, y)
-				if c.a > 0.5 and c.g > c.r + 0.15 and c.g > c.b + 0.15: hose_pixels += 1
-		check(hose_pixels >= 120, "depósito %s mostra o rolo de mangueira verde" % id)
+				if c.a <= 0.5: continue
+				opaque += 1
+				mask[Vector2i(x, y)] = true
+				if c.g > c.r + 0.15 and c.g > c.b + 0.15: hose_pixels += 1
+				if c.get_luminance() > 0.12:
+					var key := Color(snappedf(c.r, 0.125), snappedf(c.g, 0.125), snappedf(c.b, 0.125)).to_html(false)
+					tones[key] = tones.get(key, 0) + 1
+		check(hose_pixels >= 20, "depósito %s mostra a mangueira reaproveitável (%d px)" % [id, hose_pixels])
+		check(hose_pixels * 5 < opaque, "depósito %s: a mangueira é discreta, não o centro do monte (%d de %d px)" % [id, hose_pixels, opaque])
+		var keys := tones.keys()
+		keys.sort_custom(func(a, b): return tones[a] > tones[b])
+		looks[id] = {"mask": mask, "size": used.size, "palette": keys.slice(0, 4)}
 		signatures[Marshalls.raw_to_base64(image.get_data()).md5_text()] = id
+		var items := WorldProps.debris_items(id)
+		check(items.size() >= 3 and items.has("mangueira"), "depósito %s lista os itens visíveis com a mangueira (%s)" % [id, items])
+		item_sets[",".join(items)] = id
 	check(signatures.size() == 6, "cada depósito tem composição própria")
+	check(item_sets.size() == 6, "cada depósito tem uma lista de itens própria")
+	var sizes := {}
+	for id in looks: sizes[looks[id].size] = id
+	check(sizes.size() == 6, "os seis depósitos têm tamanhos diferentes")
+	var ids := looks.keys()
+	for i in ids.size():
+		for j in range(i + 1, ids.size()):
+			var a: Dictionary = looks[ids[i]]
+			var b: Dictionary = looks[ids[j]]
+			var inter := 0
+			for p in a.mask:
+				if b.mask.has(p): inter += 1
+			var overlap: float = float(inter) / (a.mask.size() + b.mask.size() - inter)
+			check(overlap < 0.7, "silhuetas de %s e %s diferentes (sobreposição %.2f)" % [ids[i], ids[j], overlap])
+			var shared := 0
+			for t in a.palette:
+				if b.palette.has(t): shared += 1
+			check(shared <= 2, "paletas de %s e %s diferentes (%d de 4 tons principais em comum)" % [ids[i], ids[j], shared])
 
 ## Cada espécie tem desenho próprio nos dois estágios e as seis covas não se repetem.
 func check_seedling_art() -> void:

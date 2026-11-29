@@ -213,16 +213,18 @@ A água é animada por shaders em pixel art, compatíveis com GL Compatibility. 
 
 Rio, córrego, brejo e lago têm contorno orgânico em degraus, com faixa de areia, seixos, barranco escuro com sombra sobre a água e tons mais fundos no centro. Há também vitórias-régias, juncos, capim, florzinhas, pedras, um tronco submerso e deques de madeira com estacas (no rio, perto da coleta da margem, e no lago); os deques podem ser pisados. A forma de cada corpo d'água (`WaterShape`) define ao mesmo tempo a colisão, as margens e a máscara do shader. O córrego poluído fica turvo, esverdeado e marrom, com manchas de óleo de reflexo iridescente, escuma amarelada nas margens, lixo flutuante e bolhas. A sujeira é mais densa junto ao cano e dilui rio abaixo. As barreiras seguram a mancha do lado de montante, e a água clareia conforme a missão avança. Capturas antes/depois em [docs/previews/agua-v2/](docs/previews/agua-v2/).
 
-Os seis depósitos de resíduos da clareira são pixel-art gerada por código em `WorldProps.debris_texture(id)`, com 1 texel por pixel do mundo, montada uma vez e guardada em cache. Cada objeto tem contorno escuro próprio e luz vinda do alto-esquerda, e o monte inteiro fica sobre uma sombra de contato suave. Todos mostram lixo reconhecível, como saco amarrado, latas, garrafa PET, madeira ou balde rachado, e um rolo de mangueira de jardim verde em espiral, com várias voltas, ponta solta e engate de latão. A composição muda conforme o id:
+Os seis depósitos de resíduos da clareira são pixel-art gerada por código em `WorldProps.debris_texture(id)`, com 1 texel por pixel do mundo, montada uma vez e guardada em cache. Cada objeto tem contorno escuro próprio e luz vinda do alto-esquerda, e o monte inteiro fica sobre uma sombra de contato suave. Cada depósito tem silhueta, tamanho e paleta próprios, para que nenhum pareça repetido à distância. A mangueira reaproveitável aparece em todos, mas discreta e de um jeito diferente em cada um:
 
-- **lata**: muitas latas amassadas, um saco preto e um rolo médio.
-- **bobina**: um rolo grande, com saco azul, garrafa e lata.
-- **tubos**: canos de PVC, um joelho laranja, um caixote quebrado e um rolo pequeno.
-- **deposito**: sacos, um caixote, um balde tombado e um rolo.
-- **encosta**: entulho meio enterrado num monte de terra.
-- **trilha**: lixo espalhado ao longo do caminho.
+- **lata** (vermelho, amarelo e prata, compacto): tambor pequeno enferrujado e amassado com faixa amarela, pirâmide de latas com rótulos coloridos e latas amassadas no chão. A ponta da mangueira sai de baixo do tambor.
+- **bobina** (madeira e borracha, alto): carretel de madeira de pé com a mangueira enrolada no miolo e a ponta caindo no chão, pneu velho deitado e tábuas soltas.
+- **tubos** (branco, cinza e laranja, comprido e baixo): canos de PVC cruzados, calha galvanizada, joelho laranja e balde amarelo quebrado. A mangueira está amarrada no cruzamento dos canos.
+- **deposito** (preto, azul e papelão, o mais alto): sacos de lixo pretos e azul empilhados, caixa de papelão rasgada e sacola branca. Um laço de mangueira escapa por baixo dos sacos.
+- **encosta** (terra e terracota, largo): barranco com tijolos e telhas meio enterrados e garrafas de vidro âmbar e transparente. A mangueira brota da terra.
+- **trilha** (colorido, a fileira mais longa): caixinha de leite, sacolas branca e rosa, garrafa PET, embalagem de salgadinho, bandeja de isopor, garrafa âmbar e uma rede de pesca embolada com boias laranja, com a mangueira enroscada nela.
 
-Mosquinhas animadas (`DebrisFlies`, que redesenha só o próprio nó) indicam que o monte é interagível. A mangueira carregada no gesto de "Separar resíduos" usa a mesma espiral, desenhada em vetor (`draw_hose`). Posições, colisão e profundidade não mudaram. As capturas antes/depois ficam em [docs/previews/residuos/](docs/previews/residuos/) e são geradas com `godot --path . -s res://tests/capture_debris.gd -- <prefixo>`.
+`WorldProps.debris_items(id)` devolve a lista de itens visíveis de cada depósito (por exemplo `["lata", "tambor", "tampinha", "mangueira"]`), para que a animação de coleta mostre o personagem pegando objetos coerentes com o monte.
+
+Mosquinhas animadas (`DebrisFlies`, que redesenha só o próprio nó) indicam que o monte é interagível. A mangueira carregada no gesto de "Separar resíduos" é um rolo verde em espiral desenhado em vetor (`draw_hose`). Posições, colisão e profundidade não mudaram. As capturas antes/depois ficam em [docs/previews/residuos/](docs/previews/residuos/) e são geradas com `godot --path . -s res://tests/capture_debris.gd -- <prefixo>`; as da variedade são `variedade-*.png` (a folha lado a lado sai de `tests/capture_debris_lineup.gd`).
 
 As mudas dos quatro canteiros também são pixel-art gerada por código (`WorldProps.draw_seedling(canvas, espécie, estágio, crescimento, variante)`, com texturas em cache), cada uma com contorno escuro, luz do alto-esquerda e sombra de contato. Há dois estágios: a muda recém-plantada (`sown`) e a planta firmada (`recovered`), que cresce e floresce com o `bloom` da tempestade final.
 
