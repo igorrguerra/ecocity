@@ -13,6 +13,10 @@ const STREAM_WIDTH := 50.0
 const STREAMS := [Rect2(2215, 140, 50, 680), Rect2(2215, 950, 50, 600)]
 const SAMPLE_X := 2186.0
 const SUSPECT_POINTS := {"tambores": Vector2(2112, 330), "cano": Vector2(2180, 640), "pneus": Vector2(2130, 1230)}
+## Centro do volante do registro do cano (sempre desenhado, aberto ou fechado): onde as
+## mãos do personagem fecham na animação "valve" a partir do ponto de interação do cano
+## (= SUSPECT_POINTS.cano + WorldProps.PIPE_WHEEL). Raio 6 px.
+const VALVE_WHEEL := Vector2(2175, 623)
 const WORKSHOP := Rect2(1860, 176, 190, 140)
 const BARRIER_POINTS := [Vector2(2186, 790), Vector2(2186, 1150)]
 const STRIP_POINT := Vector2(756, 372)
@@ -126,6 +130,7 @@ var rain_intensity := 0.0
 var sway_time := 0.0
 var sway_step := 0
 var seedling_layer: Node2D
+var pipe_discharge: PipeDischarge
 ## Maior inclinação usada no último desenho das mudas (para os testes).
 var drawn_max_skew := 0.0
 const SWAY_STEP := 0.06
@@ -400,6 +405,13 @@ func _draw_seedlings() -> void:
 
 func _ready() -> void:
 	super._ready()
+	pipe_discharge = PipeDischarge.new()
+	pipe_discharge.name = "PipeDischarge"
+	pipe_discharge.mouth = SUSPECT_POINTS.cano + WorldProps.PIPE_MOUTH
+	# Logo acima do WaterOverlay (cano e estacas), abaixo das mudas e dos efeitos.
+	pipe_discharge.z_index = 1
+	add_child(pipe_discharge)
+	_sync_discharge()
 	seedling_layer = Node2D.new()
 	seedling_layer.name = "SeedlingLayer"
 	# Acima das poças da chuva (z -1999), abaixo dos respingos (z -1997).
@@ -407,6 +419,39 @@ func _ready() -> void:
 	seedling_layer.draw.connect(_draw_seedlings)
 	add_child(seedling_layer)
 	set_process(false)
+
+## Descarga do cano: vaza enquanto o registro está aberto; fechado, só pinga.
+func discharge_active() -> bool:
+	return not valve_closed and pollution > 0.0
+
+func _sync_discharge() -> void:
+	if is_instance_valid(pipe_discharge):
+		pipe_discharge.set_leaking(discharge_active())
+
+## Camada própria da água que sai do cano: só ela é redesenhada, a PIPE_FPS quadros/s.
+class PipeDischarge extends Node2D:
+	var mouth := Vector2.ZERO
+	var leaking := true
+	var clock := 0.0
+	var frame := 0
+	## Quantos desenhos já fez (os testes conferem que só esta camada anima).
+	var draws := 0
+
+	func set_leaking(value: bool) -> void:
+		if value != leaking:
+			leaking = value
+			queue_redraw()
+
+	func _process(delta: float) -> void:
+		clock += delta
+		var next := int(clock * WorldProps.PIPE_FPS) % WorldProps.PIPE_CYCLE
+		if next != frame:
+			frame = next
+			queue_redraw()
+
+	func _draw() -> void:
+		draws += 1
+		WorldProps.draw_pipe_discharge(self, mouth, frame, leaking)
 
 func bounds() -> Rect2:
 	return REGION
@@ -463,13 +508,10 @@ func _draw_water_overlay() -> void:
 	var canvas := water_overlay
 	_draw_pond_details(canvas)
 	_draw_stream_details(canvas)
-	# Cano velho saindo do barranco e o registro.
-	var pipe: Vector2 = SUSPECT_POINTS.cano
-	canvas.draw_rect(Rect2(pipe + Vector2(-56, -10), Vector2(86, 12)), Color("5d5b55"))
-	canvas.draw_rect(Rect2(pipe + Vector2(-56, -10), Vector2(86, 4)), Color("85827a"))
-	canvas.draw_rect(Rect2(pipe + Vector2(28, -13), Vector2(8, 18)), Color("4a4842"))
-	canvas.draw_circle(pipe + Vector2(-30, -16), 7, Color("4e9a6a") if valve_closed else Color("b0583f"))
-	canvas.draw_line(pipe + Vector2(-36, -16), pipe + Vector2(-24, -16), Color("e8dcae"), 2)
+	# Cano velho saindo do barranco sobre a água, com a caixa do registro (volante).
+	# A descarga animada fica em PipeDischarge: o cenário não é redesenhado por quadro.
+	WorldProps.draw_drain_pipe(canvas, SUSPECT_POINTS.cano, valve_closed)
+	_sync_discharge()
 	# Pontos de coleta: estacas de medição numeradas na margem oeste.
 	for i in RestorationTask.SAMPLE_Y.size():
 		draw_sample_stake(canvas, Vector2(SAMPLE_X, RestorationTask.SAMPLE_Y[i]), i + 1, int(sample_readings.get(i, -1)))

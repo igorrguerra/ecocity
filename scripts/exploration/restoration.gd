@@ -704,11 +704,7 @@ func _draw_stream_fx() -> void:
 				var film := Color(0.22, 0.16, 0.22, 0.64 * dirty)
 				stream_fx.draw_rect(Rect2(x, y, 14, 4), film)
 				stream_fx.draw_rect(Rect2(x + 5, y - 1, 7, 2), Color(0.61, 0.58, 0.37, 0.6 * dirty))
-	if stream_fx.get_meta("leak", false) or (recovery.source_found and not recovery.valve_closed):
-		var mouth: Vector2 = RestorationWorld.SUSPECT_POINTS.cano + Vector2(36, -4)
-		for i in range(10):
-			var t := fmod(fx_time * 0.9 + i * 0.1, 1.0)
-			stream_fx.draw_rect(Rect2(mouth + Vector2(4 + t * 18 + sin(i) * 3, t * 70), Vector2(5, 5)), Color(0.12, 0.10, 0.08, 0.85 * (1.0 - t)))
+	# A descarga do cano é desenhada por RestorationWorld.PipeDischarge (camada própria).
 
 func _inventory() -> void:
 	if field_action.active or cutscene_active():
