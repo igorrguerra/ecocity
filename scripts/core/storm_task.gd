@@ -404,6 +404,15 @@ func dig(index: int) -> bool:
 	dug.append(index)
 	return true
 
+## Escolha da espécie no minijogo de plantio: errada conta na nota e não gasta a muda.
+func choose_species(index: int, species: String) -> bool:
+	if stage != Stage.SLOPE or index < 0 or index >= SLOPE_POINTS.size():
+		return false
+	if species != SLOPE_SPECIES[index]:
+		slope_errors += 1
+		return false
+	return true
+
 ## "ok", "errada" (não gasta a muda, conta na nota) ou "" (ação inválida).
 func plant(index: int, species: String) -> String:
 	if stage != Stage.SLOPE or not dug.has(index) or planted.has(index):

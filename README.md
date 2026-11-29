@@ -135,7 +135,7 @@ Dias depois da clareira, o rádio do Carlos avisa: um temporal vai fazer o rio t
 1. **Alerta e abrigo**: no mural da Associação, trace rotas seguras no mapa (grafo com tempo em minutos) para Seu Bento, Dona Cida (sem escadas) e Tiago (passando na oficina). A cada rodada mais trilhas alagam.
 2. **Ecoponto em perigo**: leve os tambores de óleo do Cap. 2 à plataforma elevada no carrinho de mão (cabem dois). Cada descarga é uma maré; o de tampa branca está vazio.
 3. **Drenagem com a natureza**: no painel do rio, desvie duas enxurradas das casas com valas, sacos de areia e um jardim de chuva (grade 8 × 6, com pedras e raízes). Testar a água não gasta nada.
-4. **Encosta e raízes**: cave quatro covas e escolha a espécie certa para cada solo, na mesma janela de mudas do Cap. 2.
+4. **Encosta e raízes**: em quatro covas, o minijogo de plantio dos outros capítulos (escolher a espécie certa para cada solo, cavar, plantar e firmar).
 5. **Ponte**: a cheia chega à passagem do Cap. 1, que aguenta. A mata não cortada segura o barranco. Depois, quatro marteladas no tempo certo prendem as tábuas soltas.
 
 **Encerramento**: a chuva passa, surge o arco-íris e a vila faz festa na praça com todos os personagens. A Lia retoma as escolhas da campanha, aparecem o **resumo da jornada** (estrelas dos três capítulos e a Saúde final), o **epílogo** (três cartelas), os **créditos rolando** e "FIM — Obrigado por jogar". Depois o jogador volta à vila em exploração livre, com céu limpo e pássaros. Se a Saúde não estiver em 100%, o epílogo diz quais moradores ainda podem ser ajudados.

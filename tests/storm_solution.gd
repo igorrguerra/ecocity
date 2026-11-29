@@ -52,16 +52,17 @@ static func solve_drainage(scene) -> void:
 	game.skip_animation()
 	game.install()
 
-static func solve_slope(scene) -> void:
+## Desafio 4: o minijogo de plantio em cada cova (escolher, cavar, plantar, firmar).
+static func solve_slope(scene) -> bool:
+	var ok := true
 	for i in StormTask.SLOPE_POINTS.size():
 		scene.player_position = StormTask.SLOPE_POINTS[i] + Vector2(0, 24)
 		scene.interaction_revision = -1
 		scene.interact()
-		scene.field_action.advance(5)
-		scene.interaction_revision = -1
-		scene.interact()
-		scene._select_species(i, SLOPE[i])
-		scene.field_action.advance(5)
+		ok = CampaignSolution.solve_planting(scene, SLOPE[i]) and ok
+	return ok
+
+const CampaignSolution = preload("res://tests/campaign_solution.gd")
 
 static func solve_repair(scene) -> void:
 	scene.player_position = scene.REPAIR_POINT + Vector2(-20, 0)

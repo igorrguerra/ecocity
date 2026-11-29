@@ -91,7 +91,7 @@ Solução de referência: jardim de chuva em (2,3), saco de areia em (4,3) e val
 
 ### Desafio 4 · Encosta e raízes (espécies)
 
-A encosta do morro, entre a Casa da praça e a oficina, está rachando. Há **quatro covas** marcadas. Em cada uma o jogador cava (gesto de pá) e escolhe a muda na mesma janela de espécies do Cap. 2, agora com o tipo de raiz. A chuva rega as mudas.
+A encosta do morro, entre a Casa da praça e a oficina, está rachando. Há **quatro covas** marcadas. Cada uma abre o mesmo minijogo de plantio dos Caps. 1 e 2 (`planting_minigame.gd`): escolher a espécie pelo tipo de raiz, cavar, soltar a muda na cova e regar só para firmar a terra, já que a chuva ajuda. Esc guarda o que já foi feito.
 
 | Cova | Descrição | Espécie |
 | --- | --- | --- |

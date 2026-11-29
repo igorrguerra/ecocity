@@ -597,7 +597,7 @@ func _interaction_candidates() -> Array:
 		StormTask.Stage.SLOPE:
 			for i in StormTask.SLOPE_POINTS.size():
 				if not storm.planted.has(i):
-					options.append({"id": "pit:%d" % i, "position": StormTask.SLOPE_POINTS[i], "label": ("Escolher muda da cova %d" if storm.dug.has(i) else "Cavar a cova %d") % (i + 1)})
+					options.append({"id": "pit:%d" % i, "position": StormTask.SLOPE_POINTS[i], "label": ("Plantar na cova %d" if storm.dug.has(i) else "Cavar e plantar na cova %d") % (i + 1)})
 		StormTask.Stage.BRIDGE:
 			if storm.bridge_seen:
 				options.append({"id": "repair", "position": REPAIR_POINT, "label": "Prender as tábuas soltas"})
@@ -634,11 +634,7 @@ func interact() -> void:
 	elif id == "board":
 		_open_drainage()
 	elif id.begins_with("pit:"):
-		var index := int(id.get_slice(":", 1))
-		if storm.dug.has(index):
-			_choose_species(index)
-		else:
-			_start_action("dig", StormTask.SLOPE_POINTS[index], _dig_pit.bind(index))
+		_open_slope_planting(int(id.get_slice(":", 1)))
 	elif id == "bridge":
 		_see_bridge()
 	elif id == "repair":
@@ -772,62 +768,51 @@ func _on_drainage_installed(_pieces: Dictionary) -> void:
 	_after_stage()
 	play_cutscene(_drainage_done_scene(), func() -> void: _toast(storm.objective()))
 
-# --- Desafio 4: encosta ----------------------------------------------------------------
+# --- Desafio 4: encosta (minijogo de plantio: escolher, cavar, plantar e firmar) --------
+## Um E na cova abre o mesmo minijogo de plantio dos Caps. 1 e 2, com a escolha da
+## espécie pelo tipo de raiz. Errar não gasta muda (conta na nota); Esc guarda o que
+## já foi feito (a cova cavada continua cavada).
+func _open_slope_planting(index: int) -> void:
+	if is_instance_valid(modal) or storm.stage != StormTask.Stage.SLOPE or storm.planted.has(index):
+		return
+	var config := {
+		"species": StormTask.SLOPE_SPECIES[index],
+		"choices": StormTask.SPECIES.duplicate(),
+		"choose": func(species: String) -> bool: return _choose_slope_species(index, species),
+		"soil": "Cova %d: %s. A chuva ajuda: regue só para firmar a terra." % [index + 1, StormTask.SLOPE_SOILS[index]],
+		"start": "plant" if storm.dug.has(index) else "dig",
+		"water": -1,
+	}
+	var game := _open_planting_window("Encosta · cova %d" % (index + 1), config, StormTask.SLOPE_POINTS[index])
+	game.dug.connect(_dig_pit.bind(index))
+	game.choice_made.connect(func(species: String, ok: bool) -> void:
+		if ok: field_action.species = species)
+	game.finished.connect(func() -> void:
+		_close_planting()
+		_plant_pit(index, StormTask.SLOPE_SPECIES[index]))
+	game.cancelled.connect(func(_step: int) -> void:
+		_close_planting()
+		_toast(_planting_paused_text()))
+
 func _dig_pit(index: int) -> void:
 	if storm.dig(index):
 		_sync_storm_visuals()
 		_update_hud()
-		_toast("Cova %d pronta. %s. Use E para escolher a muda." % [index + 1, StormTask.SLOPE_SOILS[index]])
 
-func _choose_species(index: int) -> void:
-	var actions: Array = []
-	for species in StormTask.SPECIES:
-		actions.append([species, _select_species.bind(index, species)])
-	actions.append(["Voltar", _close_modal])
-	var roots := ""
-	for species in StormTask.SPECIES:
-		roots += "\n%s: %s." % [species, StormTask.ROOTS[species]]
-	_show_modal("Muda para a encosta", "Cova %d: %s.\n%s" % [index + 1, StormTask.SLOPE_SOILS[index], roots], actions, "seeds")
-	modal_column.add_theme_constant_override("separation", 7)
-	for child in modal_column.get_children():
-		if child is Button and child.text in StormTask.SPECIES:
-			_add_species_icon(child, child.text)
-
-## Mesmo desenho das mudas da clareira ao lado de cada espécie.
-func _add_species_icon(button: Button, species: String) -> void:
-	button.custom_minimum_size.y = 48
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var style := button.get_theme_stylebox(state).duplicate() as StyleBox
-		style.content_margin_left = 64
-		button.add_theme_stylebox_override(state, style)
-	var icon := Control.new()
-	icon.name = "SeedIcon"
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	icon.position = Vector2(32, 43)
-	icon.draw.connect(func() -> void: WorldProps.draw_seedling(icon, species, "recovered", 0.67, 0))
-	button.add_child(icon)
-
-func _select_species(index: int, species: String) -> void:
-	var button: Button = null
-	if is_instance_valid(modal_column):
-		for child in modal_column.get_children():
-			if child is Button and child.text == species: button = child
-	if species != StormTask.SLOPE_SPECIES[index]:
-		storm.plant(index, species)
-		if is_instance_valid(modal_body):
-			modal_body.text = "Essa não segura bem aqui.\nCova %d: %s.\n\nUmidade: ingá. Sol e seca: ipê. Pedras: aroeira. Terra nua: embaúba." % [index + 1, StormTask.SLOPE_SOILS[index]]
-			modal_body.add_theme_color_override("font_color", EcoTheme.ERROR_INK)
+## Passo de escolha: espécie errada treme a janela e explica em vermelho.
+func _choose_slope_species(index: int, species: String) -> bool:
+	var button: Button = planting.seed_button(species) if is_instance_valid(planting) else null
+	if not storm.choose_species(index, species):
+		if is_instance_valid(planting):
+			planting.show_error("Essa raiz não segura bem aqui.\nCova %d: %s.\n\nUmidade: ingá. Sol e seca: ipê.\nPedras: aroeira. Terra nua: embaúba." % [index + 1, StormTask.SLOPE_SOILS[index]])
 		if button != null: EcoTheme.flag_button(button, false, 1.0)
 		if is_instance_valid(modal): EcoTheme.shake(modal.get_child(1), 8.0, 0.35)
 		_chime(196)
 		_update_hud()
-		return
+		return false
 	if button != null: EcoTheme.flag_button(button, true, 0.6)
 	_chime(784)
-	super._close_modal()
-	_start_action("plant", StormTask.SLOPE_POINTS[index], _plant_pit.bind(index, species))
+	return true
 
 func _plant_pit(index: int, species: String) -> void:
 	if storm.plant(index, species) != "ok":
@@ -837,7 +822,7 @@ func _plant_pit(index: int, species: String) -> void:
 	_sync_storm_visuals()
 	_update_hud()
 	if storm.stage == StormTask.Stage.SLOPE:
-		_toast("A chuva rega a muda. " + storm.objective())
+		_toast("Muda firme na encosta. " + storm.objective())
 		return
 	award_health("encosta_firme")
 	_after_stage()

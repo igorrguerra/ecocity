@@ -233,7 +233,17 @@ func campaign() -> void:
 	await settle(scene)
 	check(scene.storm.stage == StormTask.Stage.SLOPE and gs.health_done.has("enxurrada_desviada"), "enxurrada desviada")
 	targets_ok(scene, "encosta")
-	Solution.solve_slope(scene)
+	# Encosta usa o minijogo de plantio: espécie errada treme e conta, sem gastar muda.
+	scene.player_position = StormTask.SLOPE_POINTS[0] + Vector2(0, 24)
+	scene.interaction_revision = -1
+	scene.interact()
+	check(scene.modal_kind == "planting" and is_instance_valid(scene.planting), "cova abre o minijogo de plantio")
+	scene.planting._pick("Aroeira")
+	check(scene.storm.slope_errors == 1 and scene.planting.step == PlantingMinigame.Step.CHOOSE, "espécie errada conta na nota e mantém a escolha aberta")
+	scene._close_modal()
+	await process_frame
+	check(not is_instance_valid(scene.modal) and not scene.field_action.holding, "Esc fecha o plantio e solta a pose")
+	check(Solution.solve_slope(scene), "as quatro covas são plantadas pelo minijogo")
 	await settle(scene)
 	check(scene.storm.stage == StormTask.Stage.BRIDGE and gs.health_done.has("encosta_firme") and scene.slope_firm >= 1.0, "encosta firme com raízes")
 	check(root.get_node("AudioManager").weather == "storm", "clímax em tempestade")
