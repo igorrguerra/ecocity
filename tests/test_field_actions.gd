@@ -274,7 +274,7 @@ func check_kinds() -> void:
 	sowing.hold("plant")
 	check(sowing.holding and sowing.frame().begins_with("kneel") and sowing.ground_item() == "" and sowing.held_item() == "", "hold('plant') fica ajoelhado sem desenhar muda no chão nem na mão")
 	var rest: String = FileAccess.get_file_as_string("res://scripts/exploration/restoration.gd")
-	for call in ['_start_action("sample", _bank_point(object.position.y), _open_sampler', '_start_action("valve", valve_wheel(), _close_valve)', '_start_action("filter", RestorationWorld.CISTERN', '_start_action("fill", object.position, _refill_can)']:
+	for call in ['_start_action("sample", _bank_point(object.position.y), _open_sampler', '_start_action("valve", object.position, _close_valve)', '_start_action("filter", RestorationWorld.CISTERN', '_start_action("fill", object.position, _refill_can)']:
 		check(rest.contains(call), "restoration usa o kind novo: " + call)
 	# Todas as combinações desenham sem erro de script (4 direções × 12 instantes + hold).
 	var node := Node2D.new()
