@@ -35,10 +35,28 @@ func setup(owner_world: Node2D, perch_points: Array[Vector2], flowers: Array[Vec
 	flower_spots = flowers
 	bunting = bunting_lines
 	rng.seed = 20261129
-	z_as_relative = false
-	# Acima de props e personagens (o céu); abaixo da HUD, que fica numa CanvasLayer.
-	z_index = 1900
+	_place_in_canvas()
 	_populate()
+
+## No jogo, a fauna é o céu: acima de props e personagens (z absoluto 1900) e abaixo da
+## HUD, que fica numa CanvasLayer. Como fundo (tela de título, prévia de capítulos) ela
+## divide o canvas com a interface: fica no z do próprio mundo e por último dentro dele,
+## então aparece sobre o cenário e por baixo do logo, do menu e das janelas.
+func _place_in_canvas() -> void:
+	if in_game():
+		z_as_relative = false
+		z_index = 1900
+	else:
+		z_as_relative = true
+		z_index = 0
+		# O cenário da prévia é movido para o fim do mundo no sinal `ready`; a fauna vai
+		# para depois dele em seguida.
+		move_to_front.call_deferred()
+
+## Verdadeiro na cena de exploração (o mundo pertence a uma cena com jogador).
+func in_game() -> bool:
+	var host := world.get_parent() if world != null else null
+	return host != null and "player_position" in host
 
 func set_band(value: int) -> void:
 	value = clampi(value, 0, 4)

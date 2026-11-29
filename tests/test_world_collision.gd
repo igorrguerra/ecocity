@@ -171,6 +171,7 @@ func scenery_checks(scene, world: VillageWorld) -> void:
 	# Fauna: existe, escala com a saúde e não redesenha o cenário estático.
 	var life: WildlifeLayer = world.wildlife
 	check(life != null and life.is_inside_tree(), "camada de pássaros e borboletas existe")
+	check(life.in_game() and not life.z_as_relative and life.z_index > scene.actors.z_index and life.z_index < 4096, "no jogo a fauna fica acima de props e personagens (a HUD é CanvasLayer)")
 	var draws := [0]
 	world.draw.connect(func() -> void: draws[0] += 1)
 	world.set_health(0)
