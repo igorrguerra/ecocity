@@ -203,6 +203,21 @@ func targets_ok(scene, label: String) -> void:
 	scene.player_position = keep
 	scene.interaction_revision = -1
 	check(own, "a interação mais próxima de cada alvo é o próprio alvo: " + label)
+	# Mapa (M): os mesmos alvos destacados, com ícone próprio e rótulos sem sobreposição.
+	var layout: Dictionary = scene.map_layout()
+	var highlighted: Array = layout.icons.filter(func(icon: Dictionary) -> bool: return icon.objective)
+	var same := highlighted.size() == targets.size()
+	for target in targets:
+		same = same and highlighted.filter(func(icon: Dictionary) -> bool: return icon.id == target.id and icon.icon == target.icon).size() == 1
+	var icons_ok: bool = layout.icons.all(func(icon: Dictionary) -> bool: return HudIcons.has_icon(icon.icon) and icon.icon != "flag")
+	var overlap := false
+	for i in layout.labels.size():
+		for j in range(i + 1, layout.labels.size()):
+			overlap = overlap or layout.labels[i].rect.intersects(layout.labels[j].rect)
+	check(same and icons_ok and not overlap, "mapa destaca os alvos da etapa com ícones próprios: " + label)
+	scene._open_map()
+	check(scene.modal_kind == "map", "mapa (M) abre: " + label)
+	scene._close_modal()
 
 func campaign() -> void:
 	var gs := root.get_node("GameState")

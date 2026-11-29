@@ -890,8 +890,8 @@ func _update_hud() -> void:
 
 func _hud_progress() -> Array:
 	match storm.stage:
-		StormTask.Stage.SHELTER: return [["flag", "%d/3 no abrigo" % storm.sheltered.size()]]
-		StormTask.Stage.ECOPOINT: return [["debris", "%d/6" % storm.oil_saved()], ["flag", "maré %d/3" % storm.trips]]
+		StormTask.Stage.SHELTER: return [["comunidade", "%d/3 no abrigo" % storm.sheltered.size()]]
+		StormTask.Stage.ECOPOINT: return [["debris", "%d/6" % storm.oil_saved()], ["tap", "maré %d/3" % storm.trips]]
 		StormTask.Stage.DRAINAGE: return [["tap", "testes: %d" % storm.drain_tests]]
 		StormTask.Stage.SLOPE: return [["garden", "%d/4" % storm.planted.size()]]
 		StormTask.Stage.BRIDGE: return [["bridge", "%d/%d" % [storm.nails, StormTask.NAILS]]]
@@ -930,8 +930,8 @@ func _objective_style(id: String) -> Dictionary:
 	if id.begins_with("barrel:"): return {"icon": "debris", "label": "Tambor", "anchor": Vector2(0, -26)}
 	if id.begins_with("pit:"): return {"icon": "garden", "label": "Cova", "anchor": Vector2(0, -10)}
 	match id:
-		"mural": return {"icon": "flag", "label": "Abrigo", "anchor": Vector2(0, -50)}
-		"platform": return {"icon": "flag", "label": "Plataforma", "anchor": Vector2(0, -36)}
+		"mural": return {"icon": "comunidade", "label": "Abrigo", "anchor": Vector2(0, -50)}
+		"platform": return {"icon": "planks", "label": "Plataforma", "anchor": Vector2(0, -36)}
 		"board": return {"icon": "tap", "label": "Drenagem", "anchor": Vector2(0, -28)}
 		"bridge": return {"icon": "bridge", "label": "Ponte"}
 		"repair": return {"icon": "tools", "label": "Reparo"}
