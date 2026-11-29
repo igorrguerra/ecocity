@@ -120,6 +120,8 @@ var villagers: Villagers
 func _ready() -> void:
 	AudioManager.follow_environment(self)
 	tree_exiting.connect(AudioManager.set_weather.bind("clear"))
+	# Sair da cena (menu, reinício) corta o trovão já: nada de voz/pendência no menu.
+	tree_exiting.connect(AudioManager.stop_thunder.bind(0.0))
 	AudioManager.play_music("clareira_firefly_night" if get_script().resource_path.ends_with("restoration.gd") else "vila_spring_morning")
 	AudioManager.set_calm(false)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
