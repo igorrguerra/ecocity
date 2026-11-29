@@ -24,7 +24,7 @@ O menu funciona por teclado (setas e Tab circulam pelos itens, Enter confirma, E
 | Esc | Cancelar uma ação, fechar uma tela, pausar ou pular uma cutscene |
 | F11 / Alt+Enter | Tela cheia / janela |
 
-Cada interação tem animação própria, coerente com o gesto: pegar tábuas, separar resíduos e enrolar a mangueira, estender a barreira na água, anotar na prancheta, martelar e serrar na bancada, girar o volante do registro, trocar o filtro da cisterna, cavar com o pé na pá, plantar a muda da espécie escolhida, regar, encher o regador na torneira e mergulhar o frasco de amostra (detalhes em [docs/animacao-personagens.md](docs/animacao-personagens.md)). O resultado é aplicado no final do gesto. Cancelar antes do fim mantém os objetos e materiais. Movimento e interações repetidas ficam bloqueados durante a ação.
+Cada interação tem animação própria, coerente com o gesto: pegar tábuas, separar resíduos e enrolar a mangueira, estender a barreira na água, anotar na prancheta, martelar e serrar na bancada, girar o volante do registro, trocar o filtro da cisterna, encher o regador na torneira e mergulhar o frasco de amostra (detalhes em [docs/animacao-personagens.md](docs/animacao-personagens.md)). O resultado é aplicado no final do gesto. Cancelar antes do fim mantém os objetos e materiais. Movimento e interações repetidas ficam bloqueados durante a ação.
 
 ## Missão 1: Um caminho sem cortes
 
@@ -35,10 +35,25 @@ Cada interação tem animação própria, coerente com o gesto: pegar tábuas, s
 5. No painel junto ao rio, compare custo, resistência e impacto nas árvores. Teste o carrinho antes de construir. Os trechos inferiores têm resistência insuficiente; o atalho pela mata corta árvores.
 6. O projeto seguro usa S–N e N–V, por nove tábuas. A construção só gasta materiais depois do teste aprovado.
 7. Atravesse a ponte e pegue o kit de mudas no viveiro.
-8. No canteiro, use E para **preparar a terra**, novamente para **plantar** e mais uma vez para **regar**.
+8. No canteiro, um E abre o **minijogo de plantio**: cavar a cova, plantar a muda e regar, tudo de uma vez (veja "Minijogo de plantio" abaixo).
 9. Siga com Lia para a clareira ou continue explorando a vila.
 
 A primeira fase salva mochila, materiais, inspeções, reparo, passagem e etapa do plantio. A pausa permite reiniciar a missão atual.
+
+### Minijogo de plantio
+
+Um E no canteiro abre uma janela de madeira (`scripts/ui/planting_minigame.gd`) com a terra vista de perto em pixel-art. Os passos aparecem numa fileira no topo (✓ quando prontos) e cada um leva poucos segundos (~10–15 s ao todo). Ninguém perde por errar:
+
+1. **Cavar:** a pá aparece. Aperte E ou clique várias vezes (ou segure) e a cova vai afundando, com terra voando para o monte ao lado, até a marca dourada "fundura certa". Cavar além da marca só faz a terra voltar um pouco para o lugar.
+2. **Plantar:** a muda (com torrão e raízes) balança devagar sobre a terra. Aperte E ou clique quando ela estiver em cima da cova (a guia e a moldura da cova ficam douradas), ou arraste com o mouse e solte sobre a cova. Fora do lugar, o jogo só pede para esperar. Depois, dois apertos cobrem e apertam a terra em volta.
+3. **Aguar:** segure E ou o clique. O regador inclina, a terra escurece e a barra **umidade** sobe. Soltar na faixa verde conclui. Se passar da faixa, a água escorre e a umidade baixa sozinha até a faixa.
+
+- **Missão 1:** o ipê do tutorial, com regador ilimitado. Ao concluir, acontece o mesmo de antes: `FirstTask.plant()`, a árvore no canteiro, "Primeiro ipê plantado" na Saúde de VerdeVale, as falas de Carlos e Lia e o save.
+- **Missão 2:** o passo 0 é a **escolha da muda**, na própria janela (botões com a arte da espécie). Escolha errada pinta o botão de vermelho, faz a janela tremer e mostra a explicação em vermelho, sem gastar muda. A muda desenhada é a da espécie escolhida (`WorldProps.seedling_texture`). Os passos usam as regras de antes: `recovery.prepare` ao cavar, `sow` ao plantar e `plant` ao regar (gasta 1 rega; estrelas e Saúde inalteradas). Com o **regador vazio**, o passo de aguar avisa e a janela fecha, deixando a muda plantada e não regada. A seta aponta a cisterna e, ao voltar com água, o minijogo abre direto no passo de aguar.
+- **Esc** fecha sem desfazer nada: o passo atingido fica salvo (Missão 1: `tutorial_plot` cavado/plantado; Missão 2: canteiro preparado/semeado) e o minijogo recomeça dali. Teclado (E/Espaço seguram, Enter aciona o botão em foco, Tab circula, Esc sai) e mouse funcionam, com foco preso na janela, em 1280×720 e 960×540.
+- **No mundo:** com a janela aberta, o personagem chega à beira do canteiro e fica ajoelhado, parado, virado para ele (`field_action.hold("plant")`, sem barra de progresso). A animação antiga em três gestos saiu. O canteiro do tutorial ganhou um desenho próprio (camada `TutorialPlot` em `exploration.gd`): terra fofa com um anel de pedrinhas onde cavar, depois a cova aberta, a muda plantada e, ao regar, terra escura com o ipê. A cruz marrom e bege que ficava no meio da terra sumiu.
+
+Testes: `tests/test_exploration.gd` (`planting_minigame_checks`) e `tests/test_restoration.gd` (escolha com erro, Esc depois de cavar, regador vazio e retomada). `tests/campaign_solution.gd` tem `solve_planting`, que resolve o minijogo pela API. As capturas antes/depois ficam em `docs/previews/plantio/` e saem de `tests/capture_plantio.gd` (rodar com `--position -10000,-10000 --audio-driver Dummy`, em 1280×720 e 960×540).
 
 ### Ruínas da ponte antiga
 
@@ -96,7 +111,7 @@ Os pescadores encontraram peixes mortos no córrego da clareira, e a água desce
 5. **Limpar.** Separar os seis depósitos de resíduos rende **31 trechos** de mangueira.
 6. **Reparar.** O filtro da cisterna consome dois trechos, sobrando 29.
 7. **Projetar a irrigação.** A rede tem **8 × 6** células e precisa alimentar quatro canteiros. Raízes e **solo contaminado** bloqueiam a passagem, pedras custam dois trechos e a pressão alcança **11 passos**. A rota mais barata (22 trechos) liga tudo, mas falha por pressão. A solução exige **dois troncos** e custa no mínimo **28**, o que deixa uma peça de folga. Depois de cada teste, os canteiros mostram a distância em passos.
-8. **Plantar.** Em cada canteiro: preparar, escolher a espécie certa para o solo, plantar e regar. O regador comporta duas regas e é reabastecido na cisterna. Um trovão anuncia a tempestade.
+8. **Plantar.** Em cada canteiro, um E abre o minijogo de plantio: escolher a espécie certa para o solo, cavar, plantar e regar. O regador comporta duas regas e é reabastecido na cisterna; vazio, o minijogo para antes de regar. Um trovão anuncia a tempestade.
 9. **Temporal (cutscene).** O céu escurece, a chuva cai, as barreiras seguram o óleo, o córrego volta a correr limpo e os canteiros florescem. Carlos anuncia a retirada dos tambores e um ecoponto na vila.
 
 | Espécie | Característica do canteiro no jogo |

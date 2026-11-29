@@ -75,6 +75,10 @@ var interaction_revision := -1
 var interaction_options: Array = []
 var field_action := FieldAction.new()
 var tutorial_plot := 0
+## Minijogo de plantio aberto (janela de madeira em `modal`, kind "planting").
+var planting: PlantingMinigame
+## Canteiro do tutorial (Missão 1) desenhado por cima do chão da vila.
+var plot_layer: Node2D
 var action_locked := false
 var handoff_active := false
 var handoff_time := 0.0
@@ -391,7 +395,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func _interaction_candidates() -> Array:
-	var options: Array = [{"id": "lia", "position": lia_position, "label": "Conversar com Lia"}, {"id": "board", "position": BOARD_POSITION, "label": "Examinar painel da passagem"}, {"id": "nursery", "position": NURSERY_POSITION, "label": "Abrir armário do viveiro"}, {"id": "plant", "position": PLANT_POSITION, "label": ["Preparar terra", "Plantar ipê", "Regar muda"][mini(tutorial_plot, 2)] if task.stage == FirstTask.Stage.PLANT else "Examinar canteiro"}]
+	var options: Array = [{"id": "lia", "position": lia_position, "label": "Conversar com Lia"}, {"id": "board", "position": BOARD_POSITION, "label": "Examinar painel da passagem"}, {"id": "nursery", "position": NURSERY_POSITION, "label": "Abrir armário do viveiro"}, {"id": "plant", "position": PLANT_POSITION, "label": ("Regar muda" if tutorial_plot >= 2 else "Plantar ipê") if task.stage == FirstTask.Stage.PLANT else "Examinar canteiro"}]
 	if task.stage == FirstTask.Stage.INSPECT:
 		if not task.inspected.has("bank"): options.append({"id": "bank", "position": VillageWorld.HEAD_INSPECT_POINT, "label": "Inspecionar cabeceira da ponte"})
 		if not task.inspected.has("support"): options.append({"id": "support", "position": VillageWorld.SUPPORT_INSPECT_POINT, "label": "Inspecionar apoio antigo"})
@@ -563,25 +567,124 @@ func interact() -> void:
 	elif id == "plant":
 		if task.stage != FirstTask.Stage.PLANT:
 			_toast("Pegue o kit de mudas no viveiro primeiro." if not task.has_seed_kit else "O ipê já está plantado.")
-		elif tutorial_plot == 0:
-			_start_action("dig", PLANT_POSITION, _prepare_tutorial_plot)
-		elif tutorial_plot == 1:
-			_start_action("plant", PLANT_POSITION, _sow_tutorial_plot)
 		else:
-			_start_action("water", PLANT_POSITION, _finish_tutorial_plot)
+			_open_tutorial_planting()
+
+# --- Plantio: minijogo (scripts/ui/planting_minigame.gd) -------------------------------
+## Um E no canteiro do tutorial abre o minijogo no passo em que o canteiro parou
+## (cavar, plantar ou regar). Cada passo concluído já fica salvo (tutorial_plot).
+func _open_tutorial_planting() -> void:
+	if is_instance_valid(modal) or task.stage != FirstTask.Stage.PLANT:
+		return
+	var game := _open_planting_window("Plantio do ipê", {"species": FieldAction.DEFAULT_SPECIES, "start": ["dig", "plant", "water"][clampi(tutorial_plot, 0, 2)]}, PLANT_POSITION)
+	game.dug.connect(_prepare_tutorial_plot)
+	game.planted.connect(func(_species: String) -> void: _sow_tutorial_plot())
+	game.finished.connect(func() -> void:
+		_close_planting()
+		_finish_tutorial_plot())
+	game.cancelled.connect(func(_step: int) -> void:
+		_close_planting()
+		_toast(_planting_paused_text()))
+
+## Janela de madeira com o minijogo; o personagem fica ajoelhado, parado, junto ao canteiro.
+func _open_planting_window(title: String, config: Dictionary, target: Vector2) -> PlantingMinigame:
+	var window := EcoTheme.wood_window(hud, title, 640)
+	modal = window.root
+	modal_kind = "planting"
+	modal_column = window.column
+	modal_body = null
+	planting = PlantingMinigame.new().setup(config)
+	window.column.add_child(planting)
+	planting.dug.connect(_chime.bind(520.0))
+	planting.planted.connect(func(_species: String) -> void: _chime(660.0))
+	planting.watered.connect(_chime.bind(780.0))
+	AudioManager.set_calm(true)
+	_hold_planting_pose(true, target, str(config.get("species", FieldAction.DEFAULT_SPECIES)))
+	return planting
+
+func _planting_paused_text() -> String:
+	return "Plantio pausado. O canteiro guarda o que você já fez: use E para continuar."
+
+func _close_planting() -> void:
+	planting = null
+	_hold_planting_pose(false, Vector2.ZERO)
+	if modal_kind == "planting":
+		_close_modal()
+
+## Pose do plantio enquanto a janela está aberta: ajoelhado junto ao canteiro, virado
+## para ele, sem barra de progresso (field_action.hold) e sem passos.
+func _hold_planting_pose(on: bool, target: Vector2, species := "") -> void:
+	if not on:
+		if field_action.holding:
+			field_action.release()
+		player_visual.queue_redraw()
+		return
+	# Chega o mais perto possível do canteiro, na linha entre o jogador e o alvo.
+	for i in range(1, 21):
+		var spot := target.lerp(player_position, i / 20.0).round()
+		if can_stand(spot):
+			player_position = spot
+			break
+	var toward := target - player_position
+	facing = Vector2(signf(toward.x), 0) if absf(toward.x) > absf(toward.y) else Vector2(0, signf(toward.y) if toward.y != 0 else 1.0)
+	field_action.actor = player_position
+	field_action.hold("plant", target)
+	if species != "":
+		field_action.species = species
+	action_locked = true
+	_sync_visuals()
+	player_visual.queue_redraw()
 
 func _prepare_tutorial_plot() -> void:
 	tutorial_plot = 1
-	_toast("Solo preparado. Use E novamente para plantar o ipê.")
 	_update_hud()
+	_sync_plot()
 
 func _sow_tutorial_plot() -> void:
 	tutorial_plot = 2
-	_toast("Muda plantada. Regue com E para firmar a terra nas raízes.")
 	_update_hud()
+	_sync_plot()
+
+func _sync_plot() -> void:
+	if is_instance_valid(plot_layer):
+		plot_layer.queue_redraw()
+
+## Canteiro do tutorial por cima do chão da vila: terra fofa com um anel de pedrinhas
+## onde cavar, depois a cova aberta, a muda plantada e, ao regar, a terra escura.
+func _draw_tutorial_plot() -> void:
+	var c := plot_layer
+	var bed := Rect2(1318, 614, 68, 60)
+	var wet := world.planted
+	c.draw_rect(bed, Color("6a5139") if wet else Color("8a6b4d"))
+	for row in range(int(bed.position.y) + 7, int(bed.end.y) - 3, 9):
+		c.draw_rect(Rect2(bed.position.x + 4, row, bed.size.x - 8, 1), Color("5c4532") if wet else Color("7a5d42"))
+		for x in range(int(bed.position.x) + 6 + (row % 7), int(bed.end.x) - 4, 13):
+			c.draw_rect(Rect2(x, row - 2, 2, 1), Color("7d6047") if wet else Color("a07f5c"))
+	var hole := PLANT_POSITION
+	if wet:
+		# Terra molhada em volta do pé do ipê, com uma pocinha que brilha.
+		c.draw_rect(Rect2(hole + Vector2(-16, -5), Vector2(32, 10)), Color("4e3a29"))
+		c.draw_rect(Rect2(hole + Vector2(-11, -7), Vector2(22, 14)), Color("4e3a29"))
+		c.draw_rect(Rect2(hole + Vector2(6, 2), Vector2(5, 1)), Color(0.72, 0.88, 0.92, 0.7))
+		return
+	match tutorial_plot:
+		0:
+			for k in 6:
+				var angle := TAU * k / 6.0
+				c.draw_rect(Rect2((hole + Vector2(cos(angle) * 9.0, sin(angle) * 4.0) - Vector2(1, 1)).round(), Vector2(2, 2)), Color("c8b48e"))
+		1:
+			c.draw_rect(Rect2(hole + Vector2(-7, -3), Vector2(14, 6)), Color("3f2c1d"))
+			c.draw_rect(Rect2(hole + Vector2(-5, -1), Vector2(10, 3)), Color("2c1f15"))
+			c.draw_rect(Rect2(hole + Vector2(9, -4), Vector2(10, 5)), Color("9a7652"))
+			c.draw_rect(Rect2(hole + Vector2(11, -6), Vector2(6, 2)), Color("a88663"))
+		_:
+			c.draw_rect(Rect2(hole + Vector2(-8, -2), Vector2(16, 5)), Color("9a7652"))
+			c.draw_rect(Rect2(hole + Vector2(-6, -3), Vector2(12, 1)), Color("a88663"))
+			WorldProps.draw_seedling(c, FieldAction.DEFAULT_SPECIES, "sown", 0.0, 0, hole + Vector2(0, 1))
 
 func _finish_tutorial_plot() -> void:
 	if not task.plant(): return
+	_sync_plot()
 	_chime(880.0)
 	world.planted = true
 	_rebuild_props()
@@ -778,7 +881,7 @@ func _phase_hint() -> String:
 		FirstTask.Stage.COLLECT: return "Abra o mapa com M e recolha as seis pilhas de tábuas. Atenda aos marcadores perto da praça, da oficina, da associação, da trilha, do pomar e da margem."
 		FirstTask.Stage.REPAIR: return "A oficina comunitária fica ao norte da praça, com portão duplo cinza. Pressione E no portão para entrar, use E na bancada para recuperar as ferramentas com 2 tábuas e saia pelo capacho da porta."
 		FirstTask.Stage.PLAN: return "No painel do rio, ligue a vila ao ponto do alto e esse ponto ao viveiro. São os dois trechos de cima. Selecione, teste o carrinho e escolha Construir passagem."
-		FirstTask.Stage.PLANT: return "No canteiro ao sul do viveiro, use E três vezes, aguardando cada gesto terminar. Primeiro prepare a terra, depois plante e regue."
+		FirstTask.Stage.PLANT: return "No canteiro ao sul do viveiro, aperte E. Cave a cova com a pá até a marca, solte a muda quando ela estiver em cima da cova, aperte a terra e regue até a faixa verde."
 		FirstTask.Stage.COMPLETE: return "Fale com Lia na praça para seguir à Clareira das Águas."
 		_: return _lia_hint()
 
@@ -1234,6 +1337,10 @@ func _show_modal(title: String, body: String, actions: Array, kind: String) -> v
 
 ## Fecha o modal na hora (estado) e deixa a moldura sumir em cerca de 0,15 s.
 func _close_modal() -> void:
+	# Fechar o plantio por fora equivale a Esc no minijogo (o progresso do canteiro fica).
+	if modal_kind == "planting" and is_instance_valid(planting) and not planting.done:
+		planting.escape()
+		return
 	AudioManager.set_calm(not dialogue.is_empty())
 	if is_instance_valid(modal):
 		var closing := modal
@@ -1287,7 +1394,7 @@ func _draw_actors() -> void:
 	elif task.stage == FirstTask.Stage.REACH_NURSERY:
 		_marker(NURSERY_POSITION + Vector2(0, -16), "Kit de mudas")
 	elif task.stage == FirstTask.Stage.PLANT:
-		_marker(PLANT_POSITION + Vector2(0, -16), ["Preparar", "Plantar", "Regar"][mini(tutorial_plot, 2)])
+		_marker(PLANT_POSITION + Vector2(0, -16), "Regar" if tutorial_plot >= 2 else "Plantar")
 	# O aviso "E" acima do jogador agora é o balão de interação do HUD (GameHud).
 
 func _marker(point: Vector2, text: String, target_id: String = "") -> void:
@@ -1351,6 +1458,12 @@ func _exit_tree() -> void:
 		notification.stop()
 
 func _build_visuals() -> void:
+	if not world is RestorationWorld:
+		plot_layer = Node2D.new()
+		plot_layer.name = "TutorialPlot"
+		plot_layer.z_index = -1999
+		plot_layer.draw.connect(_draw_tutorial_plot)
+		add_child(plot_layer)
 	prop_layer = Node2D.new()
 	add_child(prop_layer)
 	_rebuild_props()
