@@ -26,6 +26,10 @@ var daytime := true
 var birds_allowed := false
 var bird_wait := 4.0
 var bird_gain := 0.0
+## Nível do canto (0–1) lido do mundo atual a cada quadro (só um índice de array).
+var bird_level := 0.0
+var bird_clock := 0.0
+const BIRD_MAX_GAIN := 0.18
 var bird_events := 0
 var step_events := 0
 var last_surface := ""
@@ -81,6 +85,7 @@ func follow(scene: Node) -> void:
 	daytime = true
 	bird_wait = rng.randf_range(3.0, 7.0)
 	spatial_clock = 0.0
+	bird_clock = 0.0
 	if not scene.tree_exiting.is_connected(release.bind(host_id)):
 		scene.tree_exiting.connect(release.bind(host_id))
 	set_process(true)
@@ -100,7 +105,16 @@ func _process(delta: float) -> void:
 	var ambience: bool = effects and manager.ambience_volume > 0.0
 	var outdoors: bool = scene != null and not scene.inside_workshop
 	var light: bool = daytime and (scene == null or scene.tint.color.get_luminance() > 0.6)
-	birds_allowed = outdoors and light and manager.rain_target == 0.0 and manager.rain_amount == 0.0 and ambience
+	# Nível do canto (0–1) vem do mundo: Saúde da vila, recuperação da clareira, zero na chuva.
+	# Relido a cada 0,25 s: nada de custo por quadro.
+	bird_clock -= delta
+	if not outdoors:
+		bird_level = 0.0
+		bird_clock = 0.0
+	elif bird_clock <= 0.0:
+		bird_clock = 0.25
+		bird_level = birdsong_for(scene)
+	birds_allowed = outdoors and light and manager.rain_target == 0.0 and manager.rain_amount == 0.0 and ambience and bird_level > 0.0
 	if birds_allowed:
 		_prepare_bird()
 		bird_wait -= delta
@@ -108,7 +122,7 @@ func _process(delta: float) -> void:
 			_play_bird()
 	else:
 		bird_wait = maxf(bird_wait, 3.0)
-	bird_gain = move_toward(bird_gain, 0.18 if birds_allowed else 0.0, delta * 1.2)
+	bird_gain = move_toward(bird_gain, BIRD_MAX_GAIN * lerpf(0.6, 1.0, bird_level) if birds_allowed else 0.0, delta * 1.2)
 	if not ambience: bird_gain = 0.0
 	bird_player.volume_linear = bird_gain
 	if bird_gain == 0.0: bird_player.stop()
@@ -145,6 +159,8 @@ func _process(delta: float) -> void:
 		var surface := last_surface
 		if allowed and int(floor(scene.walk_time * 4.0)) > last_contact:
 			surface = surface_at(scene.world, scene.player_position, scene.inside_workshop)
+			if not scene.inside_workshop:
+				surface = wet_surface(surface, ground_wet(scene), on_puddle(scene, scene.player_position))
 		update_steps(scene.walk_time, allowed, surface)
 	if not effects:
 		for player in step_players: player.stop()
@@ -161,22 +177,65 @@ func _prepare_bird() -> void:
 func _play_bird() -> void:
 	if bird_pool.size() != BIRD_POOL_SIZE: return
 	var started := Time.get_ticks_usec()
-	var index := rng.randi_range(0, BIRD_POOL_SIZE - 1 if last_bird < 0 else BIRD_POOL_SIZE - 2)
-	if last_bird >= 0 and index >= last_bird: index += 1
+	# Vila pobre: poucas espécies; vila viva: as quatro (o pool guarda a espécie em i % 4).
+	var choices := bird_choices(bird_level)
+	if last_bird >= 0 and choices.size() > 1: choices.erase(last_bird)
+	var index: int = choices[rng.randi() % choices.size()]
 	last_bird = index
 	bird_player.stream = bird_pool[index]
 	bird_player.pitch_scale = rng.randf_range(0.96, 1.04)
 	bird_panner.pan = rng.randf_range(-0.8, 0.8)
 	bird_player.play()
 	bird_events += 1
-	bird_wait = rng.randf_range(5.0, 14.0)
+	var interval := bird_interval(bird_level)
+	bird_wait = rng.randf_range(interval.x, interval.y)
 	bird_play_usec += Time.get_ticks_usec() - started
+
+## Espera entre cantos (mín., máx. em s) para um nível 0–1. Nível 0: nenhum canto.
+## 0,35 (vila em alerta) ≈ 11–30 s; 1,0 (VerdeVale modelo) 2,5–7 s.
+static func bird_interval(level: float) -> Vector2:
+	if level <= 0.0: return Vector2(INF, INF)
+	var rate := 0.25 + 1.75 * level * level
+	return Vector2(5.0, 14.0) / rate
+
+## Cantos por minuto esperados para um nível (média do intervalo). Zero sem canto.
+static func bird_rate(level: float) -> float:
+	if level <= 0.0: return 0.0
+	var interval := bird_interval(level)
+	return 60.0 / ((interval.x + interval.y) * 0.5)
+
+## Índices do pool permitidos: 1 espécie em nível baixo até as 4 com a vila viva.
+static func bird_choices(level: float) -> Array:
+	var species := clampi(1 + int(round(clampf(level, 0.0, 1.0) * 3.0)), 1, 4)
+	var choices: Array = []
+	for i in BIRD_POOL_SIZE:
+		if i % 4 < species: choices.append(i)
+	return choices
+
+## Nível do canto para a cena atual. Vila: birdsong_level() do mundo (Saúde; a
+## StormWorld zera na chuva). Clareira: acompanha a recuperação (etapa da missão),
+## nunca abaixo do nível que a Saúde da vila daria.
+static func birdsong_for(scene: Node) -> float:
+	if scene == null: return 0.0
+	var world: Node = scene.world
+	if world == null or not world.has_method("birdsong_level"): return 0.0
+	if world is RestorationWorld:
+		var progress := 0.0
+		if "recovery" in scene and scene.recovery != null:
+			progress = float(scene.recovery.stage) / float(RestorationTask.Stage.COMPLETE)
+		var state := scene.get_node_or_null("/root/GameState")
+		var health := 0.0
+		if state != null:
+			health = [0.35, 0.5, 0.65, 0.82, 1.0][VillageWorld.health_band_of(int(state.call("health_percent")))]
+		return maxf(lerpf(0.15, 1.0, progress), health * 0.8)
+	return clampf(float(world.birdsong_level()), 0.0, 1.0)
 
 func update_steps(walk_clock: float, allowed: bool, surface: String) -> void:
 	# Quadros 0 e 2: dois contatos por ciclo de quatro quadros a walk_time * 8.
 	var contact := int(floor(walk_clock * 4.0))
 	if allowed and contact > last_contact:
 		var variant := rng.randi_range(0, 3)
+		if not surface in Synth.STEP_SURFACES: surface = "grass" # Cache limitado às superfícies conhecidas.
 		var key := "%s:%d" % [surface, variant]
 		if not step_cache.has(key): step_cache[key] = Synth.wav(Synth.step(surface, rng))
 		var player := step_players[step_events % 2]
@@ -243,6 +302,35 @@ static func surface_at(world: Node, point: Vector2, indoors := false) -> String:
 	for rect: Rect2 in trails:
 		if rect.has_point(point): return "dirt"
 	return "grass"
+
+## Chão molhado: com chuva, grama/terra/areia viram variantes encharcadas e qualquer
+## chão (menos madeira e água) sobre uma poça visível vira "puddle". Sem chuva, nada muda.
+static func wet_surface(surface: String, wet: bool, puddle := false) -> String:
+	if not wet or surface == "wood" or surface == "water": return surface
+	if puddle: return "puddle"
+	match surface:
+		"grass": return "wet_grass"
+		"dirt": return "mud"
+		"sand": return "wet_sand"
+	return surface
+
+## Está chovendo agora: chuva pedida/tocando no AudioManager ou a RainLayer da cena ativa.
+func ground_wet(scene: Node) -> bool:
+	if manager.rain_target > 0.0 or manager.rain_amount > 0.0: return true
+	return scene != null and "weather" in scene and scene.weather != null and scene.weather.raining
+
+## O ponto está numa poça visível (RainLayer: puddle_spots e puddle_fill)?
+static func on_puddle(scene: Node, point: Vector2) -> bool:
+	if scene == null or not "weather" in scene or scene.weather == null: return false
+	var layer: Node = scene.weather
+	if layer.wetness <= 0.0: return false
+	for spot: Dictionary in layer.puddle_spots:
+		var offset: Vector2 = point - spot.center
+		var half: Vector2 = spot.size * 0.5 + Vector2(4, 3) # Pés têm largura: pequena folga.
+		if absf(offset.x) > half.x or absf(offset.y) > half.y: continue
+		if layer.puddle_fill(spot) >= 0.5 and pow(offset.x / half.x, 2.0) + pow(offset.y / half.y, 2.0) <= 1.0:
+			return true
+	return false
 
 func shutdown() -> void:
 	bird_player.stop()

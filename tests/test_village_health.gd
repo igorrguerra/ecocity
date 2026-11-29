@@ -7,6 +7,7 @@ func _init() -> void:
 func run() -> void:
 	logic()
 	await village()
+	await story_lines()
 	print("SAÚDE DE VERDEVALE: %d falha(s)" % failures)
 	quit(failures)
 
@@ -110,9 +111,69 @@ func village() -> void:
 	check(not clearing.can_stand(Villagers_position(clearing)) and near_reachable(clearing, Villagers_position(clearing)), "Seu Bento acessível na clareira")
 	talk(clearing, "bento")
 	check(clearing.dialogue.is_empty() and not gs.health_done.has("peixes_bento"), "na investigação Seu Bento dá uma pista, sem conquista")
+	# Canto dos pássaros na clareira acompanha a recuperação (e não cai abaixo da Saúde).
+	var env = root.get_node("AudioManager").environment
+	var start_level: float = env.birdsong_for(clearing)
+	var stage: int = clearing.recovery.stage
+	clearing.recovery.stage = RestorationTask.Stage.COMPLETE
+	var end_level: float = env.birdsong_for(clearing)
+	clearing.recovery.stage = stage
+	check(start_level > 0.0 and start_level < end_level and is_equal_approx(end_level, 1.0), "canto na clareira cresce com a recuperação (%.2f → %.2f)" % [start_level, end_level])
 	clearing.queue_free()
 	await process_frame
 	gs._apply_save({})
+
+## Falas acompanham a campanha: Cap. 2 pendente (clareira), Cap. 3 pendente (temporal)
+## e Cap. 3 concluído (pós-festa). Só falas: as tarefas e conquistas não mudam.
+func story_lines() -> void:
+	var gs := root.get_node("GameState")
+	var cases := [
+		["cap2_pendente", {"exploration_completed": true}, 1],
+		["cap3_pendente", {"exploration_completed": true, "restoration_completed": true}, 2],
+		["cap3_concluido", {"exploration_completed": true, "restoration_completed": true, "storm_completed": true}, 3],
+	]
+	for entry in cases:
+		var label: String = entry[0]
+		gs._apply_save(entry[1])
+		var scene = load("res://scenes/exploration.tscn").instantiate()
+		scene.persist_progress = false
+		root.add_child(scene)
+		await process_frame
+		check(scene.villagers.story_phase() == entry[2], label + ": fase da história")
+		var carlos := said(scene, "carlos")
+		scene._close_modal()
+		var done_before: Array = gs.health_done.duplicate()
+		gs.villager_progress = {"tiago": {"done": true}, "cida": {"done": true}, "bento": {"done": true}}
+		var tiago := said(scene, "tiago")
+		var cida := said(scene, "cida")
+		var bento := said(scene, "bento")
+		gs.villager_progress = {}
+		var cida_kit := said(scene, "cida")
+		check(gs.health_done == done_before, label + ": conversar não muda conquistas")
+		match label:
+			"cap2_pendente":
+				check(carlos.contains("Clareira") and not carlos.contains("temporal"), label + ": Carlos aponta a Clareira das Águas")
+				check(not (tiago + cida + bento + cida_kit).contains("Grande Chuva") and not (tiago + cida + bento).contains("temporal"), label + ": moradores ainda não falam do temporal")
+			"cap3_pendente":
+				check(carlos.contains("temporal") and carlos.contains("Capítulo 3") and not carlos.contains("Clareira"), label + ": Carlos avisa do temporal e convida para o Capítulo 3")
+				check(tiago.contains("temporal") and cida.contains("chuva forte") and bento.contains("céu") and cida_kit.contains("temporal"), label + ": Tiago, Dona Cida e Seu Bento comentam o temporal que vem")
+			"cap3_concluido":
+				check(carlos.contains("Grande Chuva") and not carlos.contains("Clareira") and not carlos.contains("temporal forte"), label + ": Carlos fala da festa depois da Grande Chuva")
+				check(tiago.contains("Grande Chuva") and cida.contains("Grande Chuva") and bento.contains("Grande Chuva") and cida_kit.contains("Grande Chuva"), label + ": moradores lembram da Grande Chuva vencida")
+		scene.queue_free()
+		await process_frame
+	gs._apply_save({})
+
+## Texto de todas as páginas da conversa com um morador; depois encerra o diálogo.
+func said(scene, id: String) -> String:
+	scene.villagers.interact({"id": "npc:" + id, "position": scene.villagers.present()[id].position})
+	var text := ""
+	for entry in scene.dialogue: text += str(entry.text) + "\n"
+	var guard := 0
+	while not scene.dialogue.is_empty() and guard < 20:
+		scene._advance_dialogue()
+		guard += 1
+	return text
 
 func Villagers_position(scene) -> Vector2:
 	return scene.villagers.present()["bento"].position

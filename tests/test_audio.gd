@@ -369,6 +369,8 @@ func test_nature() -> void:
 	check(env.surface_at(scene.world, Vector2(980, 724)) == "wood", "deque tem prioridade sobre água")
 	var bank: float = scene.world.river_shape.span_at(650).x
 	check(env.surface_at(scene.world, Vector2(bank - 10, 650)) == "sand" and env.surface_at(scene.world, Vector2(bank + 1, 650)) == "water", "contorno da água distingue areia e água rasa")
+	await test_wet_steps(scene, env)
+	test_birdsong_density(scene, env)
 	var events: int = env.step_events
 	env.last_contact = 0
 	for clock in [0.1, 0.24, 0.25, 0.375, 0.5]: env.update_steps(clock, true, "grass")
@@ -446,7 +448,81 @@ func test_nature() -> void:
 	await process_frame
 	env._process(2.0)
 	check(not env.birds_allowed and not env.is_processing() and not env.bird_player.playing, "sem cena de exploração (menu), ambiente fica inativo")
-	check(env.step_cache.size() <= 20, "cache de passos tem limite de cinco superfícies por quatro variantes")
+	var synth = load("res://scripts/autoload/nature_synth.gd")
+	check(env.step_cache.size() <= synth.STEP_SURFACES.size() * 4, "cache de passos limitado às %d superfícies (secas e molhadas) por quatro variantes" % synth.STEP_SURFACES.size())
+
+## Passo de verdade pelo _process: anda um contato e devolve a superfície tocada.
+func step_surface(scene: Node, env: Node, point: Vector2) -> String:
+	scene.player_position = point
+	scene.walking = true
+	scene.walk_time = maxf(scene.walk_time, env.last_contact / 4.0) + 1.0 # Garante um contato novo.
+	env._process(0.016)
+	scene.walking = false
+	return env.last_surface
+
+func test_wet_steps(scene: Node, env: Node) -> void:
+	var grass := Vector2(500, 650)
+	var trail := Vector2(440, 540)
+	manager.set_weather("clear", 0.0, 0.0)
+	check(not env.ground_wet(scene) and step_surface(scene, env, grass) == "grass" and step_surface(scene, env, trail) == "dirt", "sem chuva os passos continuam secos (grama e terra)")
+	check(env.wet_surface("grass", false) == "grass" and env.wet_surface("dirt", false, true) == "dirt", "sem chuva nem poça muda o passo")
+	check(env.wet_surface("grass", true) == "wet_grass" and env.wet_surface("dirt", true) == "mud" and env.wet_surface("sand", true) == "wet_sand", "com chuva grama, terra e areia viram variantes molhadas")
+	check(env.wet_surface("wood", true, true) == "wood" and env.wet_surface("water", true, true) == "water", "madeira continua madeira e água continua água na chuva")
+	manager.set_rain(true)
+	check(env.ground_wet(scene) and step_surface(scene, env, grass) == "wet_grass" and step_surface(scene, env, trail) == "mud", "durante a chuva os passos na grama e na trilha soam molhados")
+	check(step_surface(scene, env, Vector2(1040, 544)) == "wood", "ponte segue com passo de madeira na chuva")
+	# Poça visível da RainLayer (trilhas encharcadas): splash curto.
+	var spots: Array = scene.weather.puddle_spots
+	check(not spots.is_empty(), "a chuva tem poças nas trilhas")
+	if not spots.is_empty():
+		var wetness: float = scene.weather.wetness
+		scene.weather.wetness = 0.0
+		check(not env.on_puddle(scene, spots[0].center), "poça ainda vazia não chapinha")
+		scene.weather.wetness = 1.0
+		check(env.on_puddle(scene, spots[0].center) and step_surface(scene, env, spots[0].center) == "puddle", "pisar numa poça cheia vira splash de poça")
+		scene.weather.wetness = wetness
+	for surface in ["wet_grass", "mud", "wet_sand", "puddle"]:
+		var frames: PackedVector2Array = load("res://scripts/autoload/nature_synth.gd").step(surface, RandomNumberGenerator.new())
+		var peak := 0.0
+		for frame in frames: peak = maxf(peak, absf(frame.x))
+		check(peak > 0.02 and peak < 1.0 and frames[0].length() < 0.001 and frames[frames.size() - 1].length() < 0.001, "%s: sintetizado audível, sem clipe e com bordas zeradas" % surface)
+	var cached: int = env.step_cache.size()
+	for i in 20: env.update_steps(scene.walk_time + i + 1.0, true, "mud")
+	check(env.step_cache.size() <= cached + 4, "passos molhados reaproveitam o cache (no máximo quatro variantes novas)")
+	manager.set_weather("clear", 0.0, 0.0)
+	check(not env.ground_wet(scene) and step_surface(scene, env, grass) == "grass", "a chuva passou: passos voltam ao seco")
+	scene.player_position = Vector2(900, 650)
+	await process_frame
+
+func test_birdsong_density(scene: Node, env: Node) -> void:
+	var levels := [0.35, 0.5, 0.65, 0.82, 1.0]
+	var growing := true
+	var varied := true
+	for i in range(1, levels.size()):
+		growing = growing and env.bird_rate(levels[i]) > env.bird_rate(levels[i - 1])
+		varied = varied and env.bird_choices(levels[i]).size() >= env.bird_choices(levels[i - 1]).size()
+	check(growing, "taxa de cantos cresce com birdsong_level (%.1f → %.1f por minuto)" % [env.bird_rate(0.35), env.bird_rate(1.0)])
+	check(env.bird_rate(1.0) >= env.bird_rate(0.35) * 3.0, "vila 100%% canta bem mais que vila em alerta")
+	check(varied and env.bird_choices(0.35).size() < env.bird_choices(1.0).size() and env.bird_choices(1.0).size() == env.BIRD_POOL_SIZE, "vila viva tem cantos mais variados (todas as espécies do pool)")
+	check(env.bird_rate(0.0) == 0.0, "nível zero: nenhum canto")
+	check(is_equal_approx(env.birdsong_for(scene), scene.world.birdsong_level()), "o áudio usa birdsong_level() do mundo atual")
+	var original: int = scene.world.health_band
+	scene.world.health_band = 0
+	env.bird_clock = 0.0
+	env._process(0.01)
+	var low: float = env.bird_level
+	scene.world.health_band = 4
+	env.bird_clock = 0.0
+	env._process(0.01)
+	check(low < env.bird_level and is_equal_approx(env.bird_level, 1.0), "nível do canto acompanha a faixa da Saúde (%.2f → %.2f)" % [low, env.bird_level])
+	scene.world.health_band = original
+	manager.set_rain(true)
+	env.bird_clock = 0.0
+	env.bird_wait = 0.0
+	env.bird_player.stop()
+	env._process(0.01)
+	check(not env.birds_allowed and not env.bird_player.playing, "na chuva nenhum canto")
+	manager.set_weather("clear", 0.0, 0.0)
 
 ## Assenta os ganhos do ambiente em `point` simulando `seconds` a 60 quadros/s.
 func settle_water(scene: Node, env: Node, point: Vector2, seconds := 2.0) -> void:
