@@ -115,10 +115,7 @@ func run() -> void:
 	check(scene.task.has_seed_kit, "interação com viveiro entrega segundo item")
 	var game_state := root.get_node("GameState")
 	var old_completed: bool = game_state.exploration_completed
-	scene.player_position = Vector2(1352, 708)
-	for i in range(3):
-		scene.interact()
-		scene.field_action.advance(3)
+	await planting_minigame_checks(scene)
 	check(scene.task.stage == FirstTask.Stage.COMPLETE and scene.world.planted, "plantio muda cenário e conclui missão")
 	check(scene.dialogue_portrait.texture == CharacterArt.portrait("carlos", "happy"), "conclusão comemora com Carlos")
 	scene._advance_dialogue()
@@ -481,3 +478,64 @@ func modal_focus_checks(scene) -> void:
 	check(only.has_focus(), "Shift+Tab no diário fica no único botão")
 	scene._close_modal()
 	await create_timer(0.3).timeout
+
+## Missão 1: um E no canteiro abre o minijogo de plantio (cavar, plantar, aguar).
+## Cada passo salva tutorial_plot; Esc fecha guardando o passo; o fim aplica o plantio.
+func planting_minigame_checks(scene) -> void:
+	var plot: Node2D = scene.plot_layer
+	check(plot != null and plot.z_index > scene.world.z_index, "canteiro do tutorial desenhado por cima do chão (sem a cruz antiga)")
+	scene.player_position = Vector2(1352, 708)
+	check(scene.nearest_interaction().get("label", "") == "Plantar ipê", "canteiro oferece Plantar ipê")
+	scene.interact()
+	var game: PlantingMinigame = scene.planting
+	check(scene.modal_kind == "planting" and game != null and game.step == PlantingMinigame.Step.DIG and game.plan.size() == 3, "um E abre o minijogo no passo de cavar")
+	check(scene.field_action.holding and scene.field_action.kind == "plant" and scene.player_position.y < 708, "personagem ajoelha parado junto ao canteiro, sem barra de progresso")
+	await process_frame
+	check(is_instance_valid(game.action_button) and game.action_button.has_focus(), "foco no botão de ação dentro da janela")
+	game.advance(0.05)
+	for i in 3:
+		game.press()
+		game.release()
+	check(scene.tutorial_plot == 0 and game.depth > 0.5 and game.depth < 1.0, "três pazadas ainda não chegam à marca")
+	game.press()
+	game.advance(0.3)
+	game.release()
+	check(scene.tutorial_plot == 1 and is_equal_approx(game.depth, 1.0), "segurar também cava até a marca e prepara o canteiro")
+	game.press()
+	game.release()
+	check(is_equal_approx(game.depth, 1.0) and game.feedback.begins_with("Já está"), "cavar além da marca só devolve a terra (sem falhar)")
+	game.advance(PlantingMinigame.BEAT + 0.05)
+	check(game.step == PlantingMinigame.Step.PLANT, "cova pronta passa para plantar")
+	game.escape()
+	check(scene.planting == null and scene.modal == null and not scene.field_action.active and scene.tutorial_plot == 1, "Esc fecha o minijogo guardando a cova")
+	check(scene.toast_label.text.begins_with("Plantio pausado"), "aviso de plantio pausado")
+	scene.player_position = Vector2(1352, 708)
+	scene.interact()
+	game = scene.planting
+	check(game.step == PlantingMinigame.Step.PLANT and game.plan.size() == 2, "ao voltar, o minijogo abre direto em plantar")
+	game.seed_x = 0.9
+	game.press()
+	check(game.drop < 0.0 and game.feedback.begins_with("Quase"), "muda longe da cova não cai e só pede para esperar")
+	game.seed_x = 0.0
+	game.press()
+	game.advance(PlantingMinigame.DROP_TIME + 0.01)
+	check(game.drop >= PlantingMinigame.DROP_TIME and scene.tutorial_plot == 1, "muda solta entra na cova")
+	game.press()
+	game.press()
+	check(scene.tutorial_plot == 2, "apertar a terra planta a muda")
+	game.advance(PlantingMinigame.BEAT + 0.05)
+	check(game.step == PlantingMinigame.Step.WATER and game.water_left == -1, "passa para aguar; regador ilimitado na Missão 1")
+	game.press()
+	for i in 60:
+		game.advance(0.05)
+	check(game.moisture > PlantingMinigame.WET_MAX and game.step == PlantingMinigame.Step.WATER, "segurar demais encharca e a água escorre")
+	game.release()
+	check(scene.task.stage == FirstTask.Stage.PLANT, "soltar fora da faixa não conclui na hora")
+	for i in 40:
+		game.advance(0.05)
+	check(game.step == PlantingMinigame.Step.DONE, "a água escorre até a faixa verde e o passo conclui")
+	check(scene.task.stage == FirstTask.Stage.PLANT, "o resultado só é aplicado ao fechar")
+	game.press()
+	check(scene.planting == null and not scene.field_action.active and scene.task.stage == FirstTask.Stage.COMPLETE, "concluir aplica o plantio numa interação só")
+	var gs := root.get_node("GameState")
+	check(gs.health_done.has("primeiro_ipe"), "Saúde de VerdeVale: primeiro ipê plantado")

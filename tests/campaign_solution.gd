@@ -26,3 +26,40 @@ static func collect_sample(scene, index: int) -> int:
 	scene.interact()
 	scene.field_action.advance(3)
 	return solve_sample_minigame(scene)
+
+## Resolve pela API, passo a passo como o jogador, o minijogo de plantio aberto em
+## `scene.planting`: escolhe `species` (se pedir), cava, solta a muda sobre a cova,
+## aperta a terra, rega até a faixa verde e conclui. Devolve false se algo travou.
+static func solve_planting(scene, species := "") -> bool:
+	var game: PlantingMinigame = scene.planting
+	if game == null or not is_instance_valid(game):
+		return false
+	game.advance(0.05)
+	for i in 40:
+		if game.done:
+			return true
+		match game.step:
+			PlantingMinigame.Step.CHOOSE:
+				game._pick(species)
+			PlantingMinigame.Step.DIG, PlantingMinigame.Step.EMPTY, PlantingMinigame.Step.DONE:
+				game.press()
+				game.release()
+			PlantingMinigame.Step.PLANT:
+				if game.drop < 0.0:
+					game.swing_clock = 0.0
+					game.seed_x = 0.0
+				game.press()
+				game.release()
+			PlantingMinigame.Step.WATER:
+				game.press()
+				while game.moisture < (PlantingMinigame.WET_MIN + PlantingMinigame.WET_MAX) * 0.5:
+					game.advance(0.05)
+				game.release()
+		game.advance(PlantingMinigame.BEAT + PlantingMinigame.DROP_TIME)
+	return game.done
+
+## Plantio completo do canteiro do tutorial (Missão 1): aproximar, E e o minijogo.
+static func plant_tutorial(scene) -> bool:
+	scene.player_position = Vector2(1352, 708)
+	scene.interact()
+	return solve_planting(scene)
