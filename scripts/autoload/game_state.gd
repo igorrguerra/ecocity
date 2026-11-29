@@ -11,6 +11,9 @@ var stars: Dictionary = {}
 var sound_enabled := true
 var exploration_completed := false
 var restoration_completed := false
+## Capítulo 3 — A Grande Chuva (encerramento do jogo).
+var storm_completed := false
+var storm_progress: Dictionary = {}
 var return_to_village := false
 var show_village_intro := false
 var restoration_progress: Dictionary = {}
@@ -52,7 +55,7 @@ func save_game() -> void:
 	if file == null:
 		push_warning("Não foi possível salvar o progresso: " + error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"stars": stars, "sound_enabled": sound_enabled, "exploration_completed": exploration_completed, "restoration_completed": restoration_completed, "restoration_progress": restoration_progress, "village_progress": village_progress, "health_done": health_done, "villager_progress": villager_progress}))
+	file.store_string(JSON.stringify({"stars": stars, "sound_enabled": sound_enabled, "exploration_completed": exploration_completed, "restoration_completed": restoration_completed, "restoration_progress": restoration_progress, "storm_completed": storm_completed, "storm_progress": storm_progress, "village_progress": village_progress, "health_done": health_done, "villager_progress": villager_progress}))
 	file.close()
 	var result := DirAccess.rename_absolute(temporary, _save_path)
 	if result != OK:
@@ -68,6 +71,8 @@ func _apply_save(data: Variant) -> void:
 	exploration_completed = false
 	restoration_completed = false
 	restoration_progress = {}
+	storm_completed = false
+	storm_progress = {}
 	village_progress = {}
 	health_done = []
 	villager_progress = {}
@@ -94,8 +99,13 @@ func _apply_save(data: Variant) -> void:
 		restoration_completed = data.restoration_completed and exploration_completed
 	if data.get("restoration_progress") is Dictionary and exploration_completed:
 		restoration_progress = data.restoration_progress
+	# Capítulo 3: só vale depois do 2 (saves antigos não têm estas chaves).
+	if data.get("storm_completed") is bool:
+		storm_completed = data.storm_completed and restoration_completed
+	if data.get("storm_progress") is Dictionary and restoration_completed:
+		storm_progress = data.storm_progress
 	# Saves anteriores ao objetivo maior recebem as conquistas que a história já garante.
-	for id in VillageHealth.implied_by_progress(exploration_completed, restoration_completed):
+	for id in VillageHealth.implied_by_progress(exploration_completed, restoration_completed, storm_completed):
 		if not health_done.has(id): health_done.append(id)
 
 ## Registra uma conquista uma única vez e avisa a HUD. Devolve se houve ganho.
@@ -135,10 +145,15 @@ func toggle_fullscreen() -> void:
 var transitioning := false
 
 func enter_village() -> void:
-	enter_chapter(2 if exploration_completed else 1, false, not exploration_completed and village_progress.is_empty())
+	enter_chapter(3 if restoration_completed else 2 if exploration_completed else 1, false, not exploration_completed and village_progress.is_empty())
+
+## Cena de cada capítulo (1 vila, 2 clareira, 3 a Grande Chuva).
+const CHAPTER_SCENES := {1: "res://scenes/exploration.tscn", 2: "res://scenes/restoration.tscn", 3: "res://scenes/storm.tscn"}
 
 func enter_chapter(chapter: int, returning: bool = false, new_game: bool = false) -> void:
 	if chapter == 2 and not exploration_completed:
+		return
+	if chapter == 3 and not restoration_completed:
 		return
 	if transitioning:
 		return
@@ -156,7 +171,7 @@ func enter_chapter(chapter: int, returning: bool = false, new_game: bool = false
 	current_level = chapter
 	return_to_village = returning
 	show_village_intro = chapter == 1 and new_game
-	var scene_path := "res://scenes/restoration.tscn" if chapter == 2 else "res://scenes/exploration.tscn"
+	var scene_path: String = CHAPTER_SCENES.get(chapter, CHAPTER_SCENES[1])
 	var error := get_tree().change_scene_to_file(scene_path)
 	await get_tree().process_frame
 	await get_tree().process_frame
