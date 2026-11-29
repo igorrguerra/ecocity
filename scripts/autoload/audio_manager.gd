@@ -1,4 +1,5 @@
 extends Node
+const ThunderAudio = preload("res://scripts/autoload/thunder_audio.gd")
 const RainAudio = preload("res://scripts/autoload/rain_audio.gd")
 const EnvironmentAudio = preload("res://scripts/autoload/environment_audio.gd")
 const TestStorage = preload("res://scripts/autoload/test_storage.gd")
@@ -30,6 +31,7 @@ var fading := false
 var fade: Tween
 var duck: Tween
 var ambience_volume := 0.7
+var thunder_audio: ThunderAudio
 var rain_player: RainAudio
 var rain_filter: AudioEffectLowPassFilter
 var rain_effect_index := -1
@@ -73,7 +75,11 @@ func _ready() -> void:
 		rain_filter = AudioEffectLowPassFilter.new()
 		rain_effect_index = AudioServer.get_bus_effect_count(music_bus)
 		AudioServer.add_bus_effect(music_bus, rain_filter)
+	thunder_audio = ThunderAudio.new()
+	thunder_audio.manager = self
+	add_child(thunder_audio)
 	rain_player = RainAudio.new()
+	rain_player.thunder_requested.connect(play_thunder)
 	add_child(rain_player)
 	environment = EnvironmentAudio.new()
 	environment.manager = self
@@ -256,3 +262,12 @@ func _save_settings() -> void:
 	var error := config.save(settings_path)
 	if error != OK:
 		push_warning("Não foi possível salvar as preferências de música: %s" % error)
+
+## Intensidade e distância normalizadas; respeita o volume do ambiente.
+func play_thunder(intensity := 1.0, distance := 0.0) -> void:
+	general_sound = GameState.sound_enabled
+	_update_ambience_bus()
+	thunder_audio.request(intensity, distance)
+
+func stop_thunder() -> void:
+	thunder_audio.stop_all()

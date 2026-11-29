@@ -138,7 +138,7 @@ func _storm_scene() -> Array:
 		{"do": "cam", "to": Vector2(1300, 820), "zoom": 1.05, "t": 3.2, "through": true},
 		{"do": "flash", "amp": 1.0},
 		{"do": "shake", "t": 0.6, "amp": 5.0},
-		{"do": "sfx", "freq": 90},
+		{"do": "thunder", "intensity": 1.0, "distance": 0.5},
 		{"do": "cam", "to": Vector2(2120, 1000), "zoom": 1.6, "t": 3.0},
 		# A chuva lava o córrego enquanto a câmera se aproxima devagar.
 		# A água (shader) acompanha a cada quadro; o barranco, no cenário estático, só é
@@ -562,7 +562,7 @@ func _water_bed(index: int) -> void:
 		_sync_beds()
 		_pickup_effect(player_position, "Canteiro recuperado", Color("d7ecae"))
 		if recovery.stage == RestorationTask.Stage.REPORT:
-			play_cutscene([{"do": "tint", "color": STAGE_LIGHT[RestorationTask.Stage.REPORT], "t": 2.0}, {"do": "shake", "t": 0.5, "amp": 3.0}, {"do": "sfx", "freq": 110}], func() -> void: _toast("Um trovão ao longe. Volte até a Lia, na entrada."))
+			play_cutscene([{"do": "tint", "color": STAGE_LIGHT[RestorationTask.Stage.REPORT], "t": 2.0}, {"do": "shake", "t": 0.5, "amp": 3.0}, {"do": "thunder", "intensity": 0.7, "distance": 1.0}], func() -> void: _toast("Um trovão ao longe. Volte até a Lia, na entrada."))
 		else:
 			_toast(recovery.objective())
 
