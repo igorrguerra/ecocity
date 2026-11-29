@@ -246,56 +246,58 @@ func check_error_text_visible(scene, size: Vector2i) -> void:
 	var previous := root.size
 	root.size = size
 	for i in 3: await process_frame
-	var body: Label = scene.modal_body
+	var body: Label = scene.planting.status
 	var screen := Rect2(Vector2.ZERO, body.get_viewport_rect().size)
 	var lines_fit := body.get_line_count() <= body.get_visible_line_count() and body.get_line_count() >= 4
 	var needed := body.get_line_count() * body.get_line_height() - 1
 	var buttons_inside := true
-	for child in scene.modal_column.get_children():
-		if child is Button and not screen.grow(1).encloses(child.get_global_rect()): buttons_inside = false
+	for child in scene.planting.find_children("*", "Button", true, false):
+		if child.is_visible_in_tree() and not screen.grow(1).encloses(child.get_global_rect()): buttons_inside = false
 	check(lines_fit and not body.clip_text and body.size.y >= needed and screen.grow(1).encloses(body.get_global_rect()) and buttons_inside,
 		"texto do erro inteiro e botões na tela em %dx%d (%d linhas)" % [size.x, size.y, body.get_line_count()])
 	root.size = previous
 	for i in 2: await process_frame
 
-## Erro na escolha: botão vermelho, card treme e volta ao lugar, muda não gasta, modal aberto.
+## Passo 0 do minijogo (escolha da muda): erro deixa o botão vermelho, a janela treme e
+## volta ao lugar, a muda não é gasta e o minijogo continua na escolha.
 func check_seed_choice(scene, index: int) -> void:
-	check(scene.modal_kind == "seeds", "canteiro preparado abre a escolha da muda")
+	var game: PlantingMinigame = scene.planting
+	check(game.step == PlantingMinigame.Step.CHOOSE and not game.canvas.visible, "Missão 2 começa pela escolha da muda, na própria janela")
 	var icons := 0
 	for species in RestorationTask.SPECIES:
 		var b: Button = scene._seed_button(species)
 		if b != null and b.get_node_or_null("SeedIcon") != null: icons += 1
-	check(icons == 4, "cada espécie no modal tem o ícone da muda")
+	check(icons == 4, "cada espécie no minijogo tem o ícone da muda")
 	await create_timer(0.3).timeout
 	var card: Control = scene.modal.get_child(1)
 	var origin := card.position
 	var wrong: String = RestorationTask.SPECIES[(index + 1) % 4]
 	var button: Button = scene._seed_button(wrong)
 	button.grab_focus()
-	var normal_size: int = scene.modal_body.get_theme_font_size("font_size")
+	var normal_size: int = game.status.get_theme_font_size("font_size")
 	var card_size := card.size
-	scene._select_seed(index, wrong)
+	game._pick(wrong)
 	await process_frame
-	check(scene.modal_body.get_theme_font_size("font_size") == normal_size and normal_size >= 20, "texto do erro mantém o tamanho do texto normal (%d px)" % normal_size)
-	check(card.scale.is_equal_approx(Vector2.ONE) and card.size.y >= card_size.y - 0.5 and card.size.x == card_size.x, "tremor só move o card: escala e tamanho iguais, sem encolher")
+	check(game.status.get_theme_font_size("font_size") == normal_size and normal_size >= 18, "texto do erro mantém o tamanho do texto normal (%d px)" % normal_size)
+	check(card.scale.is_equal_approx(Vector2.ONE) and card.size.y >= card_size.y - 0.5 and card.size.x == card_size.x, "tremor só move a janela: escala e tamanho iguais")
 	await check_error_text_visible(scene, Vector2i(1280, 720))
 	await check_error_text_visible(scene, Vector2i(960, 540))
 	var style := button.get_theme_stylebox("normal") as StyleBoxFlat
 	check(button.get_meta("feedback", "") == "error" and style.bg_color.is_equal_approx(EcoTheme.ERROR_RED), "escolha errada pinta o botão de vermelho")
-	check(scene.modal_body.get_theme_color("font_color").is_equal_approx(EcoTheme.ERROR_INK), "explicação aparece em vermelho escuro")
-	check(scene.modal_kind == "seeds" and not scene.recovery.sown.has(index) and not scene.field_action.active, "erro não gasta a muda e mantém o modal aberto")
+	check(game.status.get_theme_color("font_color").is_equal_approx(EcoTheme.ERROR_INK) and game.status.text.begins_with("Escolha incompatível."), "explicação aparece em vermelho escuro")
+	check(game.step == PlantingMinigame.Step.CHOOSE and not scene.recovery.sown.has(index) and not scene.recovery.prepared.has(index), "erro não gasta a muda e o minijogo continua na escolha")
 	var moved := 0.0
 	for i in 8:
 		await process_frame
 		moved = maxf(moved, absf(card.position.x - origin.x))
-	check(moved > 2.0, "card treme na horizontal (%.1f px)" % moved)
-	# Cliques rápidos repetidos não podem deixar o card fora do lugar.
-	scene._select_seed(index, wrong)
+	check(moved > 2.0, "janela treme na horizontal (%.1f px)" % moved)
+	# Cliques rápidos repetidos não podem deixar a janela fora do lugar.
+	game._pick(wrong)
 	await process_frame
 	await process_frame
-	scene._select_seed(index, wrong)
+	game._pick(wrong)
 	await create_timer(0.6).timeout
-	check(card.position.is_equal_approx(origin), "tremor devolve o card à posição original")
+	check(card.position.is_equal_approx(origin), "tremor devolve a janela à posição original")
 	check(button.has_focus(), "foco do teclado continua no botão")
 	await create_timer(0.7).timeout
 	check(not button.has_meta("feedback") and (button.get_theme_stylebox("normal") as StyleBoxFlat).bg_color.is_equal_approx(EcoTheme.PARCHMENT_DEEP), "botão volta ao normal depois de ~1 s")
@@ -420,26 +422,46 @@ func scene_playthrough() -> void:
 	for i in range(4):
 		scene.player_position = RestorationWorld.GARDENS[i] + Vector2(0, 54)
 		scene.interact()
-		scene.field_action.advance(3)
-		scene.interact()
-		if i == 0: await check_seed_choice(scene, i)
-		scene._select_seed(i, RestorationTask.SPECIES[i])
-		if i == 0: check(scene.modal == null and scene.field_action.active, "escolha certa fecha o modal e começa o plantio")
-		scene.field_action.advance(3)
-		if i == 0: check(scene.recovery.sown.has(0), "plantio da espécie certa semeia o canteiro")
-		if scene.recovery.water == 0:
+		check(scene.modal_kind == "planting" and scene.planting is PlantingMinigame, "um E no canteiro %d abre o minijogo de plantio" % (i + 1))
+		if i == 0:
+			check(scene.field_action.holding and scene.field_action.kind == "plant" and not scene.field_action.approaching(), "personagem fica ajoelhado e parado enquanto a janela está aberta")
+			await check_seed_choice(scene, i)
+		if i == 1:
+			# Esc depois de cavar: o canteiro fica preparado; ao voltar, pula a cova.
+			var game: PlantingMinigame = scene.planting
+			game._pick(RestorationTask.SPECIES[1])
+			game.advance(PlantingMinigame.BEAT + 0.05)
+			check(game.step == PlantingMinigame.Step.DIG, "escolha certa passa para cavar")
+			for k in 5:
+				game.press()
+				game.release()
+			check(scene.recovery.prepared.has(1) and not scene.recovery.sown.has(1), "cova até a marca prepara o canteiro (mesma regra de antes)")
+			game.escape()
+			check(scene.modal == null and scene.planting == null and not scene.field_action.active and scene.recovery.prepared.has(1) and not scene.recovery.sown.has(1), "Esc fecha o minijogo e guarda o canteiro cavado")
+			scene.player_position = RestorationWorld.GARDENS[i] + Vector2(0, 54)
+			scene.interact()
+			check(scene.planting.plan == [PlantingMinigame.Step.CHOOSE, PlantingMinigame.Step.PLANT, PlantingMinigame.Step.WATER], "ao voltar, escolhe a muda e pula a cova já cavada")
+		var water_before: int = scene.recovery.water
+		check(SOLUTION.solve_planting(scene, RestorationTask.SPECIES[i]), "minijogo do canteiro %d termina" % (i + 1))
+		if i == 0: check(scene.recovery.sown.has(0) and scene.recovery.planted.has(0) and scene.recovery.water == 1, "plantar e regar aplicam sow e plant (gasta 1 rega)")
+		if water_before == 0:
+			check(scene.recovery.sown.has(i) and not scene.recovery.planted.has(i) and scene.modal == null and scene.toast_label.text.begins_with("Regador vazio"), "regador vazio interrompe no passo de aguar com a muda plantada")
+			scene.player_position = RestorationWorld.GARDENS[i] + Vector2(0, 54)
+			scene.interact()
+			check(scene.modal == null and scene.toast_label.text.begins_with("Regador vazio"), "sem água, o canteiro só lembra de reabastecer")
 			scene.player_position = RestorationWorld.CISTERN + Vector2(0, 65)
 			scene.interact()
 			check(scene.field_action.kind == "fill", "reabastecer o regador usa o kind fill")
-			var water_before: int = scene.recovery.water
 			scene.field_action.advance(scene.field_action.duration * 0.6)
 			scene._input(escape)
-			check(not scene.field_action.active and scene.recovery.water == water_before, "Esc no meio do enchimento não enche o regador")
+			check(not scene.field_action.active and scene.recovery.water == 0, "Esc no meio do enchimento não enche o regador")
 			scene.interact()
 			scene.field_action.advance(3)
 			scene.player_position = RestorationWorld.GARDENS[i] + Vector2(0, 54)
-		scene.interact()
-		scene.field_action.advance(3)
+			scene.interact()
+			check(scene.planting != null and scene.planting.plan == [PlantingMinigame.Step.WATER], "com o regador cheio, o minijogo volta direto no passo de aguar")
+			check(SOLUTION.solve_planting(scene), "regar o canteiro %d depois de reabastecer" % (i + 1))
+		check(scene.recovery.planted.has(i), "canteiro %d recuperado" % (i + 1))
 	check(scene.recovery.stage == RestorationTask.Stage.REPORT, "quatro canteiros recuperados")
 	check(run_cutscene(scene), "trovão anuncia o temporal")
 	var gs := root.get_node("GameState")
