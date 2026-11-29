@@ -1138,3 +1138,46 @@ static func draw_flask(canvas: CanvasItem, base: Vector2, fill: float, water: Co
 		canvas.draw_rect(Rect2(base + Vector2(-2, -1 - level), Vector2(4, level)), water)
 	canvas.draw_rect(Rect2(base + Vector2(-1, -8), Vector2(1, 5)), Color(1, 1, 1, 0.7))
 	canvas.draw_rect(Rect2(base + Vector2(-3, -12), Vector2(6, 2)), Color("3c6ea4"))
+
+
+## Selo de "análise" sobre uma ruína inspecionada: lupa que surge (`pop` 0..1),
+## com marcas de medição e um ponto de exclamação pulsando (`t` anima).
+static func draw_analysis_badge(canvas: CanvasItem, center: Vector2, pop: float, t: float) -> void:
+	if pop <= 0.0:
+		return
+	var a := Color(1, 1, 1, pop)
+	var c := center + Vector2(0, roundf(sin(t * 18.0)))
+	canvas.draw_circle(c, 8.0 * pop, Color(0.1, 0.16, 0.12, 0.45 * pop))
+	canvas.draw_arc(c + Vector2(-1, -1), 4.0, 0, TAU, 14, Color("263d42") * a, 2.5)
+	canvas.draw_circle(c + Vector2(-1, -1), 3.0, Color(0.78, 0.93, 0.97, 0.75 * pop))
+	canvas.draw_line(c + Vector2(2, 2), c + Vector2(6, 6), Color("263d42") * a, 3.0)
+	canvas.draw_line(c + Vector2(2, 2), c + Vector2(6, 6), Color("bb8957") * a, 1.5)
+	# Marcas de medição ao lado e "!" de atenção.
+	for i in range(3):
+		canvas.draw_rect(Rect2(c + Vector2(8, -5 + i * 3), Vector2(2 + (i % 2) * 2, 1)), Color("f2d77c") * a)
+	canvas.draw_rect(Rect2(c + Vector2(-9, -7), Vector2(2, 5)), Color("e2683c") * a)
+	canvas.draw_rect(Rect2(c + Vector2(-9, -1), Vector2(2, 2)), Color("e2683c") * a)
+
+## Sacola de coleta (ráfia verde) no chão: enche com `fill` 0..1; `tied` fecha a boca.
+static func draw_collection_sack(canvas: CanvasItem, foot: Vector2, fill: float, tied: bool) -> void:
+	var h := lerpf(6.0, 11.0, clampf(fill, 0.0, 1.0))
+	canvas.draw_rect(Rect2(foot + Vector2(-5, -h - 1), Vector2(10, h + 2)), OUTLINE)
+	canvas.draw_rect(Rect2(foot + Vector2(-4, -h), Vector2(8, h)), Color("4f7a3a"))
+	canvas.draw_rect(Rect2(foot + Vector2(-4, -h), Vector2(2, h)), Color("6f9a4f"))
+	for y in range(int(-h) + 2, 0, 3):
+		canvas.draw_rect(Rect2(foot + Vector2(-4, y), Vector2(8, 1)), Color("3f6430"))
+	if tied:
+		canvas.draw_rect(Rect2(foot + Vector2(-2, -h - 3), Vector2(4, 3)), Color("4f7a3a"))
+		canvas.draw_rect(Rect2(foot + Vector2(-3, -h - 1), Vector2(6, 1)), Color("e1cc8d"))
+	elif fill > 0.0:
+		# Pontinhas do que já foi recolhido aparecendo na boca.
+		canvas.draw_rect(Rect2(foot + Vector2(-2, -h - 2), Vector2(2, 2)), Color("bf463b"))
+		if fill > 0.4:
+			canvas.draw_rect(Rect2(foot + Vector2(1, -h - 3), Vector2(2, 3)), Color("93cad6"))
+
+## Raios do volante girando (desenhados sobre o volante fixo do registro).
+static func draw_valve_spokes(canvas: CanvasItem, center: Vector2, radius: float, angle: float) -> void:
+	for k in range(3):
+		canvas.draw_line(center, center + Vector2.from_angle(angle + k * TAU / 3.0) * (radius - 1.0), VALVE_RED[0], 1.5)
+	canvas.draw_circle(center + Vector2.from_angle(angle) * radius, 1.4, VALVE_RED[2])
+	canvas.draw_circle(center, 1.5, Color("e8dcae"))

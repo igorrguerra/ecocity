@@ -11,7 +11,7 @@ Saídas (células 32×48, pé em (16, 47)):
   assets/art/player_walk8.png              5 colunas × 8 linhas
   assets/art/player_walk8_sem_mochila.png  idem, sem a mochila
   assets/art/lia_walk8.png                 idem para a Lia
-  assets/art/player_actions.png            21 colunas × 4 linhas
+  assets/art/player_actions.png            28 colunas × 4 linhas
   assets/art/player_actions_sem_mochila.png
   assets/art/player_actions_hands.json     ponto da mão de cada quadro de ação
 Layout documentado em docs/animacao-personagens.md.
@@ -35,7 +35,8 @@ DIRS = ["down", "left", "right", "up", "down_left", "down_right", "up_left", "up
 ACTION_COLUMNS = ["pickup_0", "pickup_1", "pickup_2", "pickup_3", "tool_0", "tool_1", "tool_2",
                   "water_0", "water_1", "kneel_0", "kneel_1",
                   "squat_0", "squat_1", "reel_0", "reel_1", "turn_0", "turn_1", "saw_0", "saw_1",
-                  "reach_0", "dig_foot"]
+                  "reach_0", "dig_foot",
+                  "bench_0", "bench_1", "bench_2", "bench_3", "knock_0", "knock_1", "point_0"]
 
 
 def hexc(value: str) -> tuple:
@@ -459,6 +460,17 @@ SIDE_POSES = {
     # Pé da frente sobre a lâmina da pá, mãos no cabo.
     "dig_foot": {"drop": 0, "lean": 0, "arm": ((15, 26), (18, 30), (21, 27)),
                  "legs": [((14, 36), (13, 41), (12, 45)), ((16, 36), (20, 38), (22, 41))]},
+    # Bancada (perfil, pouco usado: a bancada é trabalhada de costas para a câmera).
+    "bench_0": {"drop": 0, "lean": 0, "arm": ((15, 26), (18, 29), (21, 24)),
+                "legs": [((14, 36), (12, 41), (11, 45)), ((16, 36), (19, 41), (20, 45))]},
+    "bench_1": {"bend": 1, "drop": 1, "lean": 1, "arm": ((16, 27), (20, 28), (23, 29)), "legs": [((14, 37), (12, 41), (11, 45)), ((16, 37), (19, 41), (20, 45))]},
+    "bench_2": {"bend": 2, "drop": 1, "lean": 1, "arm": ((16, 27), (20, 30), (25, 29)), "legs": [((14, 37), (12, 41), (11, 45)), ((16, 37), (19, 41), (20, 45))]},
+    "bench_3": {"bend": 1, "drop": 1, "lean": 0, "arm": ((16, 27), (17, 31), (21, 30)), "legs": [((14, 37), (12, 41), (11, 45)), ((16, 37), (19, 41), (20, 45))]},
+    # Agachado batendo com os nós dos dedos no pilar rachado.
+    "knock_0": {"bend": 2, "drop": 6, "lean": 2, "arm": ((17, 31), (21, 31), (23, 27)), "legs": [((14, 41), (14, 44), (10, 45)), ((16, 41), (21, 41), (19, 45))]},
+    "knock_1": {"bend": 2, "drop": 6, "lean": 2, "arm": ((17, 31), (21, 30), (25, 29)), "legs": [((14, 41), (14, 44), (10, 45)), ((16, 41), (21, 41), (19, 45))]},
+    # Em pé apontando para a ruína com o braço estendido.
+    "point_0": {"bend": 1, "drop": 1, "lean": 1, "arm": ((16, 27), (21, 26), (26, 25)), "legs": [((14, 37), (12, 41), (11, 45)), ((16, 37), (19, 41), (20, 45))]},
 }
 FRONT_POSES = {
     "pickup_0": {"drop": 2, "arms": [((9, 27), (9, 32), (11, 37)), ((22, 27), (22, 32), (20, 37))],
@@ -503,6 +515,15 @@ FRONT_POSES = {
                 "legs": [((13, 44), (10, 45), (11, 45)), ((18, 44), (22, 43), (20, 45))]},
     "dig_foot": {"drop": 0, "arms": [((9, 25), (12, 29), (15, 28)), ((22, 25), (21, 29), (17, 27))],
                  "legs": [((13, 36), (12, 41), (12, 45)), ((18, 36), (20, 39), (20, 42))]},
+    # Bancada de costas: a mão de trabalho (grip 1) sobe ao lado da cabeça até o tampo;
+    # a outra segura a tábua (escondida atrás do corpo).
+    "bench_0": {"drop": 0, "grip": 1, "arms": [((9, 25), (12, 22), (16, 19)), ((22, 25), (26, 19), (26, 9))], "legs": [((13, 36), (12, 41), (11, 45)), ((18, 36), (19, 41), (20, 45))]},
+    "bench_1": {"drop": 1, "grip": 1, "arms": [((9, 26), (12, 23), (17, 20)), ((22, 26), (26, 21), (25, 15))], "legs": [((13, 37), (12, 41), (11, 45)), ((18, 37), (19, 41), (20, 45))]},
+    "bench_2": {"drop": 0, "grip": 1, "arms": [((9, 25), (12, 21), (17, 18)), ((22, 25), (26, 18), (27, 11))], "legs": [((13, 36), (12, 41), (11, 45)), ((18, 36), (19, 41), (20, 45))]},
+    "bench_3": {"drop": 1, "grip": 1, "arms": [((9, 26), (12, 23), (17, 20)), ((22, 26), (25, 22), (24, 18))], "legs": [((13, 37), (12, 41), (11, 45)), ((18, 37), (19, 41), (20, 45))]},
+    "knock_0": {"drop": 5, "grip": 1, "arms": [((9, 30), (9, 35), (12, 37)), ((22, 30), (26, 27), (26, 22))], "legs": [((13, 41), (9, 43), (11, 45)), ((18, 41), (22, 43), (20, 45))]},
+    "knock_1": {"drop": 5, "grip": 1, "arms": [((9, 30), (9, 35), (12, 37)), ((22, 30), (26, 25), (25, 19))], "legs": [((13, 41), (9, 43), (11, 45)), ((18, 41), (22, 43), (20, 45))]},
+    "point_0": {"drop": 0, "grip": 1, "arms": [((9, 25), (9, 30), (11, 35)), ((22, 25), (26, 25), (29, 23))], "legs": [((13, 36), (12, 41), (11, 45)), ((18, 36), (19, 41), (20, 45))]},
 }
 
 
@@ -534,12 +555,15 @@ def compose_front(torso: Image.Image, pose: dict, pal: dict, back: bool) -> tupl
         for arm in arms:
             paste(out, arm)
     clean_orphans(out)
+    if "grip" in pose:
+        # Quadros de uma mão só: o ponto de ferramenta é a mão que trabalha.
+        return out, pose["arms"][pose["grip"]][2]
     (ax, ay), (bx, by) = pose["arms"][0][2], pose["arms"][1][2]
     return out, (round((ax + bx) / 2), round((ay + by) / 2))
 
 
 def action_sheet(frames: dict) -> tuple:
-    """Planilha 21 colunas × 4 linhas (baixo, esquerda, direita, cima) e pontos de mão."""
+    """Planilha 28 colunas × 4 linhas (baixo, esquerda, direita, cima) e pontos de mão."""
     front = front_torso(frames[0, 1])
     back = back_torso(frames[3, 1])
     side = side_torso(frames[2, 1])

@@ -123,14 +123,15 @@ func run() -> void:
 	print("AÇÕES DE CAMPO: %d falha(s)" % failures)
 	quit(failures)
 ## Durações antes desta revisão (os kinds novos herdam a do kind que substituíram).
-const OLD_DURATIONS := {"pickup": 1.1, "salvage": 1.1, "barrier": 1.2, "dig": 1.8, "plant": 1.7, "water": 1.6, "repair": 2.2, "inspect": 1.2, "valve": 2.2, "filter": 2.2, "fill": 1.6, "sample": 1.2}
+## (salvage: base 1,4 s da revisão das interações, quando virou coleta de lixo.)
+const OLD_DURATIONS := {"pickup": 1.1, "salvage": 1.4, "barrier": 1.2, "dig": 1.8, "plant": 1.7, "water": 1.6, "repair": 2.2, "inspect": 1.2, "valve": 2.2, "filter": 2.2, "fill": 1.6, "sample": 1.2}
 ## Quadros que cada interação precisa mostrar (coerentes com o gesto).
 const SIGNATURE := {
 	"pickup": ["pickup_1", "pickup_2", "pickup_3"],
-	"salvage": ["pickup_1", "reel_0", "reel_1", "pickup_3"],
+	"salvage": ["pickup_2", "squat_0", "reel_0", "pickup_1", "pickup_3"],
 	"barrier": ["kneel_0", "reach_0", "kneel_1"],
 	"inspect": ["squat_0", "squat_1"],
-	"repair": ["tool_0", "tool_1", "saw_0", "saw_1"],
+	"repair": ["bench_0", "bench_1", "bench_2", "bench_3"],
 	"valve": ["turn_0", "turn_1"],
 	"filter": ["squat_1", "pickup_3", "squat_0", "reel_0"],
 	"dig": ["tool_0", "dig_foot", "tool_2"],
@@ -140,8 +141,8 @@ const SIGNATURE := {
 	"sample": ["kneel_0", "reach_0", "squat_0"],
 }
 ## Item na mão no meio do gesto.
-const HELD_MID := {"pickup": "planks", "salvage": "hose_reel", "barrier": "boom", "inspect": "clipboard", "repair": "hammer", "valve": "valve_wheel", "filter": "old_filter", "dig": "shovel", "plant": "seedling", "water": "watering_can", "fill": "watering_can", "sample": "flask"}
-const HELD_AT := {"pickup": 0.6, "salvage": 0.5, "barrier": 0.45, "inspect": 0.5, "repair": 0.3, "valve": 0.5, "filter": 0.4, "dig": 0.5, "plant": 0.5, "water": 0.5, "fill": 0.8, "sample": 0.7}
+const HELD_MID := {"pickup": "planks", "salvage": "trash", "barrier": "boom", "inspect": "clipboard", "repair": "hammer", "valve": "valve_wheel", "filter": "old_filter", "dig": "shovel", "plant": "seedling", "water": "watering_can", "fill": "watering_can", "sample": "flask"}
+const HELD_AT := {"pickup": 0.6, "salvage": 0.35, "barrier": 0.45, "inspect": 0.5, "repair": 0.2, "valve": 0.5, "filter": 0.4, "dig": 0.5, "plant": 0.5, "water": 0.5, "fill": 0.8, "sample": 0.7}
 var drawn := 0
 
 func sequence(kind: String) -> Array:
@@ -231,8 +232,42 @@ func check_kinds() -> void:
 	sample.hold("sample", Vector2(5, 5))
 	sample.cancel()
 	check(not sample.active and not sample.holding, "Esc/cancel também solta a pose mantida")
+	# Bancada: sempre de costas para a câmera, colado ao tampo, martelo → serrote → chave.
+	check(FieldAction.facing_for("repair") == Vector2.UP and FieldAction.facing_for("inspect") == Vector2.ZERO, "reparo na bancada é feito de frente para ela; inspeção olha para o alvo")
+	check(FieldAction.stand_point("repair", Vector2(100, 100), Vector2.LEFT) == Vector2(100, 110), "parada do reparo fica colada à frente da bancada mesmo chegando de lado")
+	var bench := FieldAction.new()
+	bench.start("repair", Vector2(0, -10), Callable())
+	var tools := []
+	for i in range(101):
+		bench.elapsed = bench.gesture * i / 100.0
+		var item := bench.held_item()
+		if tools.is_empty() or tools[-1] != item:
+			tools.append(item)
+	check(tools == ["hammer", "saw", "wrench"], "bancada alterna martelo, serrote e chave em ordem: " + str(tools))
+	bench.elapsed = bench.gesture * 0.2
+	var work: Vector2 = FieldAction.BENCH_WORK
+	var strike := CharacterArt.action_hand(Vector2.UP, "bench_1")
+	check(work.y < -34 and work.y > -52 and absf(work.x) > 8 and strike.distance_to(work) < 14, "trabalho sobre o tampo, ao lado da cabeça, ao alcance da mão (%s / %s)" % [work, strike])
+	# Inspeções: cabeceira bate no pilar; apoio aponta e anota; selo de análise no fim.
+	var head := FieldAction.new()
+	head.start("inspect", Vector2(0, -10), (func(_id): pass).bind("bank"))
+	var head_frames := []
+	for i in range(101):
+		head.elapsed = head.lead + head.gesture * i / 100.0
+		if head_frames.is_empty() or head_frames[-1] != head.frame():
+			head_frames.append(head.frame())
+	check(head.focus == "bank" and head_frames.has("knock_0") and head_frames.has("knock_1") and head_frames.has("squat_1"), "cabeceira: agacha, bate no pilar e anota " + str(head_frames))
+	var far := FieldAction.new()
+	far.start("inspect", Vector2(40, 0), (func(_id): pass).bind("support"))
+	var far_frames := []
+	for i in range(101):
+		far.elapsed = far.lead + far.gesture * i / 100.0
+		if far_frames.is_empty() or far_frames[-1] != far.frame():
+			far_frames.append(far.frame())
+	check(far.focus == "support" and far_frames[0] == "point_0" and far_frames[-1] == "point_0" and far_frames.has("squat_1"), "apoio: aponta da margem, anota e aponta de novo " + str(far_frames))
+	check(FieldAction.stand_point("inspect", VillageWorld.HEAD_INSPECT_POINT, Vector2.RIGHT, (func(_id): pass).bind("bank")).x <= VillageWorld.HEAD_PILLAR_SOLID.position.x - 10, "parada na cabeceira encosta no pilar sem atravessar a colisão")
 	var rest: String = FileAccess.get_file_as_string("res://scripts/exploration/restoration.gd")
-	for call in ['_start_action("sample", object.position, _open_sampler', '_start_action("valve", object.position, _close_valve)', '_start_action("filter", RestorationWorld.CISTERN', '_start_action("fill", object.position, _refill_can)']:
+	for call in ['_start_action("sample", _bank_point(object.position.y), _open_sampler', '_start_action("valve", valve_wheel(), _close_valve)', '_start_action("filter", RestorationWorld.CISTERN', '_start_action("fill", object.position, _refill_can)']:
 		check(rest.contains(call), "restoration usa o kind novo: " + call)
 	# Todas as combinações desenham sem erro de script (4 direções × 12 instantes + hold).
 	var node := Node2D.new()
@@ -240,7 +275,7 @@ func check_kinds() -> void:
 	root.add_child(node)
 	await process_frame
 	await process_frame
-	var expected := SIGNATURE.size() * 4 * 13
+	var expected := SIGNATURE.size() * 4 * 13 + 2 * 4 * 13
 	check(drawn == expected, "desenho de todas as ações em 4 direções sem erro (%d/%d)" % [drawn, expected])
 	node.queue_free()
 
@@ -257,6 +292,14 @@ func _draw_all(canvas: CanvasItem) -> void:
 			action.hold()
 			action.draw(canvas, true, facing)
 			drawn += 1
+	for focus in ["bank", "support"]:
+		for facing in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2.UP]:
+			var action := FieldAction.new()
+			action.start("inspect", facing * 30.0, (func(_id): pass).bind(focus))
+			for i in range(13):
+				action.elapsed = action.lead + action.gesture * i / 12.0
+				action.draw(canvas, true, facing)
+				drawn += 1
 
 func check(condition: bool, message: String) -> void:
 	if condition: print("  ✓ " + message)
