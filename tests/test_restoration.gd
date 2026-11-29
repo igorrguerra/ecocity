@@ -359,6 +359,8 @@ func scene_playthrough() -> void:
 	walk_to_action(scene)
 	var hands: Vector2 = scene.player_position + FieldAction._wheel_center(Vector2.RIGHT)
 	check(scene.facing == Vector2.RIGHT and hands.distance_to(scene.valve_wheel()) <= 8.0 and scene.world.can_stand(scene.player_position), "registro: para em terra, de frente para o volante fixo, mãos no volante (%.0f px)" % hands.distance_to(scene.valve_wheel()))
+	# A caixa do registro (cano + (-14..4, -14..5)) fica livre: o corpo para à esquerda dela.
+	check(scene.player_position.x + 6.0 <= RestorationWorld.SUSPECT_POINTS.cano.x - 14.0, "registro: personagem ao lado da caixa, sem cobri-la (pé em x %.0f)" % scene.player_position.x)
 	scene.field_action.advance(scene.field_action.duration * 0.7)
 	scene._input(escape)
 	check(not scene.field_action.active and not scene.recovery.valve_closed, "Esc no meio do giro não fecha o registro")
