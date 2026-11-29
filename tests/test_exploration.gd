@@ -41,7 +41,7 @@ func run() -> void:
 	check(not scene.world.can_stand(Vector2(220, 240)), "casas possuem colisão")
 	check(not scene.world.can_stand(Vector2(-10, 100)), "bordas impedem sair do mapa")
 	var reachable := flood(scene)
-	for target in [Vector2(540, 560), Vector2(310, 450), Vector2(744, 650), Vector2(600, 830), Vector2(900, 576)]:
+	for target in [Vector2(540, 560), Vector2(310, 450), Vector2(744, 650), Vector2(600, 830), VillageWorld.BOARD_POSITION + Vector2(0, 30)]:
 		check(near_reachable(reachable, target), "destino acessível antes da ponte: " + str(target))
 	scene.player_position = Vector2(540, 560)
 	scene.interact()
@@ -84,7 +84,7 @@ func run() -> void:
 	scene.exit_workshop(true)
 	check(scene.task.repaired_tools and not scene.inside_workshop, "ferramentas recuperadas na bancada da oficina")
 	check(scene.task.planks == 10 and scene.task.stage == FirstTask.Stage.PLAN, "coleta por proximidade avança missão")
-	scene.player_position = Vector2(900, 576)
+	scene.player_position = VillageWorld.BOARD_POSITION + Vector2(0, 30)
 	scene.interact()
 	check(is_instance_valid(scene.planner), "painel abre desafio")
 	var planner: RoutePlanner = scene.planner
