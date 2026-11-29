@@ -260,6 +260,13 @@ func frame() -> String:
 	return "tool_1"
 
 ## O que está nas mãos agora (o desenho e os testes usam o mesmo nome).
+## O que a ação deixa no chão agora. No hold do plantio (minijogo aberto) ele fica ajoelhado
+## com as mãos na terra e nenhuma muda solta: ela só aparece no canteiro depois de plantar.
+func ground_item() -> String:
+	if kind == "plant" and not holding and gesture_progress() >= 0.6:
+		return "seedling"
+	return ""
+
 func held_item() -> String:
 	var g := gesture_progress()
 	match kind:
@@ -356,7 +363,7 @@ func _draw_carried(canvas: CanvasItem, dir: Vector2) -> void:
 	var at := Vector2(s * 7, -19) if dir.x != 0 else Vector2(8, -19)
 	match kind:
 		"barrier":
-			WorldProps.draw_boom_bundle(canvas, at + Vector2(s, 1))
+			WorldProps.draw_plank_bundle(canvas, at + Vector2(s, 1))
 		"water", "fill":
 			_put(canvas, at + Vector2(0, -1), 0.0, Vector2(s * 0.8, 0.8), func(): WorldProps.draw_tool(canvas, "water"))
 		"dig":
@@ -377,10 +384,10 @@ func _draw_ground(canvas: CanvasItem, dir: Vector2, side: float, g: float, groun
 		"barrier":
 			if g < 0.28:
 				return
-			# A barreira sai das mãos e assenta na água à frente, boiando.
+			# As tábuas saem das mãos e são encaixadas atravessando o córrego; no fim, as estacas.
 			var p := smoothstep(0.28, 0.6, g)
 			var start := (hand + fwd * 2).lerp(ground, p)
-			WorldProps.draw_float_boom(canvas, start, _water_tip(dir, hand, ground, p), g * 12.0)
+			WorldProps.draw_plank_barrier(canvas, start, _water_tip(dir, hand, ground, p), 0.0, g >= 0.62, g * 12.0)
 		"filter":
 			# Caixa do filtro aberta no chão; tampa e refil sujo deixados ao lado.
 			var box := ground
@@ -409,7 +416,7 @@ func _draw_ground(canvas: CanvasItem, dir: Vector2, side: float, g: float, groun
 				canvas.draw_circle(ground, 1.5 + smoothstep(0.2, 0.45, g) * 3.0, Color(0.27, 0.18, 0.11, 0.95))
 			if g >= 0.2:
 				canvas.draw_circle(ground + across * 0.8, 1.0 + smoothstep(0.2, 0.45, g) * 2.0, Color("8a6843"))
-			if g >= 0.6:
+			if ground_item() == "seedling":
 				var seed_spot := ground + Vector2(0, 1)
 				_put(canvas, seed_spot, 0.0, Vector2(0.55, 0.55), func(): WorldProps.draw_seedling(canvas, species, "sown", 0.0, 0))
 			if g >= 0.72:
@@ -442,9 +449,9 @@ func _draw_held(canvas: CanvasItem, dir: Vector2, name: String, hand: Vector2, s
 			_draw_salvage(canvas, dir, hand, side, g, ground)
 		"barrier":
 			if g < 0.28:
-				# Feixe enrolado ao lado do quadril — nunca atravessado na frente do corpo.
+				# Feixe de tábuas ao lado do quadril — nunca atravessado na frente do corpo.
 				var at := hand + (Vector2(side * 4, 2) if dir.x != 0 else Vector2(7, 1))
-				WorldProps.draw_boom_bundle(canvas, at)
+				WorldProps.draw_plank_bundle(canvas, at)
 			elif g >= 0.6:
 				# Corda da barreira firmada na mão/estaca da margem.
 				canvas.draw_line(hand, ground, Color("8a6a2a"), 1.0)

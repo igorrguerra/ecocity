@@ -473,13 +473,12 @@ func _draw_water_overlay() -> void:
 	# Pontos de coleta: estacas de medição numeradas na margem oeste.
 	for i in RestorationTask.SAMPLE_Y.size():
 		draw_sample_stake(canvas, Vector2(SAMPLE_X, RestorationTask.SAMPLE_Y[i]), i + 1, int(sample_readings.get(i, -1)))
-	# Barreiras absorventes: boias amarelas atravessando o córrego.
+	# Barreiras de tábuas encaixadas atravessando o córrego, com estacas nas margens e o
+	# óleo represado a montante enquanto a água ainda está suja.
 	for i in barriers_placed:
 		var y: float = BARRIER_POINTS[i].y
 		var span := stream_shape.span_at(y)
-		canvas.draw_rect(Rect2(span.x - 6, y - 5, span.y - span.x + 12, 10), Color("e2b84a"))
-		for x in range(int(span.x), int(span.y), 12):
-			canvas.draw_rect(Rect2(x, y - 3, 6, 6), Color("f4dc86"))
+		WorldProps.draw_plank_barrier(canvas, Vector2(span.x - 4, y), Vector2(span.y + 4, y), clampf(pollution * 1.4, 0.0, 1.0))
 		# Lixo e óleo retidos do lado de montante da barreira.
 		if pollution > 0.05:
 			for k in 3:

@@ -95,6 +95,14 @@ func capture_m2() -> void:
 	await settle(scene)
 	if scene.cutscene_active():
 		scene.cutscene.skip()
+	# Barreira já instalada no mundo (tábuas, estacas e óleo represado a montante).
+	scene.player_position = RestorationWorld.BARRIER_POINTS[0] + Vector2(-34, 30)
+	scene.facing = Vector2.RIGHT
+	await settle(scene)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var still := crop(scene, Vector2(56, -30), Vector2(128, 88))
+	still.save_png(ProjectSettings.globalize_path(out_dir.path_join("m2-barreira-instalada-%s.png" % suffix)))
 	scene.player_position = scene.DEBRIS_POSITIONS["lata"] + Vector2(-24, 0)
 	scene.facing = Vector2.RIGHT
 	await settle(scene)
