@@ -546,6 +546,10 @@ func check_pipe_art() -> void:
 	var action := FieldAction.new()
 	var hands := FieldAction.stand_point("valve", pipe, Vector2.RIGHT) + action._wheel_center(Vector2.RIGHT)
 	check(drawn.wheel != Vector2.INF and drawn.wheel.distance_to(hands) <= 1.0, "cano desenhado com o volante do registro ao alcance das mãos (%s ~ %s)" % [drawn.wheel, hands])
+	check(drawn.wheel == RestorationWorld.VALVE_WHEEL and RestorationWorld.VALVE_WHEEL == pipe + WorldProps.PIPE_WHEEL, "posição pública do volante (RestorationWorld.VALVE_WHEEL) é a desenhada")
+	# Os quadrados escuros antigos caindo da boca (stream_fx) foram substituídos.
+	var fx_source := FileAccess.get_file_as_string("res://scripts/exploration/restoration.gd")
+	check(not fx_source.contains("SUSPECT_POINTS.cano + Vector2(36, -4)") and fx_source.contains("PipeDischarge"), "efeito antigo da descarga em stream_fx removido")
 	probe.queue_free()
 	var world := RestorationWorld.new()
 	root.add_child(world)

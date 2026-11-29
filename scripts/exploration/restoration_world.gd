@@ -13,6 +13,10 @@ const STREAM_WIDTH := 50.0
 const STREAMS := [Rect2(2215, 140, 50, 680), Rect2(2215, 950, 50, 600)]
 const SAMPLE_X := 2186.0
 const SUSPECT_POINTS := {"tambores": Vector2(2112, 330), "cano": Vector2(2180, 640), "pneus": Vector2(2130, 1230)}
+## Centro do volante do registro do cano (sempre desenhado, aberto ou fechado): onde as
+## mãos do personagem fecham na animação "valve" a partir do ponto de interação do cano
+## (= SUSPECT_POINTS.cano + WorldProps.PIPE_WHEEL). Raio 6 px.
+const VALVE_WHEEL := Vector2(2175, 623)
 const WORKSHOP := Rect2(1860, 176, 190, 140)
 const BARRIER_POINTS := [Vector2(2186, 790), Vector2(2186, 1150)]
 const STRIP_POINT := Vector2(756, 372)
