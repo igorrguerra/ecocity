@@ -26,6 +26,8 @@ func run() -> void:
 	var menu = load("res://scenes/main_menu.tscn").instantiate()
 	root.add_child(menu)
 	await process_frame
+	await process_frame
+	fauna_behind_title_ui(menu)
 	check(menu.screen == menu.Screen.TITLE and not menu.menu_panel.visible and menu.press_label.visible, "jogo abre na tela de título, não direto na vila")
 	check(not menu.continue_button.visible and menu.play_button == menu.new_button, "sem progresso, a ação principal é Novo jogo")
 	var enter := InputEventKey.new()
@@ -123,6 +125,40 @@ func find_button(node: Node) -> Button:
 		var found := find_button(child)
 		if found != null: return found
 	return null
+
+## z efetivo de um item de canvas (soma os z relativos dos ancestrais).
+func absolute_z(item: Node) -> int:
+	var z := 0
+	var node := item
+	while node is CanvasItem:
+		z += node.z_index
+		if not node.z_as_relative:
+			break
+		node = node.get_parent()
+	return z
+
+## Filho direto de `top` que contém `node` (define a ordem de desenho no mesmo z).
+func branch_index(top: Node, node: Node) -> int:
+	while node != null and node.get_parent() != top:
+		node = node.get_parent()
+	return node.get_index() if node != null else -1
+
+## Tela de título: pássaros e borboletas do fundo ficam sob o logo, o menu e as janelas.
+func fauna_behind_title_ui(menu: Node) -> void:
+	var life: Node2D = menu.village.get("wildlife")
+	check(life != null and not life.in_game(), "fauna do fundo do título está no modo de cenário")
+	if life == null:
+		return
+	var controls: Array = menu.find_children("*", "Control", true, false).filter(func(c): return not menu.backdrop.is_ancestor_of(c))
+	var lowest := 4096
+	for control in controls: lowest = mini(lowest, absolute_z(control))
+	var fauna_z := absolute_z(life)
+	check(not controls.is_empty() and fauna_z <= lowest, "fauna do título não tem z acima da interface (%d ≤ %d)" % [fauna_z, lowest])
+	var first_ui := 1 << 30
+	for control in controls:
+		if absolute_z(control) == fauna_z: first_ui = mini(first_ui, branch_index(menu, control))
+	check(branch_index(menu, life) < first_ui, "no mesmo z, o fundo com a fauna é desenhado antes da interface")
+	check(life.get_index() == menu.village.get_child_count() - 1, "fauna fica acima do cenário da vila no fundo")
 
 func check(condition: bool, message: String) -> void:
 	if condition:
