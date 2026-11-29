@@ -9,6 +9,7 @@ func run() -> void:
 	logic()
 	check_seedling_art()
 	check_bed_layout()
+	await check_pipe_art()
 	await scene_playthrough()
 	await storm_cinema()
 	await irrigation_and_sway()
@@ -529,6 +530,51 @@ func near(points: Dictionary, target: Vector2) -> bool:
 	for point in points:
 		if (Vector2(point) * 20).distance_to(target) < 65: return true
 	return false
+
+## Cano de drenagem: volante onde as mãos alcançam, descarga só com o registro aberto,
+## e a animação da descarga não redesenha o cenário.
+func check_pipe_art() -> void:
+	var pipe: Vector2 = RestorationWorld.SUSPECT_POINTS.cano
+	# O volante desenhado fica onde a animação "valve" põe as mãos (olhando para a direita,
+	# a partir do mesmo ponto de interação de sempre).
+	var drawn := {"wheel": Vector2.INF}
+	var probe := Node2D.new()
+	probe.draw.connect(func() -> void: drawn.wheel = WorldProps.draw_drain_pipe(probe, pipe, false))
+	root.add_child(probe)
+	await process_frame
+	await process_frame
+	var action := FieldAction.new()
+	var hands := FieldAction.stand_point("valve", pipe, Vector2.RIGHT) + action._wheel_center(Vector2.RIGHT)
+	check(drawn.wheel != Vector2.INF and drawn.wheel.distance_to(hands) <= 1.0, "cano desenhado com o volante do registro ao alcance das mãos (%s ~ %s)" % [drawn.wheel, hands])
+	probe.queue_free()
+	var world := RestorationWorld.new()
+	root.add_child(world)
+	await process_frame
+	await process_frame
+	var layer = world.pipe_discharge
+	check(is_instance_valid(layer) and layer.get_parent() == world and layer.mouth == pipe + WorldProps.PIPE_MOUTH, "descarga numa camada própria, saindo da boca do cano")
+	check(world.discharge_active() and layer.leaking, "registro aberto: cano despeja água oleosa")
+	var counts := {"world": 0, "overlay": 0}
+	world.draw.connect(func() -> void: counts.world += 1)
+	world.water_overlay.draw.connect(func() -> void: counts.overlay += 1)
+	var before: int = layer.draws
+	for i in 6:
+		layer._process(1.0 / WorldProps.PIPE_FPS + 0.001)
+		await process_frame
+	check(layer.draws >= before + 5 and counts.world == 0 and counts.overlay == 0, "descarga anima sozinha sem redesenhar o cenário (%d quadros, cenário %d/%d)" % [layer.draws - before, counts.world, counts.overlay])
+	world.valve_closed = true
+	world.queue_redraw()
+	await process_frame
+	await process_frame
+	check(not world.discharge_active() and not layer.leaking, "registro fechado: a descarga para (só pinga)")
+	world.valve_closed = false
+	world.pollution = 0.0
+	world.queue_redraw()
+	await process_frame
+	await process_frame
+	check(not layer.leaking, "córrego limpo: nada de descarga")
+	world.queue_free()
+	await process_frame
 
 func check(condition: bool, message: String) -> void:
 	if condition: print("  ✓ " + message)
