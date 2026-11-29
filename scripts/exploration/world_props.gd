@@ -66,9 +66,9 @@ static func draw_tool(canvas: CanvasItem, kind: String) -> void:
 
 # --- Depósitos de resíduos (Capítulo 2) ------------------------------------------------
 # Cada depósito é uma pequena pixel-art (1 texel = 1 px do mundo) montada uma vez por id
-# e guardada em cache: saco de lixo amarrado, latas, garrafa PET, madeira/balde e um rolo
-# de mangueira de jardim em espiral com engate de latão. Cada objeto ganha contorno escuro
-# próprio e luz do alto-esquerda; a sombra de contato suave é desenhada por baixo.
+# e guardada em cache, com composição própria (_debris_<id>, no fim do arquivo) e um trecho
+# discreto de mangueira reaproveitável. Cada objeto ganha contorno escuro próprio e luz do
+# alto-esquerda; a sombra de contato suave é desenhada por baixo.
 const DEBRIS_SIZE := Vector2i(100, 60)
 const DEBRIS_FOOT := Vector2i(50, 46)
 const DEBRIS_SHADOW := {"lata": Vector2(78, 20), "bobina": Vector2(76, 22), "tubos": Vector2(88, 20), "deposito": Vector2(82, 22), "encosta": Vector2(86, 22), "trilha": Vector2(92, 18)}
@@ -100,56 +100,12 @@ static func debris_texture(id: String) -> ImageTexture:
 	var img := _layer()
 	var f := Vector2(DEBRIS_FOOT)
 	match id:
-		"lata":
-			_paint_bag(img, f + Vector2(-16, -3), Vector2(18, 16), BAG, Color("d8b44a"))
-			_paint_coil(img, f + Vector2(13, -9), 13.0, PackedVector2Array([Vector2(26, -6), Vector2(33, -2), Vector2(38, 2)]))
-			_paint_can(img, f + Vector2(-30, -2), CAN_COLORS[0], false, true)
-			_paint_can(img, f + Vector2(-26, -10), CAN_COLORS[0], true, true)
-			_paint_bottle(img, f + Vector2(-8, 3), false)
-			_paint_can(img, f + Vector2(4, 4), CAN_COLORS[1], false, false)
-			_paint_can(img, f + Vector2(-20, 5), CAN_COLORS[2], false, true)
-			_paint_can(img, f + Vector2(26, 5), CAN_COLORS[0], false, false)
-			_paint_cap(img, f + Vector2(14, 7), Color("d94a3a"))
-		"bobina":
-			_paint_bag(img, f + Vector2(26, -6), Vector2(16, 14), BAG_BLUE, Color("e0e0d0"))
-			_paint_coil(img, f + Vector2(-2, -10), 19.0, PackedVector2Array([Vector2(-20, -6), Vector2(-28, -1), Vector2(-31, 4), Vector2(-27, 7)]))
-			_paint_can(img, f + Vector2(19, 4), CAN_COLORS[2], false, true)
-			_paint_bottle(img, f + Vector2(-34, -10), true)
-			_paint_scrap(img, f + Vector2(30, 3))
-		"tubos":
-			_paint_crate(img, Rect2i(int(f.x) + 8, int(f.y) - 21, 16, 12), true)
-			_paint_pipe(img, f + Vector2(-38, -8), f + Vector2(14, -13), 3.0)
-			_paint_pipe(img, f + Vector2(-34, -1), f + Vector2(22, -4), 3.0)
-			_paint_elbow(img, f + Vector2(-12, 4))
-			_paint_coil(img, f + Vector2(30, -7), 11.0, PackedVector2Array([Vector2(40, -3), Vector2(44, 3), Vector2(39, 7)]))
-			_paint_pipe(img, f + Vector2(-26, 6), f + Vector2(4, 8), 2.0)
-			_paint_cap(img, f + Vector2(14, 6), Color("e2e9e6"))
-		"deposito":
-			_paint_crate(img, Rect2i(int(f.x) - 34, int(f.y) - 21, 20, 15), true)
-			_paint_bag(img, f + Vector2(-4, -4), Vector2(22, 20), BAG, Color("d8b44a"))
-			_paint_bag(img, f + Vector2(-22, 2), Vector2(16, 13), BAG_BLUE, Color("e0e0d0"))
-			_paint_bucket(img, f + Vector2(18, -6))
-			_paint_coil(img, f + Vector2(24, 3), 10.0, PackedVector2Array([Vector2(33, 6), Vector2(38, 4), Vector2(41, 0)]))
-			_paint_can(img, f + Vector2(4, 6), CAN_COLORS[0], false, true)
-		"encosta":
-			_paint_mound(img, f + Vector2(0, -2), Vector2(40, 12), false)
-			_paint_bucket(img, f + Vector2(-18, -8))
-			_paint_pipe(img, f + Vector2(8, -16), f + Vector2(-4, -8), 2.6)
-			_paint_bottle(img, f + Vector2(18, -8), true)
-			_paint_mound(img, f + Vector2(0, -2), Vector2(40, 12), true)
-			_paint_coil(img, f + Vector2(22, -1), 11.0, PackedVector2Array([Vector2(12, 2), Vector2(4, 6), Vector2(-4, 7)]))
-			_paint_can(img, f + Vector2(-30, 3), CAN_COLORS[3], false, true)
-			_paint_scrap(img, f + Vector2(-8, 4))
-		_:  # "trilha": lixo espalhado ao longo do caminho
-			_paint_bag(img, f + Vector2(-30, -2), Vector2(15, 13), BAG, Color("d8b44a"))
-			_paint_scrap(img, f + Vector2(-40, 4))
-			_paint_can(img, f + Vector2(-17, 4), CAN_COLORS[1], false, true)
-			_paint_planks(img, f + Vector2(-6, -9))
-			_paint_coil(img, f + Vector2(12, -6), 11.0, PackedVector2Array([Vector2(23, -4), Vector2(30, 2), Vector2(38, 1), Vector2(43, 5)]))
-			_paint_bottle(img, f + Vector2(-2, 5), false)
-			_paint_can(img, f + Vector2(32, -9), CAN_COLORS[0], true, true)
-			_paint_cap(img, f + Vector2(22, 7), Color("2d63b0"))
-			_paint_scrap(img, f + Vector2(42, -6))
+		"lata": _debris_lata(img, f)
+		"bobina": _debris_bobina(img, f)
+		"tubos": _debris_tubos(img, f)
+		"deposito": _debris_deposito(img, f)
+		"encosta": _debris_encosta(img, f)
+		_: _debris_trilha(img, f)
 	var texture := ImageTexture.create_from_image(img)
 	_debris_cache[id] = texture
 	return texture
@@ -1449,3 +1405,377 @@ static func draw_plank_bundle(canvas: CanvasItem, center: Vector2) -> void:
 		canvas.draw_rect(Rect2(c + Vector2(-7, -2), Vector2(14, 4)), OUTLINE)
 		canvas.draw_rect(Rect2(c + Vector2(-6, -1), Vector2(12, 2)), PLANK[1 + i % 2])
 	canvas.draw_line(center + Vector2(2, -5), center + Vector2(2, 5), Color("e1cc8d"), 1.0)
+
+# --- Depósitos de resíduos: composições próprias por id (variedade) --------------------
+# Cada depósito tem silhueta, tamanho e paleta próprios; a mangueira reaproveitável aparece
+# em todos, mas discreta e de um jeito diferente (ponta sob o tambor, enrolada no carretel,
+# amarrada nos canos, laçada entre os sacos, saindo da terra, enroscada na rede).
+const DEBRIS_ITEMS := {
+	"lata": ["lata", "tambor", "tampinha", "mangueira"],
+	"bobina": ["carretel", "pneu", "tabua", "mangueira"],
+	"tubos": ["cano", "calha", "joelho", "balde", "mangueira"],
+	"deposito": ["saco", "caixa", "sacola", "mangueira"],
+	"encosta": ["tijolo", "telha", "garrafa", "mangueira"],
+	"trilha": ["sacola", "garrafa", "embalagem", "rede", "mangueira"],
+}
+const VD_RUST := [Color("5e2016"), Color("a63a24"), Color("d86a44")]
+const VD_LABELS := [[Color("7d2a25"), Color("c7402f"), Color("f07a5e")], [Color("8a6512"), Color("dcae28"), Color("f7e07a")], [Color("27486e"), Color("3c6ea4"), Color("80b0dc")], [Color("8a3d10"), Color("e07a26"), Color("f8b46a")], [Color("4d2c66"), Color("7c4fa6"), Color("b994dc")], [Color("6f7a7c"), Color("a9b4b4"), Color("e2e9e6")]]
+const VD_TIRE := [Color("141618"), Color("2c3034"), Color("50575c"), Color("767e82")]
+const VD_GALV := [Color("4e5a64"), Color("8796a1"), Color("c4d0d8")]
+const VD_PVC_GRAY := [Color("4b5357"), Color("7d878b"), Color("aeb8bb"), Color("2b3133")]
+const VD_YELLOW := [Color("7d5d0f"), Color("d6a51f"), Color("f6d867"), Color("4a370a")]
+const VD_CARD := [Color("7a5530"), Color("a87a48"), Color("d4a96a"), Color("3e2a16")]
+const VD_BRICK := [Color("6e2b1c"), Color("b04f34"), Color("de8460")]
+const VD_TILE := [Color("8a5a1e"), Color("cf9140"), Color("f3c77c")]
+const VD_AMBER := [Color("5e3108"), Color("a8621a"), Color("eab05a")]
+const VD_CLEAR := [Color("6d8389"), Color("b4c7cb"), Color("eef6f6")]
+const VD_WHITE_BAG := [Color("8e979a"), Color("d3d9d8"), Color("f7f9f7")]
+const VD_PINK_BAG := [Color("8f3a5c"), Color("d4709a"), Color("f5b8cf")]
+const VD_NET := [Color("1d5a5e"), Color("2f8f93"), Color("74c6c4")]
+const VD_FLOAT := [Color("9a3a10"), Color("ee6a22"), Color("ffb36b")]
+
+## Itens visíveis no depósito `id` (para animações de coleta coerentes).
+static func debris_items(id: String) -> Array:
+	return DEBRIS_ITEMS.get(id, DEBRIS_ITEMS.deposito).duplicate()
+
+# lata: tambor enferrujado com faixa amarela, pirâmide de latas coloridas e a ponta da
+# mangueira saindo de baixo do tambor.
+static func _debris_lata(img: Image, f: Vector2) -> void:
+	_vd_hose(img, PackedVector2Array([f + Vector2(-8, 1), f + Vector2(-19, 5), f + Vector2(-26, 3), f + Vector2(-30, 6)]))
+	_vd_drum(img, f + Vector2(-11, 3), 15, 19, VD_RUST, VD_LABELS[1][1])
+	for p in [[Vector2(1, -1), 0], [Vector2(8, -1), 2], [Vector2(15, -1), 4], [Vector2(4, -11), 1], [Vector2(11, -11), 0], [Vector2(8, -21), 3]]:
+		_paint_can(img, f + p[0], VD_LABELS[p[1]], true, p[0].y > -15 and int(p[0].x) % 2 == 1)
+	_paint_can(img, f + Vector2(25, 3), VD_LABELS[5], false, true)
+	_paint_can(img, f + Vector2(-1, 7), VD_LABELS[3], false, true)
+	_paint_cap(img, f + Vector2(12, 7), Color("d94a3a"))
+	_paint_cap(img, f + Vector2(31, -2), Color("f2c230"))
+
+# bobina: carretel de madeira de pé com a mangueira enrolada no miolo, pneu deitado e
+# tábua solta.
+static func _debris_bobina(img: Image, f: Vector2) -> void:
+	_paint_planks(img, f + Vector2(-27, 0))
+	_vd_reel(img, f + Vector2(-9, -15), 15.0)
+	_vd_hose(img, PackedVector2Array([f + Vector2(4, -5), f + Vector2(5, 2), f + Vector2(-3, 6), f + Vector2(-14, 6), f + Vector2(-19, 3)]))
+	_vd_tire(img, f + Vector2(22, -1), Vector2(11, 5))
+
+# tubos: canos de PVC cruzados sobre uma calha, mangueira amarrada no cruzamento,
+# joelhos laranja e balde amarelo quebrado.
+static func _debris_tubos(img: Image, f: Vector2) -> void:
+	_vd_gutter(img, f + Vector2(-30, -19), f + Vector2(34, -17))
+	_paint_pipe(img, f + Vector2(-42, -13), f + Vector2(24, 1), 3.0)
+	_vd_pipe(img, f + Vector2(-34, 3), f + Vector2(32, -9), 2.4, VD_PVC_GRAY)
+	_vd_hose(img, PackedVector2Array([f + Vector2(-6, -11), f + Vector2(-5, -1)]), false)
+	_vd_hose(img, PackedVector2Array([f + Vector2(-1, -11), f + Vector2(0, -1)]), false)
+	_vd_hose(img, PackedVector2Array([f + Vector2(0, -1), f + Vector2(6, 4), f + Vector2(14, 5)]))
+	_paint_elbow(img, f + Vector2(-22, 6))
+	_vd_bucket(img, f + Vector2(39, 0), VD_YELLOW)
+
+# deposito: sacos pretos e azul empilhados, caixa de papelão rasgada, sacola branca e um
+# laço de mangueira escapando por baixo.
+static func _debris_deposito(img: Image, f: Vector2) -> void:
+	_vd_hose(img, PackedVector2Array([f + Vector2(12, -1), f + Vector2(22, 5), f + Vector2(29, 4), f + Vector2(32, 1)]))
+	_paint_bag(img, f + Vector2(2, -6), Vector2(28, 28), BAG, Color("d8b44a"))
+	_paint_bag(img, f + Vector2(-13, 1), Vector2(20, 19), BAG_BLUE, Color("e0e0d0"))
+	_paint_bag(img, f + Vector2(15, 2), Vector2(18, 15), BAG, Color("c94a3a"))
+	_vd_box(img, Rect2i(int(f.x) - 36, int(f.y) - 11, 15, 13), VD_CARD)
+	_vd_sacola(img, f + Vector2(3, 7), VD_WHITE_BAG)
+
+# encosta: barranco com tijolos e telhas meio enterrados, garrafas de vidro e a mangueira
+# brotando da terra.
+static func _debris_encosta(img: Image, f: Vector2) -> void:
+	_paint_mound(img, f + Vector2(0, -2), Vector2(44, 12), false)
+	_vd_brick(img, f + Vector2(-22, -12), -0.3)
+	_vd_brick(img, f + Vector2(-11, -16), 0.45)
+	_vd_tile(img, f + Vector2(3, -17), -0.2)
+	_vd_brick(img, f + Vector2(15, -13), -0.1)
+	_vd_tile(img, f + Vector2(27, -9), 0.35)
+	_vd_glass_bottle(img, f + Vector2(-32, -6), Vector2(1, -0.5), VD_AMBER)
+	_vd_glass_bottle(img, f + Vector2(35, -3), Vector2(-1, -0.4), VD_CLEAR)
+	_paint_mound(img, f + Vector2(0, -2), Vector2(44, 12), true)
+	_vd_brick(img, f + Vector2(-8, 4), 0.15)
+	_vd_hose(img, PackedVector2Array([f + Vector2(7, 2), f + Vector2(10, -2), f + Vector2(15, -1), f + Vector2(18, 4)]))
+
+# trilha: fileira de lixo pelo caminho (caixinha, sacolas, garrafas, embalagens) e uma
+# rede de pesca embolada com a mangueira enroscada.
+static func _debris_trilha(img: Image, f: Vector2) -> void:
+	_vd_carton(img, f + Vector2(-43, -1))
+	_vd_sacola(img, f + Vector2(-32, 3), VD_WHITE_BAG)
+	_paint_bottle(img, f + Vector2(-19, 5), false)
+	_vd_wrapper(img, f + Vector2(-11, 7))
+	_vd_net(img, f + Vector2(6, -3), Vector2(13, 7))
+	_vd_hose(img, PackedVector2Array([f + Vector2(-4, -6), f + Vector2(3, -1), f + Vector2(10, -5), f + Vector2(17, -1), f + Vector2(21, 2)]))
+	_vd_net_strands(img, f + Vector2(6, -3), Vector2(13, 7))
+	_vd_tray(img, f + Vector2(24, 5))
+	_vd_sacola(img, f + Vector2(32, -3), VD_PINK_BAG)
+	_vd_glass_bottle(img, f + Vector2(40, 3), Vector2(1, 0.15), VD_AMBER)
+
+## Trecho de mangueira verde (tubo com contorno e brilho), com engate de latão na ponta.
+static func _vd_hose(dst: Image, pts: PackedVector2Array, nozzle := true) -> void:
+	var layer := _layer()
+	for i in range(pts.size() - 1):
+		_stroke(layer, pts[i], pts[i + 1], 1.4, HOSE[1])
+	for i in range(pts.size() - 1):
+		_stroke(layer, pts[i] + Vector2(-0.2, -0.5), pts[i + 1] + Vector2(-0.2, -0.5), 0.7, HOSE[2])
+	for i in range(pts.size() - 1):
+		_stroke(layer, pts[i] + Vector2(-0.3, -1.0), pts[i + 1] + Vector2(-0.3, -1.0), 0.45, HOSE[3])
+	_stamp(dst, layer)
+	if nozzle and pts.size() > 1:
+		var end := pts[pts.size() - 1]
+		var dir := (end - pts[pts.size() - 2]).normalized()
+		var tip := _layer()
+		_stroke(tip, end, end + dir * 3.5, 1.8, BRASS[1])
+		_stroke(tip, end + dir * 3.5, end + dir * 5.5, 1.1, BRASS[0])
+		_stroke(tip, end + dir * 0.8 + Vector2(-0.4, -0.8), end + dir * 2.8 + Vector2(-0.4, -0.8), 0.45, BRASS[2])
+		_stamp(dst, tip)
+
+## Tambor pequeno de pé, com aros, faixa de rótulo, amassado lateral e ferrugem.
+static func _vd_drum(dst: Image, foot: Vector2, w: int, h: int, tones: Array, band: Color) -> void:
+	var layer := _layer()
+	var x0 := roundi(foot.x - w * 0.5)
+	var top := roundi(foot.y) - h
+	_oval(layer, Vector2(foot.x, foot.y - 1), Vector2(w * 0.5, 2.5), tones[1], true)
+	_box(layer, x0, top, w, h, tones[1])
+	_box(layer, x0 + 1, top, 2, h, tones[2])
+	_box(layer, x0 + w - 3, top, 3, h, tones[0])
+	_box(layer, x0, top + 4, w, 4, band)
+	_box(layer, x0 + 1, top + 4, 2, 4, band.lightened(0.35))
+	_box(layer, x0 + w - 3, top + 4, 3, 4, band.darkened(0.35))
+	_box(layer, x0 + 4, top + 5, 5, 2, Color("2a2420"))
+	for ry in [top + 11, top + h - 3]:
+		_box(layer, x0, ry, w, 1, tones[0])
+		_box(layer, x0, ry - 1, w, 1, tones[2])
+	# amassado: concavidade escura com borda clara
+	_poly(layer, PackedVector2Array([Vector2(x0 + w - 6, top + 12), Vector2(x0 + w - 1, top + 10), Vector2(x0 + w - 1, top + 16), Vector2(x0 + w - 5, top + 15)]), tones[0].darkened(0.3))
+	_box(layer, x0 + w - 6, top + 12, 1, 3, tones[2])
+	for p in [Vector2i(3, 13), Vector2i(6, 16), Vector2i(9, 2)]:
+		_put(layer, x0 + p.x, top + p.y, Color("7a3a14"))
+	_oval(layer, Vector2(foot.x, top), Vector2(w * 0.5, 2.5), STEEL[1])
+	_oval(layer, Vector2(foot.x - 0.5, top - 0.3), Vector2(w * 0.5 - 2, 1.4), STEEL[2])
+	_box(layer, roundi(foot.x) + 2, top - 1, 2, 1, STEEL[0])
+	_stamp(dst, layer)
+
+## Carretel de madeira de pé (eixo para a direita), com a mangueira enrolada no miolo.
+static func _vd_reel(dst: Image, c: Vector2, r: float) -> void:
+	var rx := r * 0.5
+	var depth := 14.0
+	var back := _layer()
+	_oval(back, c + Vector2(depth, -1), Vector2(rx, r), WOOD[0])
+	_oval(back, c + Vector2(depth + 1, -1), Vector2(rx - 1.5, r - 1.5), WOOD[3])
+	_stamp(dst, back)
+	var drum := _layer()
+	var rd := r * 0.62
+	for y in range(floori(c.y - rd), ceili(c.y + rd)):
+		var dy := (y + 0.5 - c.y) / rd
+		var bulge := rx * 0.62 * sqrt(maxf(0.0, 1.0 - dy * dy))
+		for x in range(floori(c.x), ceili(c.x + depth)):
+			var u := fposmod(x + 0.5 - c.x + bulge, 3.0)
+			var col: Color = HOSE_GAP if u >= 2.3 else ((HOSE[3] if dy < -0.3 else HOSE[2]) if u < 1.2 else HOSE[1])
+			if dy > 0.55 and col != HOSE_GAP: col = HOSE[0]
+			_put(drum, x, y, col)
+	_stamp(dst, drum)
+	var front := _layer()
+	_oval(front, c, Vector2(rx, r), WOOD[1])
+	_shade(front, c, Vector2(rx, r), WOOD[1], WOOD[2], WOOD[0], 0.45, -0.45)
+	for dx in [-4, 0, 4]:
+		for y in range(floori(c.y - r), ceili(c.y + r)):
+			if front.get_pixel(roundi(c.x) + dx, y).a > 0.5:
+				_put(front, roundi(c.x) + dx, y, WOOD[0])
+	_oval(front, c, Vector2(2.6, 3.8), WOOD[3])
+	_oval(front, c, Vector2(1.2, 1.8), Color("120c08"))
+	for o in [Vector2(0, -7), Vector2(0, 7), Vector2(-3, 0), Vector2(3, 0)]:
+		_put(front, roundi(c.x + o.x), roundi(c.y + o.y), STEEL[2])
+	_stamp(dst, front)
+
+## Pneu velho deitado no chão (anel com banda de rodagem e furo escuro).
+static func _vd_tire(dst: Image, c: Vector2, radii: Vector2) -> void:
+	var layer := _layer()
+	_oval(layer, c + Vector2(0, 2), radii, VD_TIRE[0])
+	_oval(layer, c, radii, VD_TIRE[1])
+	_shade(layer, c, radii, VD_TIRE[1], VD_TIRE[2], VD_TIRE[0], 0.55, -0.5)
+	var inner := radii * Vector2(0.5, 0.48)
+	_oval(layer, c, inner + Vector2(1, 1), VD_TIRE[3])
+	_oval(layer, c + Vector2(0, 0.5), inner, VD_TIRE[0])
+	for i in range(10):
+		var a := TAU * i / 10.0
+		var p := c + Vector2(cos(a) * (radii.x - 1.2), sin(a) * (radii.y - 1.0))
+		if sin(a) > -0.2: _put(layer, roundi(p.x), roundi(p.y), VD_TIRE[0])
+	_box(layer, roundi(c.x) - 5, roundi(c.y - radii.y) + 1, 3, 1, VD_TIRE[3])
+	_stamp(dst, layer)
+
+## Cano de PVC com paleta própria (cinza de esgoto, por exemplo).
+static func _vd_pipe(dst: Image, a: Vector2, b: Vector2, radius: float, tones: Array) -> void:
+	var layer := _layer()
+	_stroke(layer, a, b, radius, tones[1])
+	var up := (b - a).orthogonal().normalized()
+	if up.y > 0: up = -up
+	_stroke(layer, a + up * radius * 0.5, b + up * radius * 0.5, maxf(0.5, radius * 0.3), tones[2])
+	_stroke(layer, a - up * radius * 0.65, b - up * radius * 0.65, 0.5, tones[0])
+	_oval(layer, b, Vector2(radius * 0.7, radius), tones[2])
+	_oval(layer, b + Vector2(0.3, 0.3), Vector2(radius * 0.4, radius * 0.6), tones[3])
+	_stamp(dst, layer)
+
+## Calha de metal galvanizado (perfil em U visto de cima, com o canal escuro).
+static func _vd_gutter(dst: Image, a: Vector2, b: Vector2) -> void:
+	var layer := _layer()
+	var up := (b - a).orthogonal().normalized()
+	if up.y > 0: up = -up
+	_stroke(layer, a, b, 2.6, VD_GALV[1])
+	_stroke(layer, a + up * 0.5, b + up * 0.5, 1.1, VD_GALV[0])
+	_stroke(layer, a + up * 2.0, b + up * 2.0, 0.5, VD_GALV[2])
+	_stroke(layer, a - up * 2.0, b - up * 2.0, 0.5, VD_GALV[0])
+	for t in [0.25, 0.6]:
+		var p := a.lerp(b, t)
+		_stroke(layer, p + up * 2.4, p - up * 2.4, 0.45, VD_GALV[2])
+	_stamp(dst, layer)
+
+## Balde tombado com um pedaço quebrado na borda e alça de arame.
+static func _vd_bucket(dst: Image, c: Vector2, tones: Array) -> void:
+	var layer := _layer()
+	_poly(layer, PackedVector2Array([c + Vector2(-6, -7), c + Vector2(6, -5), c + Vector2(6, 4), c + Vector2(-6, 6)]), tones[1])
+	_shade(layer, c, Vector2(6, 6), tones[1], tones[2], tones[0], 0.5, -0.4)
+	_box(layer, roundi(c.x) - 6, roundi(c.y) - 7, 12, 1, tones[2])
+	_oval(layer, c + Vector2(6, -0.5), Vector2(2.4, 5.0), tones[2])
+	_oval(layer, c + Vector2(6, -0.2), Vector2(1.4, 3.8), tones[3])
+	# pedaço quebrado da borda
+	_poly(layer, PackedVector2Array([c + Vector2(3, -6), c + Vector2(8.5, -6), c + Vector2(8.5, -1), c + Vector2(5, -2)]), Color(0, 0, 0, 0))
+	_stroke(layer, c + Vector2(1, -5), c + Vector2(3, -1), 0.45, tones[0])
+	_stamp(dst, layer)
+	var handle := _layer()
+	for i in range(9):
+		var a := PI * 0.6 + PI * 0.9 * i / 8.0
+		_put(handle, roundi(c.x + 7 + cos(a) * 5.0), roundi(c.y + 1 + sin(a) * 4.5), STEEL[1])
+	dst.blend_rect(handle, Rect2i(Vector2i.ZERO, handle.get_size()), Vector2i.ZERO)
+
+## Caixa de papelão aberta, com abas erguidas, fita e um rasgo na frente.
+static func _vd_box(dst: Image, front: Rect2i, tones: Array) -> void:
+	var layer := _layer()
+	var x := front.position.x
+	var y := front.position.y
+	var w := front.size.x
+	var h := front.size.y
+	var d := 6
+	_poly(layer, PackedVector2Array([Vector2(x + w, y), Vector2(x + w + d, y - d * 0.5), Vector2(x + w + d, y + h - d * 0.5), Vector2(x + w, y + h)]), tones[0])
+	_poly(layer, PackedVector2Array([Vector2(x, y), Vector2(x + d, y - d * 0.5), Vector2(x + w + d, y - d * 0.5), Vector2(x + w, y)]), tones[3])
+	_box(layer, x, y, w, h, tones[1])
+	_box(layer, x, y, w, 1, tones[2])
+	_box(layer, x, y, 1, h, tones[2])
+	_box(layer, x + w / 2 - 1, y, 2, h, Color("cdb88e"))
+	# abas abertas
+	_poly(layer, PackedVector2Array([Vector2(x, y), Vector2(x + w * 0.5, y), Vector2(x + w * 0.35, y - 6), Vector2(x - 3, y - 5)]), tones[2])
+	_poly(layer, PackedVector2Array([Vector2(x + w + 1, y - 2), Vector2(x + w + d + 1, y - d * 0.5 - 1), Vector2(x + w + d + 5, y - 7), Vector2(x + w + 3, y - 6)]), tones[1])
+	# rasgo no canto de baixo (papelão mostrando a onda)
+	_poly(layer, PackedVector2Array([Vector2(x + 2, y + h), Vector2(x + 3, y + h - 5), Vector2(x + 6, y + h - 3), Vector2(x + 8, y + h - 6), Vector2(x + 10, y + h)]), tones[3])
+	for px in range(x + 4, x + 9, 2): _put(layer, px, y + h - 2, tones[2])
+	# setas impressas
+	_box(layer, x + 2, y + 3, 1, 3, tones[0])
+	_box(layer, x + 1, y + 3, 3, 1, tones[0])
+	_stamp(dst, layer)
+
+## Sacola plástica amassada com as duas alças.
+static func _vd_sacola(dst: Image, foot: Vector2, tones: Array) -> void:
+	var layer := _layer()
+	_poly(layer, PackedVector2Array([foot + Vector2(-6, 0), foot + Vector2(-5, -5), foot + Vector2(-2, -7), foot + Vector2(3, -6), foot + Vector2(6, -3), foot + Vector2(5, 1), foot + Vector2(0, 2)]), tones[1])
+	for s in [-1, 1]:
+		for i in range(6):
+			var a := PI + PI * i / 5.0
+			_put(layer, roundi(foot.x + s * 2.5 + cos(a) * 1.8), roundi(foot.y - 7 + sin(a) * 2.6), tones[1])
+	_shade(layer, foot + Vector2(0, -3), Vector2(6, 5), tones[1], tones[2], tones[0], 0.45, -0.35)
+	_stroke(layer, foot + Vector2(-2, -4), foot + Vector2(1, -1), 0.45, tones[0])
+	_stroke(layer, foot + Vector2(2, -5), foot + Vector2(4, -2), 0.45, tones[0])
+	_stamp(dst, layer)
+
+## Tijolo de oito furos meio inclinado.
+static func _vd_brick(dst: Image, c: Vector2, angle: float) -> void:
+	var layer := _layer()
+	var u := Vector2(cos(angle), sin(angle))
+	var v := u.orthogonal()
+	var hw := 5.0
+	var hh := 2.6
+	_poly(layer, PackedVector2Array([c - u * hw - v * hh, c + u * hw - v * hh, c + u * hw + v * hh, c - u * hw + v * hh]), VD_BRICK[1])
+	_stroke(layer, c - u * (hw - 0.8) - v * (hh - 0.7), c + u * (hw - 0.8) - v * (hh - 0.7), 0.5, VD_BRICK[2])
+	_stroke(layer, c - u * (hw - 0.8) + v * (hh - 0.7), c + u * (hw - 0.8) + v * (hh - 0.7), 0.5, VD_BRICK[0])
+	for k: float in [-2.6, 0.0, 2.6]:
+		var p := c + u * k
+		_put(layer, roundi(p.x), roundi(p.y), Color("3a140c"))
+	_stamp(dst, layer)
+
+## Telha colonial (meia-cana) com faixa clara no lombo.
+static func _vd_tile(dst: Image, c: Vector2, angle: float) -> void:
+	var layer := _layer()
+	var u := Vector2(cos(angle), sin(angle))
+	var v := u.orthogonal()
+	_poly(layer, PackedVector2Array([c - u * 7 - v * 3, c + u * 6 - v * 2.4, c + u * 6 + v * 2.4, c - u * 7 + v * 3]), VD_TILE[1])
+	_stroke(layer, c - u * 6 - v * 1.2, c + u * 5 - v * 1.0, 0.6, VD_TILE[2])
+	_stroke(layer, c - u * 6 + v * 2.0, c + u * 5 + v * 1.6, 0.5, VD_TILE[0])
+	_oval(layer, c - u * 7, Vector2(1.0, 2.6), VD_TILE[0])
+	_stamp(dst, layer)
+
+## Garrafa de vidro deitada (âmbar ou transparente), com gargalo e reflexo.
+static func _vd_glass_bottle(dst: Image, c: Vector2, dir: Vector2, tones: Array) -> void:
+	var layer := _layer()
+	dir = dir.normalized()
+	_stroke(layer, c - dir * 4.5, c + dir * 2.0, 2.2, tones[1])
+	_stroke(layer, c + dir * 2.0, c + dir * 6.0, 1.0, tones[1])
+	_stroke(layer, c + dir * 6.0, c + dir * 7.0, 1.2, tones[0])
+	_stroke(layer, c - dir * 3.5 + Vector2(0, -1.2), c + dir * 1.5 + Vector2(0, -1.2), 0.5, tones[2])
+	_stroke(layer, c - dir * 4.0 + Vector2(0, 1.4), c + dir * 1.5 + Vector2(0, 1.4), 0.5, tones[0])
+	_stamp(dst, layer)
+
+## Caixinha de leite amassada (branca com faixa azul).
+static func _vd_carton(dst: Image, foot: Vector2) -> void:
+	var layer := _layer()
+	var x := roundi(foot.x) - 3
+	var y := roundi(foot.y)
+	_box(layer, x, y - 9, 6, 9, Color("e9ecea"))
+	_box(layer, x, y - 9, 1, 9, Color("ffffff"))
+	_box(layer, x + 5, y - 9, 1, 9, Color("a9b0b0"))
+	_box(layer, x, y - 6, 6, 3, Color("3c74c4"))
+	_box(layer, x + 1, y - 5, 2, 1, Color("f2f2f2"))
+	_poly(layer, PackedVector2Array([Vector2(x, y - 9), Vector2(x + 3, y - 12), Vector2(x + 6, y - 9)]), Color("cfd5d4"))
+	_box(layer, x + 4, y - 3, 2, 2, Color(0, 0, 0, 0))
+	_stamp(dst, layer)
+
+## Embalagem de salgadinho amassada (amarela com faixa vermelha).
+static func _vd_wrapper(dst: Image, c: Vector2) -> void:
+	var layer := _layer()
+	_poly(layer, PackedVector2Array([c + Vector2(-5, -2), c + Vector2(-1, -4), c + Vector2(5, -3), c + Vector2(4, 2), c + Vector2(-4, 2)]), Color("f0c43a"))
+	_stroke(layer, c + Vector2(-3, -1), c + Vector2(3, -1), 0.6, Color("d23c2e"))
+	_put(layer, roundi(c.x) - 3, roundi(c.y) - 3, Color("fbe7a0"))
+	for p in [Vector2(-5, -2), Vector2(5, -3)]:
+		_box(layer, roundi(c.x + p.x) - (1 if p.x < 0 else 0), roundi(c.y + p.y), 1, 4, Color("b98c1c"))
+	_stamp(dst, layer)
+
+## Bandeja de isopor rachada.
+static func _vd_tray(dst: Image, c: Vector2) -> void:
+	var layer := _layer()
+	_box(layer, roundi(c.x) - 6, roundi(c.y) - 3, 12, 5, Color("f3f1ea"))
+	_box(layer, roundi(c.x) - 5, roundi(c.y) - 2, 10, 3, Color("d9d6cc"))
+	_box(layer, roundi(c.x) - 5, roundi(c.y) - 2, 10, 1, Color("bdb9ad"))
+	_stroke(layer, c + Vector2(1, -3), c + Vector2(3, 2), 0.45, Color("a29d90"))
+	_stamp(dst, layer)
+
+## Rede de pesca embolada: malha azul-esverdeada sobre o chão com boias laranja.
+static func _vd_net(dst: Image, c: Vector2, radii: Vector2) -> void:
+	var layer := _layer()
+	for y in range(floori(c.y - radii.y) - 1, ceili(c.y + radii.y) + 1):
+		for x in range(floori(c.x - radii.x) - 1, ceili(c.x + radii.x) + 1):
+			var d := Vector2((x + 0.5 - c.x) / radii.x, (y + 0.5 - c.y) / radii.y)
+			var wob := 1.0 + 0.12 * sin(x * 1.3) + 0.1 * cos(y * 2.1)
+			if d.length() > wob: continue
+			var rope := (x + y) % 3 == 0 or posmod(x - y, 3) == 0
+			if rope: _put(layer, x, y, VD_NET[2] if d.x + d.y < -0.5 else VD_NET[1])
+			else: _put(layer, x, y, Color(0.06, 0.18, 0.18, 0.35))
+	_stamp(dst, layer)
+	for p in [Vector2(-10, -2), Vector2(-3, 4), Vector2(9, 3), Vector2(12, -3)]:
+		var fl := _layer()
+		_oval(fl, c + p, Vector2(2.2, 1.6), VD_FLOAT[1])
+		_put(fl, roundi(c.x + p.x) - 1, roundi(c.y + p.y) - 1, VD_FLOAT[2])
+		_put(fl, roundi(c.x + p.x) + 1, roundi(c.y + p.y) + 1, VD_FLOAT[0])
+		_stamp(dst, fl)
+
+## Fios soltos da rede passando por cima da mangueira (enroscada).
+static func _vd_net_strands(dst: Image, c: Vector2, radii: Vector2) -> void:
+	for x0 in [-6.0, 1.0, 8.0, 14.0]:
+		for i in range(6):
+			var p := c + Vector2(x0 + i * 0.5, -radii.y * 0.6 + i * 1.2)
+			_put(dst, roundi(p.x), roundi(p.y), VD_NET[2] if i % 2 == 0 else VD_NET[1])
