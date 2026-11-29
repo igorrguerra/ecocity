@@ -269,14 +269,10 @@ func interact() -> void:
 		else: _toast("O regador já está cheio.")
 	elif id.begins_with("garden:"):
 		var index := int(id.get_slice(":", 1))
-		if not recovery.prepared.has(index):
-			_start_action("dig", RestorationWorld.GARDENS[index], _prepare_bed.bind(index))
-		elif not recovery.sown.has(index):
-			_choose_seed(index)
-		elif recovery.water <= 0:
+		if recovery.sown.has(index) and recovery.water <= 0:
 			_toast("Regador vazio. Reabasteça na torneira da cisterna.")
 		else:
-			_start_action("water", RestorationWorld.GARDENS[index], _water_bed.bind(index))
+			_open_bed_planting(index)
 	elif id == "return":
 		GameState.enter_chapter(1, true)
 
@@ -486,86 +482,67 @@ func _refill_can() -> void:
 	_update_hud()
 	_toast("Regador cheio: duas regas disponíveis.")
 
+# --- Canteiros: minijogo de plantio (scripts/ui/planting_minigame.gd) ------------------
+## Um E no canteiro abre o minijogo: escolher a muda (se ainda não plantada), cavar (se
+## ainda não preparado), plantar e regar. Cada passo aplica as mesmas regras de antes
+## (prepare/sow/plant) assim que é concluído; Esc fecha guardando o que já foi feito.
+func _open_bed_planting(index: int) -> void:
+	if is_instance_valid(modal) or recovery.stage != RestorationTask.Stage.PLANT or recovery.planted.has(index):
+		return
+	var sown := recovery.sown.has(index)
+	var config := {
+		"species": RestorationTask.SPECIES[index] if sown else FieldAction.DEFAULT_SPECIES,
+		"choices": [] if sown else RestorationTask.SPECIES.duplicate(),
+		"choose": func(species: String) -> bool: return _select_seed(index, species),
+		"soil": "Canteiro %d: %s" % [index + 1, RestorationTask.SOILS[index]],
+		"start": "water" if sown else "plant" if recovery.prepared.has(index) else "dig",
+		"water": recovery.water,
+	}
+	var game := _open_planting_window("Canteiro %d" % (index + 1), config, RestorationWorld.GARDENS[index])
+	game.dug.connect(func() -> void: _prepare_bed(index))
+	game.planted.connect(func(species: String) -> void: _sow_bed(index, species))
+	game.choice_made.connect(func(species: String, ok: bool) -> void:
+		if ok: field_action.species = species)
+	game.finished.connect(func() -> void:
+		_close_planting()
+		_water_bed(index))
+	game.cancelled.connect(func(_step: int) -> void:
+		_close_planting()
+		_toast(_planting_paused_text()))
+	game.can_empty.connect(func() -> void:
+		_close_planting()
+		_toast("Regador vazio. Reabasteça na torneira da cisterna."))
+
 func _prepare_bed(index: int) -> void:
 	if recovery.prepare(index):
 		_sync_beds()
-		_toast("Solo preparado. " + RestorationTask.SOILS[index] + ". Use E para escolher a espécie.")
 
-func _choose_seed(index: int) -> void:
-	var actions: Array = []
-	for species in RestorationTask.SPECIES:
-		actions.append([species, _select_seed.bind(index, species)])
-	actions.append(["Voltar", _close_modal])
-	_show_modal("Escolha da muda", "Canteiro %d: %s.\n\nIpê-amarelo: sol e solo seco.\nIngá: umidade e margem de água.\nEmbaúba: coloniza áreas degradadas.\nAroeira: resiste a terreno pedregoso." % [index + 1, RestorationTask.SOILS[index]], actions, "seeds")
-	modal_column.add_theme_constant_override("separation", 7)
-	for child in modal_column.get_children():
-		if child is Button:
-			child.custom_minimum_size.y = 36
-			if child.text in RestorationTask.SPECIES:
-				_add_seed_icon(child, child.text)
-
-const SEED_ICON_HEIGHT := 50.0
-const SEED_ICON_SCALE := 1.0
-
-## Ícone da muda (mesmo desenho do canteiro) à esquerda do botão da espécie.
-func _add_seed_icon(button: Button, species: String) -> void:
-	button.custom_minimum_size.y = SEED_ICON_HEIGHT
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var style := button.get_theme_stylebox(state).duplicate() as StyleBox
-		style.content_margin_left = 64
-		button.add_theme_stylebox_override(state, style)
-	var icon := Control.new()
-	icon.name = "SeedIcon"
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	icon.position = Vector2(32, SEED_ICON_HEIGHT - 5)
-	icon.draw.connect(func() -> void:
-		icon.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * SEED_ICON_SCALE)
-		WorldProps.draw_seedling(icon, species, "recovered", 0.67, 0)
-		icon.draw_set_transform(Vector2.ZERO))
-	button.add_child(icon)
-
-func _seed_button(species: String) -> Button:
-	if not is_instance_valid(modal_column):
-		return null
-	for child in modal_column.get_children():
-		if child is Button and child.text == species:
-			return child
-	return null
-
-func _select_seed(index: int, species: String) -> void:
-	var button := _seed_button(species)
+## Escolha da muda (passo 0 do minijogo). Erro: botão vermelho com X, a janela treme e
+## a explicação aparece em vermelho; a muda não é gasta. Acerto: destaque verde.
+func _select_seed(index: int, species: String) -> bool:
+	var button: Button = planting.seed_button(species) if is_instance_valid(planting) else null
 	if species != RestorationTask.SPECIES[index]:
-		# Erro: botão vermelho com X, card treme, explicação em vermelho; a muda não é gasta.
-		if is_instance_valid(modal_body):
-			# Mesmo tamanho de fonte e quebra por palavra do texto normal; a área do texto
-			# guarda a altura que já tinha, então o card não encolhe nem pula (só cresce,
-			# se a explicação precisar de mais linhas).
-			var font_size := modal_body.get_theme_font_size("font_size")
-			modal_body.custom_minimum_size.y = maxf(modal_body.custom_minimum_size.y, modal_body.size.y)
-			modal_body.text = "Escolha incompatível.\nEste canteiro é: " + RestorationTask.SOILS[index] + ".\n\nIpê: seco. Ingá: úmido.\nEmbaúba: degradado. Aroeira: pedregoso."
-			modal_body.add_theme_font_size_override("font_size", font_size)
-			modal_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			modal_body.clip_text = false
-			modal_body.add_theme_color_override("font_color", EcoTheme.ERROR_INK)
+		if is_instance_valid(planting):
+			planting.show_error("Escolha incompatível.\nEste canteiro é: " + RestorationTask.SOILS[index] + ".\n\nIpê: seco. Ingá: úmido.\nEmbaúba: degradado. Aroeira: pedregoso.")
 		if button != null:
 			EcoTheme.flag_button(button, false, 1.0)
 		if is_instance_valid(modal):
 			EcoTheme.shake(modal.get_child(1), 8.0, 0.35)
 		_chime(196)
-		return
-	# Acerto: destaque verde no botão enquanto o modal se fecha e o plantio começa.
+		return false
 	if button != null:
 		EcoTheme.flag_button(button, true, 0.6)
 	_chime(784)
-	_close_modal()
-	_start_action("plant", RestorationWorld.GARDENS[index], _sow_bed.bind(index, species))
+	return true
+
+## Botão da espécie no passo de escolha do minijogo aberto.
+func _seed_button(species: String) -> Button:
+	return planting.seed_button(species) if is_instance_valid(planting) else null
 
 func _sow_bed(index: int, species: String) -> void:
 	if recovery.sow(index, species):
+		field_action.species = species
 		_sync_beds()
-		_toast("Muda plantada. Use E para regar e firmar o solo.")
 
 func _water_bed(index: int) -> void:
 	if recovery.plant(index):
@@ -846,6 +823,5 @@ func _map_name(id: String) -> String:
 	return super._map_name(id)
 
 func _garden_label(index: int) -> String:
-	if not recovery.prepared.has(index): return "Preparar canteiro %d" % (index + 1)
-	if not recovery.sown.has(index): return "Escolher muda %d" % (index + 1)
+	if not recovery.sown.has(index): return "Plantar no canteiro %d" % (index + 1)
 	return "Regar canteiro %d" % (index + 1)
