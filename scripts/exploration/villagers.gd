@@ -2,7 +2,8 @@ class_name Villagers
 extends Node2D
 ## Moradores de VerdeVale: posições, falas que mudam com o progresso e as tarefas
 ## que completam a Saúde de VerdeVale (Tiago, Dona Cida e Seu Bento). Carlos aparece
-## na praça depois do Capítulo 1 e resume o estado da vila.
+## na praça depois do Capítulo 1 e resume o estado da vila. As falas acompanham a
+## campanha (story_phase): clareira pendente, temporal a caminho (Cap. 3) ou pós-festa.
 ## Sprites: tools/gen_npc_frames.py. Retratos: assets/art/portraits.
 const VILLAGE := {
 	"tiago": {"position": Vector2(232, 624), "facing": Vector2.DOWN},
@@ -41,8 +42,15 @@ func present() -> Dictionary:
 		people.erase("carlos")
 	return people
 
+## Fase da história para as falas: 1 = Capítulo 2 pendente (ou antes), 2 = Capítulo 2
+## concluído e Capítulo 3 pendente (o temporal vem aí), 3 = Capítulo 3 concluído (pós-festa).
+func story_phase() -> int:
+	if GameState.storm_completed: return 3
+	if GameState.restoration_completed: return 2
+	return 1
+
 func revision() -> int:
-	return hash([region, GameState.exploration_completed, GameState.restoration_completed, GameState.villager_progress, GameState.health_done.size(), _has_backpack(), _has_seed_kit()])
+	return hash([region, GameState.exploration_completed, GameState.restoration_completed, GameState.storm_completed, GameState.villager_progress, GameState.health_done.size(), _has_backpack(), _has_seed_kit()])
 
 func _sync() -> void:
 	var people := present()
@@ -180,14 +188,18 @@ static func page(text: String, who: String, mood: String = "happy") -> Dictionar
 # --- Tiago: latas para a reciclagem ----------------------------------------------------
 func _talk_tiago() -> void:
 	var state := GameState.villager_state("tiago")
+	var phase := story_phase()
 	if state.get("done", false):
-		_say([page("Já levei tudo pro ponto de coleta! O Carlos disse que o ecoponto vai ter até uma balança pra pesar o que a gente junta.", "tiago")])
+		match phase:
+			2: _say([page("Já levei tudo pro ponto de coleta! O rádio diz que vem um temporal daqueles. Ainda bem que nenhuma lata ficou na rua pra enxurrada levar.", "tiago")])
+			3: _say([page("Já levei tudo pro ponto de coleta! E o ecoponto aguentou a Grande Chuva: nem uma gota de óleo voltou pro rio.", "tiago")])
+			_: _say([page("Já levei tudo pro ponto de coleta! O Carlos disse que o ecoponto vai ter até uma balança pra pesar o que a gente junta.", "tiago")])
 	elif not _has_backpack():
 		_say([page("Oi! Eu junto latas pra reciclar. Lata no lixo comum vira entulho; reciclada vira lata nova! Mas preciso de alguém com uma mochila boa pra me ajudar.", "tiago")])
 	elif not state.get("accepted", false):
 		_say([
 			page("Que mochila maneira! Achei três latas jogadas pela vila: uma perto da oficina, uma atrás da associação e outra lá do outro lado do rio, perto do viveiro.", "tiago"),
-			page("Me ajuda a juntar? Se a chuva leva lata pro rio, ela vai parar no córrego e nos peixes do Seu Bento.", "tiago"),
+			page("Me ajuda a juntar? Se a chuva leva lata pro rio, ela vai parar no córrego e nos peixes do Seu Bento." if phase < 3 else "Me ajuda a juntar? A Grande Chuva espalhou lata pra todo lado, e na próxima cheia elas vão parar no rio.", "tiago"),
 		], func() -> void:
 			state.accepted = true
 			state.cans = []
@@ -221,10 +233,17 @@ func _collect_can(can: String) -> void:
 # --- Dona Cida: muda para a horta comunitária -----------------------------------------
 func _talk_cida() -> void:
 	var state := GameState.villager_state("cida")
+	var phase := story_phase()
 	if state.get("done", false):
-		_say([page("Olha como a muda pegou! A horta é de todo mundo: quem planta, colhe, e quem passa leva um pé de couve pra casa.", "cida")])
+		match phase:
+			2: _say([page("Olha como a muda pegou! Só tô de olho no céu: dizem que vem chuva forte. Raiz firme segura a terra, se Deus quiser.", "cida")])
+			3: _say([page("A muda aguentou a Grande Chuva, acredita? A enxurrada foi desviada das casas e a horta ficou inteirinha. Quem passa leva um pé de couve!", "cida")])
+			_: _say([page("Olha como a muda pegou! A horta é de todo mundo: quem planta, colhe, e quem passa leva um pé de couve pra casa.", "cida")])
 	elif not _has_seed_kit():
-		_say([page("Bom dia, meu bem. A cheia levou quase tudo da minha horta comunitária. Se você conseguir um kit de mudas no viveiro, do outro lado do rio, planta uma aqui comigo?", "cida")])
+		match phase:
+			2: _say([page("Bom dia, meu bem. A cheia levou quase tudo da minha horta, e agora falam de outro temporal... Se você conseguir um kit de mudas no viveiro, do outro lado do rio, planta uma aqui comigo?", "cida", "worried")])
+			3: _say([page("Bom dia, meu bem. Passamos a Grande Chuva no abrigo, graças a você. Agora a horta precisa recomeçar: se conseguir um kit de mudas no viveiro, do outro lado do rio, planta uma aqui comigo?", "cida")])
+			_: _say([page("Bom dia, meu bem. A cheia levou quase tudo da minha horta comunitária. Se você conseguir um kit de mudas no viveiro, do outro lado do rio, planta uma aqui comigo?", "cida")])
 	else:
 		_say([
 			page("Você trouxe o kit do viveiro! Planta uma muda aqui no meio do canteiro? A terra já está fofinha.", "cida"),
@@ -242,16 +261,20 @@ func _plant_for_cida() -> void:
 # --- Seu Bento: os peixes do córrego ---------------------------------------------------
 func _talk_bento() -> void:
 	var state := GameState.villager_state("bento")
+	var phase := story_phase()
 	if GameState.restoration_completed and not state.get("done", false):
 		_say([
-			page("Vi lambari no rio de novo! Desde que vocês contiveram o óleo lá na clareira, a água voltou a ficar clarinha.", "bento"),
+			page("Vi lambari no rio de novo! Desde que vocês contiveram o óleo lá na clareira, a água voltou a ficar clarinha." if phase < 3 else "O rio baixou e vi lambari de novo! Nem a Grande Chuva levou o óleo de volta: a água continua clarinha.", "bento"),
 			page("Trinta anos pescando aqui e nunca tinha visto o córrego tão doente. Agora sei que dá pra cuidar dele. Obrigado, de coração.", "bento"),
 		], func() -> void:
 			state.done = true
 			_save("bento", state)
 			host.award_health("peixes_bento"))
 	elif state.get("done", false):
-		_say([page("Hoje o rio tá generoso! Mas só pesco o que preciso. Peixe pequeno volta pra água pra crescer.", "bento")])
+		match phase:
+			2: _say([page("O rio tá generoso, mas o céu tá fechando pros lados do morro. Se a água subir, eu saio do píer na hora, prometo.", "bento", "worried")])
+			3: _say([page("A mata da margem segurou o barranco na Grande Chuva, como eu dizia. Hoje só pesco o que preciso: peixe pequeno volta pra água pra crescer.", "bento")])
+			_: _say([page("Hoje o rio tá generoso! Mas só pesco o que preciso. Peixe pequeno volta pra água pra crescer.", "bento")])
 	elif region == "clareira":
 		var stage := int(host.recovery.stage) if "recovery" in host else 0
 		if stage <= RestorationTask.Stage.INVESTIGATE:
@@ -268,9 +291,15 @@ func _talk_carlos() -> void:
 	var state := GameState.villager_state("carlos")
 	var value := GameState.health_percent()
 	var rank: Array = VillageHealth.rank(value)
-	var pages: Array = [page("Finalmente nos encontramos fora do rádio! A Saúde de VerdeVale está em %d%%: %s." % [value, str(rank[1]).to_lower()], "carlos")]
+	var phase := story_phase()
+	var greeting := "Finalmente nos encontramos fora do rádio!"
+	if phase == 3: greeting = "Que festa, hein! Depois da Grande Chuva, VerdeVale está de pé."
+	elif state.get("met", false): greeting = "Bom te ver de novo!"
+	var pages: Array = [page("%s A Saúde de VerdeVale está em %d%%: %s." % [greeting, value, str(rank[1]).to_lower()], "carlos")]
 	if value >= 100:
 		pages.append(page("Cem por cento! VerdeVale ganhou o selo de vila sustentável. Você mostrou que dá pra crescer cuidando da água, da mata e das pessoas.", "carlos"))
+	elif phase == 2:
+		pages.append(page(_carlos_tip(), "carlos", "worried"))
 	else:
 		pages.append(page(_carlos_tip(), "carlos", "thinking"))
 	_say(pages, func() -> void:
@@ -285,7 +314,9 @@ func _carlos_tip() -> String:
 		match data.get("side", ""):
 			"tiago": return "O Tiago, lá na praça, anda juntando latas sozinho. Uma mão ajudaria a vila inteira."
 			"cida": return "A Dona Cida perdeu a horta na cheia. Uma muda do viveiro faria diferença para a vizinhança."
-			"bento": return "O Seu Bento espera notícias do córrego da clareira. Quando a água voltar a ficar limpa, conte a ele."
+			"bento": return "O Seu Bento anda olhando o rio todo dia. Dê uma passada no píer: ele tem novidades sobre os peixes." if GameState.restoration_completed else "O Seu Bento espera notícias do córrego da clareira. Quando a água voltar a ficar limpa, conte a ele."
+		if int(data.get("chapter", 0)) >= 3 or GameState.restoration_completed:
+			return "A Defesa Civil avisou: vem um temporal forte e o rio pode transbordar ainda hoje. Quando estiver pronto, siga para o Capítulo 3 · A Grande Chuva. A Lia vai precisar de você."
 		return "Ainda temos trabalho na Clareira das Águas. A Lia está esperando você para seguir."
 	return "Converse com os moradores: cada ajuda deixa a vila mais forte."
 

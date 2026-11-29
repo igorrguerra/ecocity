@@ -228,6 +228,9 @@ func campaign() -> void:
 	check(scene.storm.stage == StormTask.Stage.SHELTER, "abertura leva ao desafio do abrigo")
 	check(scene.rain_on and scene.weather.raining and root.get_node("AudioManager").weather == "rain", "a chuva cai durante o capítulo")
 	check(not (scene.world as StormWorld).fauna_visible() and (scene.world as StormWorld).birdsong_level() == 0.0, "pássaros e borboletas da vila somem durante a chuva")
+	var env = root.get_node("AudioManager").environment
+	check(env.birdsong_for(scene) == 0.0 and env.bird_rate(env.birdsong_for(scene)) == 0.0, "áudio: nenhum canto de pássaro durante a chuva")
+	check(env.ground_wet(scene) and env.wet_surface(env.surface_at(scene.world, Vector2(500, 650)), env.ground_wet(scene)) == "wet_grass", "áudio: passos na grama soam molhados durante a chuva")
 	targets_ok(scene, "abrigo")
 	scene._pause()
 	check(scene.modal_kind == "pause", "pausa abre durante a chuva")
@@ -278,6 +281,7 @@ func campaign() -> void:
 	check(scene.storm.stage == StormTask.Stage.COMPLETE and gs.storm_completed, "capítulo e jogo concluídos")
 	check(not scene.rain_on and scene.rainbow >= 1.0 and scene.festive, "chuva passou, arco-íris e festa na praça")
 	check((scene.world as StormWorld).fauna_visible(), "a fauna da vila volta quando a chuva passa")
+	check(root.get_node("AudioManager").environment.birdsong_for(scene) > 0.0, "áudio: os pássaros voltam a cantar quando a chuva passa")
 	check(scene.modal_kind == "journey" and scene.journey_rows().size() == 3, "resumo da jornada com os três capítulos")
 	check(gs.health_percent() == 70, "história completa: Saúde de VerdeVale em 70%")
 	scene._start_ending()
@@ -296,6 +300,12 @@ func campaign() -> void:
 	check(not is_instance_valid(scene.ending) and not scene.ui_busy(), "depois do FIM, exploração livre")
 	var free_people: Dictionary = scene.villagers.present()
 	check(free_people.cida.position == scene.villagers.VILLAGE.cida.position and scene.villagers._quest_mark("cida") == "!", "moradores voltam aos seus lugares com as tarefas da Saúde")
+	var carlos_text := said(scene, "carlos")
+	check(carlos_text.contains("Grande Chuva") and not carlos_text.contains("Clareira") and not carlos_text.contains("temporal"), "depois da festa Carlos fala da Grande Chuva vencida, não da clareira")
+	scene._close_modal()
+	gs.villager_progress["bento"] = {"done": true} # Só a fala: sem somar conquista aqui.
+	check(said(scene, "bento").contains("Grande Chuva"), "depois da festa Seu Bento lembra da Grande Chuva")
+	gs.villager_progress.erase("bento")
 	check(scene.objective_label.text.contains("Grande Chuva") or scene.objective_label.text.contains("venceu"), "HUD mostra a vila salva")
 	scene.queue_free()
 	await process_frame
@@ -346,6 +356,17 @@ func menu_and_invite() -> void:
 	gs._apply_save({})
 
 # --- Encerramento: Esc em cada tela termina num estado jogável ---------------------------
+## Texto das falas de um morador (todas as páginas) e encerra o diálogo.
+func said(scene, id: String) -> String:
+	scene.villagers.interact({"id": "npc:" + id, "position": scene.villagers.present()[id].position})
+	var text := ""
+	for entry in scene.dialogue: text += str(entry.text) + "\n"
+	var guard := 0
+	while not scene.dialogue.is_empty() and guard < 20:
+		scene._advance_dialogue()
+		guard += 1
+	return text
+
 func key(code: int) -> InputEventKey:
 	var event := InputEventKey.new()
 	event.keycode = code
