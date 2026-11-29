@@ -1138,3 +1138,226 @@ static func draw_flask(canvas: CanvasItem, base: Vector2, fill: float, water: Co
 		canvas.draw_rect(Rect2(base + Vector2(-2, -1 - level), Vector2(4, level)), water)
 	canvas.draw_rect(Rect2(base + Vector2(-1, -8), Vector2(1, 5)), Color(1, 1, 1, 0.7))
 	canvas.draw_rect(Rect2(base + Vector2(-3, -12), Vector2(6, 2)), Color("3c6ea4"))
+
+# --- Cano de drenagem da oficina (Capítulo 2) ---------------------------------------------
+## Paleta do cano de concreto/ferro velho: contorno, luz, meio, sombra, fundo.
+const PIPE := [Color("1f1d1a"), Color("aeaa9d"), Color("7f7b70"), Color("5d5a52"), Color("43413b")]
+const PIPE_RUST := [Color("6e3a20"), Color("a4582f"), Color("d0864a")]
+const PIPE_SLIME := [Color("2f4227"), Color("4f6b35"), Color("7c9446")]
+## Volante do registro relativo ao ponto do cano: onde as mãos do personagem fecham
+## na animação "valve" olhando para a direita (pé em ponto - REACH.valve = (-14, 0);
+## mãos de turn_0/turn_1 em (7, -20)/(7, -14), centro do volante 2 px à frente).
+const PIPE_WHEEL := Vector2(-5, -17)
+## Boca do cano (de onde sai a descarga), relativa ao ponto do cano.
+const PIPE_MOUTH := Vector2(36, -4)
+## Descarga: quadros por segundo, quadros por ciclo (o pingo do registro fechado cai
+## uma vez por ciclo) e altura da queda da boca até a água.
+const PIPE_FPS := 8.0
+const PIPE_CYCLE := 16
+const PIPE_FALL := 12.0
+
+## Cano de drenagem saindo do barranco sobre a água, com a caixa do registro.
+## `point` é o ponto de interação do cano; `closed` gira o volante e troca o indicador.
+## Devolve o centro do volante desenhado.
+static func draw_drain_pipe(canvas: CanvasItem, point: Vector2, closed: bool) -> Vector2:
+	var p := point.round()
+	var ol: Color = PIPE[0]
+	# Sombra de contato do trecho exposto.
+	canvas.draw_rect(Rect2(p + Vector2(-44, 2), Vector2(70, 3)), Color(0.08, 0.07, 0.05, 0.38))
+	canvas.draw_rect(Rect2(p + Vector2(-40, 5), Vector2(58, 1)), Color(0.08, 0.07, 0.05, 0.18))
+	# Plaquinha "REGISTRO" num poste atrás do cano (o pé some atrás dele).
+	_draw_pipe_sign(canvas, p, closed)
+	# Corpo do cano: cilindro com luz em cima, sombra embaixo e contorno escuro.
+	var body := Rect2(p + Vector2(-40, -10), Vector2(68, 12))
+	canvas.draw_rect(body.grow(1), ol)
+	canvas.draw_rect(body, PIPE[2])
+	canvas.draw_rect(Rect2(body.position, Vector2(body.size.x, 2)), PIPE[1])
+	canvas.draw_rect(Rect2(body.position + Vector2(0, 2), Vector2(body.size.x, 1)), PIPE[1].lerp(PIPE[2], 0.5))
+	canvas.draw_rect(Rect2(body.position + Vector2(0, 8), Vector2(body.size.x, 2)), PIPE[3])
+	canvas.draw_rect(Rect2(body.position + Vector2(0, 10), Vector2(body.size.x, 2)), PIPE[4])
+	# Riscos de desgaste do concreto.
+	for x in [-35, -19, -9, 7, 19]:
+		canvas.draw_rect(Rect2(p + Vector2(x, -6 + posmod(x, 3)), Vector2(3, 1)), PIPE[3])
+	# Juntas (anéis) a intervalos.
+	for x in [-28, 12]:
+		var ring := Rect2(p + Vector2(x, -11), Vector2(4, 14))
+		canvas.draw_rect(ring.grow(1), ol)
+		canvas.draw_rect(ring, PIPE[2])
+		canvas.draw_rect(Rect2(ring.position, Vector2(4, 2)), PIPE[1])
+		canvas.draw_rect(Rect2(ring.position, Vector2(1, 12)), PIPE[1].lerp(PIPE[2], 0.4))
+		canvas.draw_rect(Rect2(ring.position + Vector2(3, 0), Vector2(1, 14)), PIPE[4])
+		canvas.draw_rect(Rect2(ring.position + Vector2(0, 11), Vector2(4, 3)), PIPE[4])
+		canvas.draw_rect(Rect2(ring.position + Vector2(1, 4), Vector2(2, 2)), PIPE_RUST[1])
+	# Ferrugem escorrendo das juntas e manchas no corpo.
+	for spot: Rect2 in [Rect2(-34, -7, 3, 2), Rect2(-22, -3, 4, 2), Rect2(-24, -1, 1, 3), Rect2(16, -8, 3, 2), Rect2(17, -6, 1, 4), Rect2(6, -2, 3, 2)]:
+		canvas.draw_rect(Rect2(p + spot.position, spot.size), PIPE_RUST[1])
+	for spot: Rect2 in [Rect2(-33, -7, 1, 1), Rect2(16, -8, 1, 1), Rect2(-21, -3, 1, 1)]:
+		canvas.draw_rect(Rect2(p + spot.position, spot.size), PIPE_RUST[2])
+	# Lodo verde na metade de baixo, mais grosso perto da água, com pingos.
+	for spot: Rect2 in [Rect2(14, -1, 12, 3), Rect2(20, -3, 6, 2), Rect2(-6, 0, 5, 2)]:
+		canvas.draw_rect(Rect2(p + spot.position, spot.size), PIPE_SLIME[1])
+	for spot: Rect2 in [Rect2(16, 2, 1, 2), Rect2(22, 2, 1, 3), Rect2(25, 2, 1, 2), Rect2(14, 0, 3, 1)]:
+		canvas.draw_rect(Rect2(p + spot.position, spot.size), PIPE_SLIME[0])
+	canvas.draw_rect(Rect2(p + Vector2(21, -3), Vector2(2, 1)), PIPE_SLIME[2])
+	# Barranco recortado sob a boca: torrão de terra com raízes penduradas.
+	canvas.draw_colored_polygon(PackedVector2Array([p + Vector2(10, 3), p + Vector2(28, 3), p + Vector2(31, 6), p + Vector2(24, 8), p + Vector2(14, 7)]), DIRT[0])
+	canvas.draw_rect(Rect2(p + Vector2(12, 3), Vector2(14, 1)), DIRT[1])
+	for root: Array in [[Vector2(15, 6), 4], [Vector2(20, 7), 3], [Vector2(26, 6), 5]]:
+		canvas.draw_rect(Rect2(p + root[0], Vector2(1, root[1])), Color("3e2a18"))
+	# Boca com aro saliente e o interior escuro (lodo e ferrugem no lábio).
+	var flange := Rect2(p + Vector2(26, -13), Vector2(7, 18))
+	canvas.draw_rect(flange.grow(1), ol)
+	canvas.draw_rect(flange, PIPE[2])
+	canvas.draw_rect(Rect2(flange.position, Vector2(7, 2)), PIPE[1])
+	canvas.draw_rect(Rect2(flange.position, Vector2(1, 16)), PIPE[1].lerp(PIPE[2], 0.4))
+	canvas.draw_rect(Rect2(flange.position + Vector2(0, 14), Vector2(7, 4)), PIPE[4])
+	for bolt in [Vector2(29, -11), Vector2(29, 2)]:
+		canvas.draw_rect(Rect2(p + bolt, Vector2(2, 1)), ol)
+	canvas.draw_rect(Rect2(p + Vector2(31, -2), Vector2(2, 4)), PIPE_RUST[0])
+	var mouth := Rect2(p + Vector2(33, -11), Vector2(4, 14))
+	canvas.draw_rect(mouth.grow(1), ol)
+	canvas.draw_rect(mouth, Color("16130f"))
+	canvas.draw_rect(Rect2(mouth.position, Vector2(1, 14)), PIPE[3])
+	canvas.draw_rect(Rect2(mouth.position + Vector2(1, 10), Vector2(3, 4)), PIPE_SLIME[0])
+	canvas.draw_rect(Rect2(mouth.position + Vector2(1, 12), Vector2(2, 1)), PIPE_SLIME[2].darkened(0.3))
+	# Trecho enterrado: o cano entra num monte de terra com capim por cima.
+	var mound := PackedVector2Array([p + Vector2(-68, 4), p + Vector2(-64, -6), p + Vector2(-54, -14), p + Vector2(-44, -15), p + Vector2(-37, -11), p + Vector2(-35, -4), p + Vector2(-36, 4)])
+	canvas.draw_colored_polygon(_grow_polygon(mound, 1.0), ol)
+	canvas.draw_colored_polygon(mound, DIRT[1])
+	canvas.draw_colored_polygon(PackedVector2Array([p + Vector2(-62, -6), p + Vector2(-54, -12), p + Vector2(-44, -13), p + Vector2(-46, -9), p + Vector2(-58, -4)]), DIRT[2])
+	canvas.draw_rect(Rect2(p + Vector2(-66, 1), Vector2(30, 3)), DIRT[0])
+	for pebble in [Vector2(-58, -1), Vector2(-46, -4), Vector2(-40, 0)]:
+		canvas.draw_rect(Rect2(p + pebble, Vector2(2, 2)), DIRT[3])
+	for blade: Array in [[Vector2(-60, -7), -2], [Vector2(-55, -12), 1], [Vector2(-50, -14), -1], [Vector2(-45, -14), 2], [Vector2(-40, -12), 1], [Vector2(-64, -2), -2]]:
+		var root: Vector2 = p + blade[0]
+		canvas.draw_line(root, root + Vector2(blade[1], -5), Color("3f6b3f"), 1.0)
+		canvas.draw_line(root + Vector2(1, 0), root + Vector2(blade[1] + 2, -4), Color("6d9659"), 1.0)
+	# Caixa de inspeção do registro, construída sobre o cano.
+	return _draw_valve_box(canvas, p, closed)
+
+## Caixa de concreto com o volante vermelho e o indicador de estado.
+static func _draw_valve_box(canvas: CanvasItem, p: Vector2, closed: bool) -> Vector2:
+	var ol: Color = PIPE[0]
+	var box := Rect2(p + Vector2(-14, -14), Vector2(18, 19))
+	canvas.draw_rect(Rect2(box.position + Vector2(-2, box.size.y), Vector2(box.size.x + 5, 2)), Color(0.08, 0.07, 0.05, 0.4))
+	canvas.draw_rect(box.grow(1), ol)
+	# Tampo (face de cima, mais clara) e frente.
+	canvas.draw_rect(Rect2(box.position, Vector2(18, 4)), Color("c9c5b6"))
+	canvas.draw_rect(Rect2(box.position, Vector2(18, 1)), Color("e0dccd"))
+	canvas.draw_rect(Rect2(box.position + Vector2(0, 4), Vector2(18, 1)), ol)
+	canvas.draw_rect(Rect2(box.position + Vector2(0, 5), Vector2(18, 14)), Color("98948a"))
+	canvas.draw_rect(Rect2(box.position + Vector2(0, 5), Vector2(1, 14)), Color("b3afa3"))
+	canvas.draw_rect(Rect2(box.position + Vector2(16, 5), Vector2(2, 14)), Color("736f66"))
+	canvas.draw_rect(Rect2(box.position + Vector2(0, 17), Vector2(18, 2)), Color("6a665d"))
+	canvas.draw_rect(Rect2(box.position + Vector2(1, 16), Vector2(6, 1)), PIPE_SLIME[1])
+	# Rachadura e a abertura no tampo por onde sobe a haste.
+	canvas.draw_line(box.position + Vector2(14, 6), box.position + Vector2(12, 10), Color("5a564f"), 1.0)
+	canvas.draw_rect(Rect2(box.position + Vector2(5, 1), Vector2(8, 2)), Color("3a3833"))
+	# Indicador na frente: vermelho com seta (aberto) / verde com barra (fechado).
+	var plate := Rect2(box.position + Vector2(3, 8), Vector2(12, 6))
+	canvas.draw_rect(plate.grow(1), ol)
+	canvas.draw_rect(plate, Color("4e9a4a") if closed else Color("c4432f"))
+	canvas.draw_rect(Rect2(plate.position, Vector2(12, 1)), Color("8fd07c") if closed else Color("ea7a66"))
+	var ink := Color("f4efe0")
+	if closed:
+		canvas.draw_rect(Rect2(plate.position + Vector2(5, 1), Vector2(2, 5)), ink)
+	else:
+		canvas.draw_rect(Rect2(plate.position + Vector2(2, 3), Vector2(6, 1)), ink)
+		canvas.draw_colored_polygon(PackedVector2Array([plate.position + Vector2(7, 1), plate.position + Vector2(10, 3.5), plate.position + Vector2(7, 6)]), ink)
+	# Volante: mesma peça e raio da animação "valve"; fechado fica meia-volta girado
+	# (onde o gesto de 2,5 voltas termina).
+	var center := p + PIPE_WHEEL
+	canvas.draw_rect(Rect2(center + Vector2(-5, 8), Vector2(11, 2)), Color(0.08, 0.07, 0.05, 0.35))
+	draw_valve_wheel(canvas, center, 6.0, PI if closed else 0.0, p + Vector2(-5, -12))
+	return center
+
+## Poste com a plaquinha "REGISTRO" e, com o registro fechado, a etiqueta verde "FECHADO".
+static func _draw_pipe_sign(canvas: CanvasItem, p: Vector2, closed: bool) -> void:
+	var ol := Color("2f1d12")
+	var post := Rect2(p + Vector2(-34, -27), Vector2(3, 18))
+	canvas.draw_rect(post.grow(1), ol)
+	canvas.draw_rect(post, WOOD[1])
+	canvas.draw_rect(Rect2(post.position, Vector2(1, post.size.y)), WOOD[2])
+	var font_size := 9
+	var text := "REGISTRO"
+	var width := roundf(EcoTheme.DISPLAY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+	var board := Rect2(p + Vector2(-33 - roundf(width * 0.5) - 3, -37), Vector2(width + 6, 10))
+	canvas.draw_rect(board.grow(1), ol)
+	canvas.draw_rect(board, Color("ecdcae"))
+	canvas.draw_rect(Rect2(board.position, Vector2(board.size.x, 1)), Color("fbf2d9"))
+	canvas.draw_rect(Rect2(board.position + Vector2(0, board.size.y - 1), Vector2(board.size.x, 1)), Color("c9b07a"))
+	canvas.draw_rect(Rect2(board.position + Vector2(0, 1), Vector2(2, board.size.y - 2)), Color("c4432f"))
+	var baseline := board.position.y + (board.size.y - EcoTheme.DISPLAY.get_height(font_size)) * 0.5 + EcoTheme.DISPLAY.get_ascent(font_size)
+	canvas.draw_string(EcoTheme.DISPLAY, Vector2(board.position.x + 3, baseline), text, HORIZONTAL_ALIGNMENT_CENTER, board.size.x - 3, font_size, Color("24402f"))
+	if not closed:
+		return
+	var tag_text := "FECHADO"
+	var tag_w := roundf(EcoTheme.DISPLAY.get_string_size(tag_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) + 7
+	var nail := Vector2(post.position.x - 1, board.end.y + 2)
+	var tag := Rect2(Vector2(nail.x - tag_w + 4, nail.y + 3), Vector2(tag_w, 9))
+	canvas.draw_line(nail, tag.position + Vector2(tag_w * 0.3, 0), Color("4a2e1b"), 1.0)
+	canvas.draw_line(nail, tag.position + Vector2(tag_w * 0.75, 0), Color("4a2e1b"), 1.0)
+	canvas.draw_rect(Rect2(nail + Vector2(-1, -1), Vector2(2, 2)), BRASS[1])
+	canvas.draw_rect(tag.grow(1), ol)
+	canvas.draw_rect(tag, Color("d7efcf"))
+	canvas.draw_rect(Rect2(tag.position, Vector2(3, tag.size.y)), Color("5fae4c"))
+	var tb := tag.position.y + (tag.size.y - EcoTheme.DISPLAY.get_height(font_size)) * 0.5 + EcoTheme.DISPLAY.get_ascent(font_size)
+	canvas.draw_string(EcoTheme.DISPLAY, Vector2(tag.position.x + 3, tb), tag_text, HORIZONTAL_ALIGNMENT_CENTER, tag_w - 3, font_size, Color("24402f"))
+
+## Polígono inflado `amount` px a partir do centroide (contorno de formas simples).
+static func _grow_polygon(points: PackedVector2Array, amount: float) -> PackedVector2Array:
+	var center := Vector2.ZERO
+	for v in points: center += v
+	center /= maxf(points.size(), 1)
+	var grown := PackedVector2Array()
+	for v in points:
+		grown.append(v + (v - center).normalized() * amount)
+	return grown
+
+## Descarga do cano no quadro `frame` (0..PIPE_CYCLE-1, a PIPE_FPS). Vazando: fio de
+## água escura e oleosa caindo da boca, com mancha iridescente e espuma onde bate na
+## água. Fechado: um pingo por ciclo e um anelzinho. `mouth` é a boca do cano.
+static func draw_pipe_discharge(canvas: CanvasItem, mouth: Vector2, frame: int, leaking: bool) -> void:
+	var lip := mouth.round() + Vector2(1, 2)
+	var water := lip + Vector2(5, PIPE_FALL)
+	if not leaking:
+		var f := posmod(frame, PIPE_CYCLE)
+		if f < 3:
+			# Pingo na borda da boca, caindo.
+			var drop := lip + Vector2(1 + f, [0, 4, 9][f])
+			canvas.draw_rect(Rect2(drop + Vector2(-1, -1), Vector2(3, 3)), Color(0.12, 0.13, 0.12, 0.7))
+			canvas.draw_rect(Rect2(drop, Vector2(1, 1 + mini(f, 1))), Color("9fb7b4"))
+		elif f < 6:
+			draw_flat_ring(canvas, water, 2.0 + (f - 3) * 2.0, Color(0.85, 0.9, 0.86, 0.75 - (f - 3) * 0.22), 0.42, 1.0)
+		return
+	# Mancha de óleo iridescente onde a água cai (faixas de cor deslizando).
+	var slick := water + Vector2(4, 2)
+	var shift := posmod(frame, 4)
+	canvas.draw_rect(Rect2(slick + Vector2(-10, -3), Vector2(22, 7)), Color(0.13, 0.11, 0.09, 0.55))
+	canvas.draw_rect(Rect2(slick + Vector2(-7, -4), Vector2(15, 1)), Color(0.13, 0.11, 0.09, 0.35))
+	canvas.draw_rect(Rect2(slick + Vector2(-7, 4), Vector2(15, 1)), Color(0.13, 0.11, 0.09, 0.35))
+	var bands := [Color(0.42, 0.29, 0.52, 0.75), Color(0.25, 0.5, 0.47, 0.75), Color(0.71, 0.6, 0.29, 0.75), Color(0.55, 0.33, 0.3, 0.65)]
+	for k in 4:
+		canvas.draw_rect(Rect2(slick + Vector2(-8 + k * 4, -2 + (k % 2)), Vector2(4, 1)), bands[(k + shift) % 4])
+		canvas.draw_rect(Rect2(slick + Vector2(-6 + k * 4, 1 - (k % 2)), Vector2(3, 1)), bands[(k + shift + 2) % 4])
+	# Rastro oleoso descendo a correnteza a partir da mancha.
+	for k in 3:
+		var y := (k * 5 + frame) % 15
+		canvas.draw_rect(Rect2(slick + Vector2(-2 + k * 3, 5 + y), Vector2(4 - k, 1)), Color(0.2, 0.15, 0.2, 0.5 * (1.0 - y / 15.0)))
+	# Fio da descarga: curva leve para fora, com brilho oleoso escorrendo.
+	for i in int(PIPE_FALL):
+		var t := float(i) / PIPE_FALL
+		var at := lip + Vector2(roundf(t * t * 5.0), i)
+		canvas.draw_rect(Rect2(at + Vector2(-1, 0), Vector2(4, 1)), Color("1b1712"))
+		canvas.draw_rect(Rect2(at, Vector2(2, 1)), Color("3a3123"))
+		var glint := posmod(i - frame * 2, 6)
+		if glint < 2:
+			canvas.draw_rect(Rect2(at + Vector2(1, 0), Vector2(1, 1)), Color("8c8a62"))
+		elif glint == 3:
+			canvas.draw_rect(Rect2(at, Vector2(1, 1)), Color("6b5a7a"))
+	# Espuma suja no ponto de impacto (borbulha quadro a quadro).
+	var foam := [Vector2(-3, 0), Vector2(3, -1), Vector2(-1, 2), Vector2(5, 1), Vector2(1, -2), Vector2(-5, 1)]
+	for k in foam.size():
+		if (k + frame) % 3 != 0:
+			canvas.draw_rect(Rect2(water + foam[k], Vector2(2 if k % 2 == 0 else 1, 1)), Color("d6d0b4"))
+	draw_flat_ring(canvas, water + Vector2(1, 1), 3.0 + shift, Color(0.84, 0.81, 0.66, 0.55 - shift * 0.12), 0.42, 1.0)
