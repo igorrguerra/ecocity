@@ -5,10 +5,11 @@ extends RefCounted
 ## itens são desenhados por código, presos ao ponto da mão de cada quadro
 ## (CharacterArt.ACTION_HANDS). Cada tipo tem a própria sequência de quadros, o próprio
 ## item na mão em cada fase e efeitos no chão/água (docs/animacao-personagens.md).
-const DURATIONS := {"pickup": 1.1, "salvage": 1.4, "barrier": 1.5, "dig": 1.8, "plant": 2.0, "water": 1.6, "repair": 2.2, "inspect": 1.5, "valve": 2.0, "filter": 2.2, "fill": 1.6, "sample": 1.4}
+const DURATIONS := {"pickup": 1.1, "salvage": 1.7, "barrier": 1.5, "dig": 1.8, "plant": 2.0, "water": 1.6, "repair": 2.2, "inspect": 1.5, "valve": 2.0, "filter": 2.2, "fill": 1.6, "sample": 1.4}
 ## Fração do gesto em que as mãos fecham sobre o item e ele sai do chão.
 const GRAB_AT := 0.45
-const GRABS := {"pickup": GRAB_AT, "salvage": 0.35}
+## No recolher resíduos o monte só some quando ele puxa a mangueira, no fim da coleta.
+const GRABS := {"pickup": GRAB_AT, "salvage": 0.76}
 ## hold(): fração do gesto em que a pose fica parada enquanto uma janela está aberta.
 const HOLD_AT := {"sample": 0.8, "inspect": 0.5, "fill": 0.5, "valve": 0.5, "filter": 0.7, "barrier": 0.75, "plant": 0.65}
 const DEFAULT_SPECIES := "Ipê-amarelo"
@@ -20,7 +21,8 @@ const MAX_APPROACH := 0.45
 ## Onde as mãos/ferramenta trabalham, relativo ao pé, para quem olha para a direita/baixo/cima.
 const REACH := {
 	"pickup": [Vector2(8, 0), Vector2(0, 6), Vector2(0, -6)],
-	"salvage": [Vector2(8, 0), Vector2(0, 6), Vector2(0, -6)],
+	# O depósito tem ~80 px de largura: para na borda do monte, com a sacola livre ao lado.
+	"salvage": [Vector2(34, 2), Vector2(0, 14), Vector2(0, -10)],
 	"plant": [Vector2(11, 0), Vector2(0, 7), Vector2(0, -6)],
 	"barrier": [Vector2(11, 0), Vector2(0, 7), Vector2(0, -6)],
 	"dig": [Vector2(18, 2), Vector2(0, 12), Vector2(0, -10)],
@@ -48,13 +50,44 @@ var holding := false
 var hold_time := 0.0
 ## Espécie da muda do plantio (lida dos argumentos do callback; ipê no tutorial).
 var species := DEFAULT_SPECIES
+## Alvo da inspeção (lido do callback): "bank" = cabeceira (bate no pilar),
+## "support" = apoio no rio (aponta e anota da margem); vazio = prancheta genérica.
+var focus := ""
+## A bancada da oficina é sempre trabalhada de frente para ela (de costas para a câmera).
+## Na M2, córrego e registro ficam a leste dos pontos de interação: amostra, barreira e
+## registro são feitos de frente para a água/volante (o restoration.gd passa o ponto da
+## beira d'água ou do volante como alvo).
+const FACING := {"repair": Vector2.UP, "sample": Vector2.RIGHT, "barrier": Vector2.RIGHT, "valve": Vector2.RIGHT}
+## Largura do córrego atravessada pela barreira (a barreira assenta de margem a margem).
+const BARRIER_SPAN := 50.0
+## Alcance próprio de alvos de inspeção (cabeceira: encostar no pilar com colisão).
+const FOCUS_REACH := {"bank": [Vector2(19, 0), Vector2(0, 16), Vector2(0, -10)]}
+## Ponto de trabalho sobre o tampo da bancada, relativo ao pé (de costas): à direita da
+## cabeça, onde a tábua fica presa no grampo.
+const BENCH_WORK := Vector2(11, -42)
 
 ## Ponto onde o jogador deve ficar para alcançar `point` olhando em `facing` (4 direções).
-static func stand_point(type: String, point: Vector2, facing: Vector2) -> Vector2:
+static func stand_point(type: String, point: Vector2, facing: Vector2, callback := Callable()) -> Vector2:
 	var reach: Array = REACH.get(type, REACH.repair)
-	var dir := CharacterArt.cardinal(facing)
+	if type == "inspect" and FOCUS_REACH.has(_focus_of(callback)):
+		reach = FOCUS_REACH[_focus_of(callback)]
+	var dir := CharacterArt.cardinal(FACING.get(type, facing))
+	if type == "valve":
+		# As mãos param exatamente no volante fixo do registro.
+		return point - _wheel_center(dir)
 	var offset: Vector2 = reach[1] if dir == Vector2.DOWN else reach[2] if dir == Vector2.UP else reach[0] * Vector2(dir.x, 1)
 	return point - offset
+
+## Direção obrigatória do gesto (ZERO = olhar para o alvo, regra normal).
+static func facing_for(type: String) -> Vector2:
+	return FACING.get(type, Vector2.ZERO)
+
+static func _focus_of(callback: Callable) -> String:
+	if callback.is_valid():
+		for argument in callback.get_bound_arguments():
+			if argument is String and argument in ["bank", "support"]:
+				return argument
+	return ""
 
 static func _species_of(callback: Callable) -> String:
 	if callback.is_valid():
@@ -71,6 +104,7 @@ func start(type: String, point: Vector2, callback: Callable, walk := Vector2.ZER
 	origin = actor
 	holding = false
 	species = _species_of(callback)
+	focus = _focus_of(callback) if type == "inspect" else ""
 	approach = walk.limit_length(APPROACH_SPEED * MAX_APPROACH) if walk.length() > 10.0 else Vector2.ZERO
 	lead = approach.length() / APPROACH_SPEED
 	gesture = DURATIONS.get(type, 1.2)
@@ -161,22 +195,40 @@ func frame() -> String:
 		"pickup":
 			return "pickup_0" if g < 0.2 else "pickup_1" if g < GRAB_AT else "pickup_2" if g < 0.64 else "pickup_3"
 		"salvage":
-			# Agacha, puxa o saco para o lado, enrola a mangueira e levanta com o rolo.
-			if g < 0.35: return _seq(g, [[0.1, "pickup_0"], [0.22, "pickup_1"], [0.35, "pickup_2"]])
-			if g < 0.82: return _alt(g, 0.35, 0.82, 4.0, ["reel_0", "reel_1"])
-			return "pickup_0" if g < 0.9 else "pickup_3"
+			# Agacha junto ao monte e recolhe lata, garrafa e saco um a um para a sacola,
+			# amarra a sacola e só no fim puxa a mangueira reaproveitável e a enrola no braço.
+			if g < 0.08: return "pickup_0"
+			if g < 0.62: return "pickup_2" if _phase(g, 0.08, 0.62, 3.0) < 0.5 else "squat_0"
+			if g < 0.72: return _alt(g, 0.62, 0.72, 2.0, ["reel_0", "reel_1"])
+			if g < 0.8: return "pickup_1"
+			if g < 0.92: return _alt(g, 0.8, 0.92, 2.0, ["reel_0", "reel_1"])
+			return "pickup_3"
 		"barrier":
 			# Feixe junto ao quadril, ajoelha na margem, estende a barreira na água e firma a corda.
 			return _seq(g, [[0.14, "pickup_3"], [0.28, "kneel_0"], [0.62, "reach_0"], [0.86, "kneel_1"], [2.0, "kneel_0"]])
 		"inspect":
+			if focus == "bank":
+				# Agacha junto ao pilar rachado e bate com os nós dos dedos (4×), depois anota.
+				if g < 0.1: return "pickup_0"
+				if g < 0.6: return _alt(g, 0.1, 0.6, 4.0, ["knock_0", "knock_1"])
+				if g < 0.88: return _alt(g, 0.6, 0.88, 3.0, ["squat_0", "squat_1"])
+				return "pickup_0"
+			if focus == "support":
+				# Aponta para o apoio no rio, inclina-se na margem e anota; aponta de novo no fim.
+				if g < 0.22: return "point_0"
+				if g < 0.3: return "pickup_0"
+				if g < 0.8: return _alt(g, 0.3, 0.8, 4.0, ["squat_0", "squat_1"])
+				return "point_0"
 			# Agacha com a prancheta e anota (lápis vai e volta).
 			if g < 0.12 or g >= 0.92: return "pickup_0"
 			return _alt(g, 0.12, 0.92, 5.0, ["squat_0", "squat_1"])
 		"repair":
-			# Bancada: três marteladas e três passadas de serrote.
-			if g < 0.5: return _alt(g, 0.0, 0.5, 3.0, ["tool_0", "tool_0", "tool_1"])
-			if g < 0.94: return _alt(g, 0.5, 0.94, 3.0, ["saw_0", "saw_1"])
-			return "tool_1"
+			# Bancada, de costas: três marteladas no prego, três passadas de serrote na
+			# tábua presa no grampo e dois apertos de chave no grampo.
+			if g < 0.36: return _alt(g, 0.0, 0.36, 3.0, ["bench_0", "bench_0", "bench_1"])
+			if g < 0.72: return _alt(g, 0.36, 0.72, 3.0, ["bench_2", "bench_3"])
+			if g < 0.94: return _alt(g, 0.72, 0.94, 2.0, ["bench_1", "bench_3"])
+			return "bench_1"
 		"valve":
 			# Volante com as duas mãos: mão de cima / de baixo alternando enquanto gira.
 			if g < 0.08 or g >= 0.94: return "turn_0"
@@ -208,14 +260,29 @@ func frame() -> String:
 	return "tool_1"
 
 ## O que está nas mãos agora (o desenho e os testes usam o mesmo nome).
+## O que a ação deixa no chão agora. No hold do plantio (minijogo aberto) ele fica ajoelhado
+## com as mãos na terra e nenhuma muda solta: ela só aparece no canteiro depois de plantar.
+func ground_item() -> String:
+	if kind == "plant" and not holding and gesture_progress() >= 0.6:
+		return "seedling"
+	return ""
+
 func held_item() -> String:
 	var g := gesture_progress()
 	match kind:
 		"pickup": return "planks" if g >= GRAB_AT else ""
-		"salvage": return "hose_reel" if g >= GRABS.salvage else ""
+		"salvage":
+			if g < 0.62:
+				var ph := _phase(g, 0.08, 0.62, 3.0)
+				return "trash" if g >= 0.08 and ph >= 0.3 and ph < 0.95 else ""
+			if g < 0.72: return "sack"
+			return "hose_reel" if g >= GRABS.salvage else ""
 		"barrier": return "boom_bundle" if g < 0.28 else "boom" if g < 0.62 else "boom_rope"
-		"inspect": return "clipboard"
-		"repair": return "hammer" if g < 0.5 else "saw"
+		"inspect":
+			if focus == "bank" and g < 0.6: return ""
+			if focus == "support" and (g < 0.22 or g >= 0.8): return ""
+			return "clipboard"
+		"repair": return "hammer" if g < 0.36 else "saw" if g < 0.72 else "wrench"
 		"valve": return "valve_wheel"
 		"filter": return "lid" if g < 0.28 else "old_filter" if g < 0.46 else "new_filter" if g < 0.6 else "wrench" if g < 0.9 else ""
 		"dig": return "shovel"
@@ -230,7 +297,7 @@ func _tool_angle(name: String) -> float:
 		"dig":
 			return {"tool_0": -2.1, "dig_foot": 0.4, "tool_2": 0.05}.get(name, 0.0)
 		"repair":
-			return {"tool_0": -0.9, "tool_1": 0.6}.get(name, 0.0)
+			return {"bench_0": -2.2, "bench_1": -0.8}.get(name, 0.0)
 		"water":
 			var g := gesture_progress()
 			return lerpf(0.1, 0.55, smoothstep(0.1, 0.3, g) * (1.0 - smoothstep(0.86, 0.95, g))) + sin(g * 24.0) * 0.04 * float(name == "water_1")
@@ -245,7 +312,7 @@ func _body_offset(g: float) -> Vector2:
 	return Vector2.ZERO
 
 func draw(canvas: CanvasItem, equipped: bool, facing: Vector2) -> void:
-	var dir := CharacterArt.cardinal(facing)
+	var dir := CharacterArt.cardinal(FACING.get(kind, facing))
 	if approaching():
 		var walk := CharacterArt.facing8(approach)
 		CharacterArt.draw_player(canvas, Vector2.ZERO, walk, int(elapsed * 9.0) % 4, equipped)
@@ -257,11 +324,15 @@ func draw(canvas: CanvasItem, equipped: bool, facing: Vector2) -> void:
 	var body := _body_offset(g)
 	var hand := CharacterArt.action_hand(dir, name) + body
 	var side := -1.0 if dir.x < 0 else 1.0
-	var behind := dir == Vector2.UP
+	# De costas os itens ficam atrás do corpo; na bancada as mãos sobem acima do ombro.
+	var behind := dir == Vector2.UP and kind != "repair"
 	var ground := (target - actor).limit_length(26)
 	if ground.length() < 6:
 		ground = Vector2(0, 8) if dir == Vector2.DOWN else Vector2(0, -6) if dir == Vector2.UP else Vector2(side * 16, 2)
 	CharacterArt.draw_shadow(canvas, Vector2.ZERO)
+	if kind == "repair":
+		# Tábua no grampo sobre o tampo: atrás do corpo (ele está de frente para a bancada).
+		_draw_bench_work(canvas, name, g)
 	# O que fica no chão/água atrás do corpo (de costas ou ao lado) vem antes do sprite.
 	var ground_first := ground.y <= 2.0
 	if ground_first:
@@ -292,7 +363,7 @@ func _draw_carried(canvas: CanvasItem, dir: Vector2) -> void:
 	var at := Vector2(s * 7, -19) if dir.x != 0 else Vector2(8, -19)
 	match kind:
 		"barrier":
-			WorldProps.draw_boom_bundle(canvas, at + Vector2(s, 1))
+			WorldProps.draw_plank_bundle(canvas, at + Vector2(s, 1))
 		"water", "fill":
 			_put(canvas, at + Vector2(0, -1), 0.0, Vector2(s * 0.8, 0.8), func(): WorldProps.draw_tool(canvas, "water"))
 		"dig":
@@ -306,22 +377,17 @@ func _draw_ground(canvas: CanvasItem, dir: Vector2, side: float, g: float, groun
 	var across := Vector2(0, 5) if dir.x != 0 else Vector2(9, 0)
 	match kind:
 		"salvage":
-			if g < GRABS.salvage:
-				return
-			# O saco desliza para o lado; a mangueira solta encurta enquanto é enrolada.
-			var push := smoothstep(GRABS.salvage, GRABS.salvage + 0.12, g)
-			WorldProps.draw_small_bag(canvas, ground + across * push + Vector2(side * 2, 0) * push)
-			if g < 0.82:
-				var left := 1.0 - smoothstep(GRABS.salvage, 0.82, g)
-				var reel := _reel_center(dir, hand)
-				var tail := reel.lerp(ground - across + fwd * 6, left)
-				WorldProps.draw_loose_hose(canvas, reel, tail, 3.0 * left)
+			if g >= 0.72 and g < 0.92:
+				# Trecho de mangueira puxado do lugar do monte, encurtando enquanto enrola.
+				var left := 1.0 - smoothstep(0.76, 0.92, g)
+				WorldProps.draw_loose_hose(canvas, hand, ground + fwd * 4 * left, 3.0 * left)
 		"barrier":
 			if g < 0.28:
 				return
-			# A barreira sai das mãos e assenta na água à frente, boiando.
+			# As tábuas saem das mãos e são encaixadas atravessando o córrego; no fim, as estacas.
 			var p := smoothstep(0.28, 0.6, g)
-			WorldProps.draw_float_boom(canvas, hand + fwd * 2, _water_tip(dir, hand, ground, p), g * 12.0)
+			var start := (hand + fwd * 2).lerp(ground, p)
+			WorldProps.draw_plank_barrier(canvas, start, _water_tip(dir, hand, ground, p), 0.0, g >= 0.62, g * 12.0)
 		"filter":
 			# Caixa do filtro aberta no chão; tampa e refil sujo deixados ao lado.
 			var box := ground
@@ -350,7 +416,7 @@ func _draw_ground(canvas: CanvasItem, dir: Vector2, side: float, g: float, groun
 				canvas.draw_circle(ground, 1.5 + smoothstep(0.2, 0.45, g) * 3.0, Color(0.27, 0.18, 0.11, 0.95))
 			if g >= 0.2:
 				canvas.draw_circle(ground + across * 0.8, 1.0 + smoothstep(0.2, 0.45, g) * 2.0, Color("8a6843"))
-			if g >= 0.6:
+			if ground_item() == "seedling":
 				var seed_spot := ground + Vector2(0, 1)
 				_put(canvas, seed_spot, 0.0, Vector2(0.55, 0.55), func(): WorldProps.draw_seedling(canvas, species, "sown", 0.0, 0))
 			if g >= 0.72:
@@ -368,7 +434,7 @@ func _draw_ground(canvas: CanvasItem, dir: Vector2, side: float, g: float, groun
 			_draw_can(canvas, can, 1.0, level)
 		"sample":
 			if g >= 0.26 and g < 0.7:
-				WorldProps.draw_ripple(canvas, ground, (g - 0.26) / 0.44, 9.0)
+				WorldProps.draw_ripple(canvas, ground + _forward(dir) * 3 + Vector2(0, 1), (g - 0.26) / 0.44, 9.0)
 
 ## Tudo que fica preso à mão (atrás do corpo quando ele está de costas).
 func _draw_held(canvas: CanvasItem, dir: Vector2, name: String, hand: Vector2, side: float, g: float, ground: Vector2) -> void:
@@ -380,34 +446,31 @@ func _draw_held(canvas: CanvasItem, dir: Vector2, name: String, hand: Vector2, s
 			var fade := 1.0 - smoothstep(0.86, 1.0, g)
 			_put(canvas, hand + Vector2(0, 3), 0.0, Vector2(0.5, 0.5), func(): WorldProps.draw_planks(canvas, Vector2(0, 8), fade))
 		"salvage":
-			if g < GRABS.salvage:
-				return
-			var wound := smoothstep(GRABS.salvage, 0.82, g)
-			var fade := 1.0 - smoothstep(0.9, 1.0, g)
-			if g < 0.82:
-				WorldProps.draw_hose_reel(canvas, _reel_center(dir, hand), wound, g * 40.0 * side, fade)
-			else:
-				# Levanta com o rolo enrolado junto ao corpo.
-				_put(canvas, hand + Vector2(0, 2), 0.0, Vector2(0.55, 0.55), func(): WorldProps.draw_hose(canvas, Vector2(0, 6), fade))
+			_draw_salvage(canvas, dir, hand, side, g, ground)
 		"barrier":
 			if g < 0.28:
-				# Feixe enrolado ao lado do quadril — nunca atravessado na frente do corpo.
+				# Feixe de tábuas ao lado do quadril — nunca atravessado na frente do corpo.
 				var at := hand + (Vector2(side * 4, 2) if dir.x != 0 else Vector2(7, 1))
-				WorldProps.draw_boom_bundle(canvas, at)
+				WorldProps.draw_plank_bundle(canvas, at)
 			elif g >= 0.6:
 				# Corda da barreira firmada na mão/estaca da margem.
-				canvas.draw_line(hand, hand + fwd * 3 + Vector2(0, 2), Color("8a6a2a"), 1.0)
+				canvas.draw_line(hand, ground, Color("8a6a2a"), 1.0)
 		"inspect":
-			_draw_clipboard(canvas, dir, hand, side, g)
+			if held_item() == "clipboard":
+				_draw_clipboard(canvas, dir, hand, side, g)
 		"repair":
-			if name.begins_with("saw"):
-				var saw_angle := (0.1 if name == "saw_0" else 0.02) if dir.x != 0 else (1.35 if dir == Vector2.DOWN else -1.35)
-				_put(canvas, hand, side * saw_angle, Vector2(side, 1), func(): WorldProps.draw_saw(canvas))
-			else:
-				_put(canvas, hand, side * _tool_angle(name), Vector2(side, 1), func(): WorldProps.draw_tool(canvas, "repair"))
+			# Ferramentas sobem da mão até o tampo, ao lado da cabeça.
+			match held_item():
+				"hammer":
+					_put(canvas, hand, _tool_angle(name), Vector2(0.7, 0.7), func(): WorldProps.draw_tool(canvas, "repair"))
+				"saw":
+					_put(canvas, hand, -1.5, Vector2(0.8, 0.8), func(): WorldProps.draw_saw(canvas))
+				"wrench":
+					var turn := sin(_phase(g, 0.72, 0.94, 2.0) * TAU) * 0.5
+					_put(canvas, hand, -1.75 + turn, Vector2(0.8, 0.8), func(): WorldProps.draw_wrench(canvas))
 		"valve":
-			var center := _wheel_center(dir) + _body_offset(g)
-			WorldProps.draw_valve_wheel(canvas, center, 6.0, g * TAU * 2.5 * side, center + Vector2(0, 9))
+			# O volante é o do registro fixo no mundo (alvo): só os raios girando por cima.
+			WorldProps.draw_valve_spokes(canvas, target - actor, 6.0, g * TAU * 2.5 * side)
 		"filter":
 			if g < 0.28:
 				return
@@ -435,6 +498,9 @@ func _draw_held(canvas: CanvasItem, dir: Vector2, name: String, hand: Vector2, s
 		"sample":
 			var fill := smoothstep(0.38, 0.5, g)
 			var at := hand + Vector2(0, 2)
+			if name == "reach_0":
+				# Frasco encosta na superfície da água à frente da margem.
+				at = ground + _forward(dir) * 3 + Vector2(0, 1)
 			if g >= 0.62:
 				# Ergue o frasco à frente do peito e observa (no hold, balança devagar).
 				at = hand + Vector2(side * 3 if dir.x != 0 else 5, 0) + Vector2(roundf(sin(hold_time * 3.0) * 0.6), 0)
@@ -492,23 +558,51 @@ func _draw_effects(canvas: CanvasItem, dir: Vector2, name: String, hand: Vector2
 					var point := tip + Vector2((i - 1.5) * 4 * t, -sin(t * PI) * 7 - i % 2)
 					canvas.draw_rect(Rect2(point.round(), Vector2(2, 2)), Color("e7f8f7") * Color(1, 1, 1, 1.0 - t))
 		"repair":
-			var bench := hand + (Vector2(side * 6, 4) if dir.x != 0 else Vector2(0, 6 if dir == Vector2.DOWN else -4))
-			if g < 0.5 and name == "tool_1":
-				# Lascas de madeira a cada martelada.
-				var t := fposmod((g / 0.5) * 3.0 - 0.67, 1.0) / 0.33
-				for i in range(3):
-					var point := bench + Vector2((i - 1) * 4 * t, -sin(t * PI) * 5)
-					canvas.draw_rect(Rect2(point.round(), Vector2(1, 1)), Color("e1c08a"))
-			elif g >= 0.5 and g < 0.94:
-				# Serragem caindo sob o corte.
-				for i in range(3):
-					var fall := fposmod(g * 6.0 + i / 3.0, 1.0)
-					canvas.draw_rect(Rect2((bench + Vector2(side * (i - 1) * 2, fall * 8)).round(), Vector2(1, 1)), Color(0.88, 0.75, 0.54, 1.0 - fall))
+			var work := BENCH_WORK
+			if g < 0.36 and name == "bench_1":
+				# Faíscas e poeira a cada martelada no prego.
+				var t := fposmod((g / 0.36) * 3.0 - 0.67, 1.0) / 0.33
+				for i in range(4):
+					var point := work + Vector2(1, -1) + Vector2((i - 1.5) * 4 * t, -sin(t * PI) * 5)
+					canvas.draw_rect(Rect2(point.round(), Vector2(1, 1)), Color("fff1b0") if i % 2 == 0 else Color("e1c08a"))
+				WorldProps.draw_flat_ring(canvas, work + Vector2(1, 1), 2.0 + t * 4.0, Color(0.95, 0.86, 0.66, 0.7 * (1.0 - t)))
+			elif g >= 0.36 and g < 0.72:
+				# Serragem saindo do corte e caindo pela borda da bancada.
+				for i in range(4):
+					var fall := fposmod(g * 6.0 + i / 4.0, 1.0)
+					var point := work + Vector2(5 + (i - 1.5) * 1.5, 2 + fall * 12)
+					canvas.draw_rect(Rect2(point.round(), Vector2(1, 1)), Color(0.94, 0.82, 0.58, 1.0 - fall * 0.8))
+			elif g >= 0.72 and g < 0.94 and name == "bench_3":
+				# Rangido do grampo sendo apertado.
+				for i in range(2):
+					var at := work + Vector2(-11 - i * 3, -3 + i * 2)
+					canvas.draw_line(at, at + Vector2(-2, -2), Color(1, 1, 1, 0.8), 1.0)
+		"inspect":
+			var ruin := target - actor
+			if focus == "bank" and g >= 0.1 and g < 0.6 and name == "knock_1":
+				# Toc-toc: ondinhas de impacto e pó caindo da rachadura.
+				var t := _phase(g, 0.1, 0.6, 4.0)
+				var contact := hand + Vector2(side * 1 if dir.x != 0 else 0, -1)
+				for k in range(3):
+					var ray := Vector2.from_angle(-PI * 0.5 + (k - 1) * 0.8) * (3.0 + t * 3.0)
+					canvas.draw_line(contact + ray, contact + ray * 1.6, Color(1, 1, 1, 0.85 * (1.0 - t)), 1.0)
+				for k in range(2):
+					canvas.draw_rect(Rect2((contact + Vector2(k * 2 - 1, 2 + t * 8)).round(), Vector2(1, 1)), Color(0.72, 0.68, 0.6, 1.0 - t))
+			if focus == "support" and name == "point_0":
+				# Linha de visada pontilhada da mão até o apoio.
+				var to := ruin + Vector2(0, -24)
+				var steps := int(hand.distance_to(to) / 5.0)
+				for k in range(1, steps):
+					if k % 2 == 0:
+						canvas.draw_rect(Rect2(hand.lerp(to, float(k) / steps).round(), Vector2(1, 1)), Color(1, 1, 1, 0.75))
+			if focus != "" and g >= 0.75:
+				var at := ruin + (Vector2(14, -42) if focus == "bank" else Vector2(0, -52))
+				WorldProps.draw_analysis_badge(canvas, at, smoothstep(0.75, 0.85, g), g)
 		"valve":
 			# "Rangido": dois risquinhos ao lado do volante a cada meia-volta.
 			var phase := _phase(g, 0.08, 0.94, 4.0)
 			if g > 0.08 and g < 0.94 and phase > 0.35 and phase < 0.65:
-				var center := _wheel_center(dir) + _body_offset(g)
+				var center := target - actor
 				for i in range(2):
 					var at := center + Vector2(side * (9 + i * 3), -4 + i * 2)
 					canvas.draw_line(at, at + Vector2(side * 2, -2), Color(1, 1, 1, 0.8), 1.0)
@@ -528,6 +622,72 @@ func _draw_effects(canvas: CanvasItem, dir: Vector2, name: String, hand: Vector2
 			if g >= 0.5 and g < 0.62:
 				var drip := (g - 0.5) / 0.12
 				canvas.draw_rect(Rect2((hand + Vector2(0, 3 + drip * 6)).round(), Vector2(1, 2)), Color(0.72, 0.89, 0.93, 1.0 - drip))
+
+## Recolher resíduos: sacola de coleta ao lado, itens do monte indo um a um para ela,
+## nó na boca da sacola e, no fim, a mangueira enrolada no braço e depois no ombro.
+func _draw_salvage(canvas: CanvasItem, dir: Vector2, hand: Vector2, side: float, g: float, ground: Vector2) -> void:
+	var sack := Vector2(side * 2, 6) if dir.x != 0 else (Vector2(-9, 4) if dir == Vector2.DOWN else Vector2(9, -2))
+	var dropped := clampf(floor(clampf((g - 0.08) / 0.54, 0.0, 1.0) * 3.0 + 0.05), 0.0, 3.0) if g >= 0.08 else 0.0
+	if g >= 0.08:
+		WorldProps.draw_collection_sack(canvas, sack, dropped / 3.0, g >= 0.68)
+	match held_item():
+		"trash":
+			var item := mini(int((g - 0.08) / 0.18), 2)
+			var ph := _phase(g, 0.08, 0.62, 3.0)
+			var at := hand if ph >= 0.5 else hand.lerp(ground, 0.0)
+			if ph >= 0.75:
+				at = hand.lerp(sack + Vector2(0, -8), (ph - 0.75) / 0.2)
+			_draw_trash_item(canvas, at, item)
+		"sack":
+			# Amarrando: laço girando na boca da sacola.
+			var knot := sack + Vector2(0, -10) + Vector2.from_angle(g * 60.0) * 2.0
+			canvas.draw_line(sack + Vector2(-2, -9), knot, Color("e1cc8d"), 1.0)
+			canvas.draw_line(sack + Vector2(2, -9), knot, Color("e1cc8d"), 1.0)
+		"hose_reel":
+			if g < 0.92:
+				WorldProps.draw_hose_reel(canvas, hand, smoothstep(0.76, 0.92, g), g * 50.0 * side)
+			else:
+				_put(canvas, hand + Vector2(0, -5), 0.0, Vector2(0.45, 0.45), func(): WorldProps.draw_hose(canvas, Vector2(0, 6)))
+
+func _draw_trash_item(canvas: CanvasItem, at: Vector2, item: int) -> void:
+	match item:
+		0:
+			# Lata amassada.
+			canvas.draw_rect(Rect2((at + Vector2(-2, -4)).round(), Vector2(5, 6)), Color("1b2420"))
+			canvas.draw_rect(Rect2((at + Vector2(-1, -3)).round(), Vector2(3, 4)), Color("bf463b"))
+			canvas.draw_rect(Rect2((at + Vector2(-1, -3)).round(), Vector2(3, 1)), Color("e2e9e6"))
+		1:
+			# Garrafa PET.
+			canvas.draw_rect(Rect2((at + Vector2(-2, -6)).round(), Vector2(4, 8)), Color("2d63b0"))
+			canvas.draw_rect(Rect2((at + Vector2(-1, -5)).round(), Vector2(2, 6)), Color("93cad6"))
+			canvas.draw_rect(Rect2((at + Vector2(-1, -8)).round(), Vector2(2, 2)), Color("2d63b0"))
+		_:
+			WorldProps.draw_small_bag(canvas, at + Vector2(0, 3), 1.0)
+
+## Tábua presa no grampo sobre o tampo, prego afundando, corte crescendo e porca do grampo.
+func _draw_bench_work(canvas: CanvasItem, name: String, g: float) -> void:
+	var w := BENCH_WORK
+	var outline := Color("24180f")
+	canvas.draw_rect(Rect2(w + Vector2(-10, -4), Vector2(22, 8)), outline)
+	canvas.draw_rect(Rect2(w + Vector2(-9, -3), Vector2(20, 6)), Color("9a5f34"))
+	canvas.draw_rect(Rect2(w + Vector2(-9, -3), Vector2(20, 2)), Color("c98a52"))
+	canvas.draw_rect(Rect2(w + Vector2(-9, 2), Vector2(20, 1)), Color("6e4024"))
+	# Grampo de aço segurando a ponta esquerda, com a porca que a chave aperta.
+	canvas.draw_rect(Rect2(w + Vector2(-12, -6), Vector2(5, 12)), outline)
+	canvas.draw_rect(Rect2(w + Vector2(-11, -5), Vector2(3, 10)), Color("8a9ea0"))
+	canvas.draw_rect(Rect2(w + Vector2(-11, -5), Vector2(1, 10)), Color("d6e2e0"))
+	var nut := Vector2.from_angle(_phase(g, 0.72, 0.94, 2.0) * TAU * float(g >= 0.72)) * 1.0
+	canvas.draw_rect(Rect2((w + Vector2(-13, -1) + nut).round(), Vector2(3, 3)), Color("d6e2e0"))
+	# Prego: afunda a cada martelada.
+	var sink := clampf(floor(g / 0.12) / 3.0, 0.0, 1.0)
+	var height := roundf(3.0 * (1.0 - sink))
+	canvas.draw_rect(Rect2(w + Vector2(0, -1 - height), Vector2(1, height + 1)), Color("4f5a5c"))
+	canvas.draw_rect(Rect2(w + Vector2(-1, -2 - height), Vector2(3, 1)), Color("d6e2e0"))
+	# Corte do serrote na ponta direita.
+	var cut := smoothstep(0.36, 0.72, g)
+	if cut > 0.0:
+		canvas.draw_rect(Rect2(w + Vector2(5, -2), Vector2(1, roundf(4.0 * cut))), outline)
+		canvas.draw_rect(Rect2(w + Vector2(4, 2), Vector2(3, 1)), Color(0.94, 0.82, 0.58, cut))
 
 ## Prancheta inclinada para o rosto, lápis riscando e linhas se enchendo de anotações.
 func _draw_clipboard(canvas: CanvasItem, dir: Vector2, hand: Vector2, side: float, g: float) -> void:
@@ -565,7 +725,7 @@ func _reel_center(dir: Vector2, hand: Vector2) -> Vector2:
 	return mid + (_forward(dir) * 2 if dir.x != 0 else Vector2(0, 1 if dir == Vector2.DOWN else -1))
 
 ## Centro do volante: entre a mão de cima e a de baixo, um pouco à frente.
-func _wheel_center(dir: Vector2) -> Vector2:
+static func _wheel_center(dir: Vector2) -> Vector2:
 	var mid := CharacterArt.action_hand(dir, "turn_0").lerp(CharacterArt.action_hand(dir, "turn_1"), 0.5)
 	return mid + _forward(dir) * 2
 
@@ -573,7 +733,8 @@ func _wheel_center(dir: Vector2) -> Vector2:
 func _water_tip(dir: Vector2, hand: Vector2, ground: Vector2, p: float) -> Vector2:
 	var fwd := _forward(dir)
 	if dir.x != 0:
-		return Vector2(hand.x + fwd.x * lerpf(3.0, 24.0, p), lerpf(hand.y, ground.y, p))
+		# Atravessa o córrego: da mão até a margem oposta, assentando na água.
+		return Vector2(lerpf(hand.x + fwd.x * 3.0, ground.x + fwd.x * BARRIER_SPAN, p), lerpf(hand.y, ground.y, p))
 	return hand + fwd * lerpf(2.0, 18.0 if dir == Vector2.DOWN else 30.0, p)
 
 ## Barra de progresso discreta acima da cabeça (não cobre mãos, itens nem o chão).

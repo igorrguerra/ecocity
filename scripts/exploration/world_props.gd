@@ -55,10 +55,8 @@ static func draw_tool(canvas: CanvasItem, kind: String) -> void:
 			canvas.draw_style_box(EcoTheme.panel(Color("76a7ac"), 2), Rect2(3, -2, 11, 11))
 			canvas.draw_rect(Rect2(5, -1, 3, 7), Color("a5caca"))
 		"barrier":
-			canvas.draw_style_box(EcoTheme.panel(edge, 4), Rect2(-12, -4, 28, 8))
-			canvas.draw_style_box(EcoTheme.panel(Color("d7ad61"), 3), Rect2(-10, -3, 24, 5))
-			for x in [-4, 6]:
-				canvas.draw_rect(Rect2(x, -3, 2, 5), Color("997142"))
+			# Duas tábuas encaixadas entre estacas (barreira de madeira do córrego).
+			draw_plank_barrier(canvas, Vector2(-11, 0), Vector2(15, 0))
 		"inspect":
 			canvas.draw_rect(Rect2(-2, -3, 14, 17), edge)
 			canvas.draw_rect(Rect2(0, -1, 10, 13), Color("ead8ad"))
@@ -1364,3 +1362,90 @@ static func draw_pipe_discharge(canvas: CanvasItem, mouth: Vector2, frame: int, 
 		if (k + frame) % 3 != 0:
 			canvas.draw_rect(Rect2(water + foam[k], Vector2(2 if k % 2 == 0 else 1, 1)), Color("d6d0b4"))
 	draw_flat_ring(canvas, water + Vector2(1, 1), 3.0 + shift, Color(0.84, 0.81, 0.66, 0.55 - shift * 0.12), 0.42, 1.0)
+
+
+## Selo de "análise" sobre uma ruína inspecionada: lupa que surge (`pop` 0..1),
+## com marcas de medição e um ponto de exclamação pulsando (`t` anima).
+static func draw_analysis_badge(canvas: CanvasItem, center: Vector2, pop: float, t: float) -> void:
+	if pop <= 0.0:
+		return
+	var a := Color(1, 1, 1, pop)
+	var c := center + Vector2(0, roundf(sin(t * 18.0)))
+	canvas.draw_circle(c, 8.0 * pop, Color(0.1, 0.16, 0.12, 0.45 * pop))
+	canvas.draw_arc(c + Vector2(-1, -1), 4.0, 0, TAU, 14, Color("263d42") * a, 2.5)
+	canvas.draw_circle(c + Vector2(-1, -1), 3.0, Color(0.78, 0.93, 0.97, 0.75 * pop))
+	canvas.draw_line(c + Vector2(2, 2), c + Vector2(6, 6), Color("263d42") * a, 3.0)
+	canvas.draw_line(c + Vector2(2, 2), c + Vector2(6, 6), Color("bb8957") * a, 1.5)
+	# Marcas de medição ao lado e "!" de atenção.
+	for i in range(3):
+		canvas.draw_rect(Rect2(c + Vector2(8, -5 + i * 3), Vector2(2 + (i % 2) * 2, 1)), Color("f2d77c") * a)
+	canvas.draw_rect(Rect2(c + Vector2(-9, -7), Vector2(2, 5)), Color("e2683c") * a)
+	canvas.draw_rect(Rect2(c + Vector2(-9, -1), Vector2(2, 2)), Color("e2683c") * a)
+
+## Sacola de coleta (ráfia verde) no chão: enche com `fill` 0..1; `tied` fecha a boca.
+static func draw_collection_sack(canvas: CanvasItem, foot: Vector2, fill: float, tied: bool) -> void:
+	var h := lerpf(6.0, 11.0, clampf(fill, 0.0, 1.0))
+	canvas.draw_rect(Rect2(foot + Vector2(-5, -h - 1), Vector2(10, h + 2)), OUTLINE)
+	canvas.draw_rect(Rect2(foot + Vector2(-4, -h), Vector2(8, h)), Color("4f7a3a"))
+	canvas.draw_rect(Rect2(foot + Vector2(-4, -h), Vector2(2, h)), Color("6f9a4f"))
+	for y in range(int(-h) + 2, 0, 3):
+		canvas.draw_rect(Rect2(foot + Vector2(-4, y), Vector2(8, 1)), Color("3f6430"))
+	if tied:
+		canvas.draw_rect(Rect2(foot + Vector2(-2, -h - 3), Vector2(4, 3)), Color("4f7a3a"))
+		canvas.draw_rect(Rect2(foot + Vector2(-3, -h - 1), Vector2(6, 1)), Color("e1cc8d"))
+	elif fill > 0.0:
+		# Pontinhas do que já foi recolhido aparecendo na boca.
+		canvas.draw_rect(Rect2(foot + Vector2(-2, -h - 2), Vector2(2, 2)), Color("bf463b"))
+		if fill > 0.4:
+			canvas.draw_rect(Rect2(foot + Vector2(1, -h - 3), Vector2(2, 3)), Color("93cad6"))
+
+## Raios do volante girando (desenhados sobre o volante fixo do registro).
+static func draw_valve_spokes(canvas: CanvasItem, center: Vector2, radius: float, angle: float) -> void:
+	for k in range(3):
+		canvas.draw_line(center, center + Vector2.from_angle(angle + k * TAU / 3.0) * (radius - 1.0), VALVE_RED[0], 1.5)
+	canvas.draw_circle(center + Vector2.from_angle(angle) * radius, 1.4, VALVE_RED[2])
+	canvas.draw_circle(center, 1.5, Color("e8dcae"))
+
+# --- Barreira de tábuas do córrego (Capítulo 2) ------------------------------------------
+const PLANK := [Color("5e3b22"), Color("8a5a34"), Color("b07a48"), Color("d2a06a")]
+
+## Barreira de madeira de `from` a `to` (linha da água): duas pranchas encaixadas, com juntas,
+## estacas nas pontas (`stakes`), espuma na linha d'água e, com `oil` > 0, a mancha de óleo
+## e sujeira represada a montante (acima). `bob` balança de leve as pranchas recém-postas.
+static func draw_plank_barrier(canvas: CanvasItem, from: Vector2, to: Vector2, oil := 0.0, stakes := true, bob := 0.0) -> void:
+	var lift := Vector2(0, roundf(sin(bob) * 0.6))
+	var a := from + lift
+	var b := to + lift
+	if oil > 0.0:
+		var top := PackedVector2Array([a + Vector2(3, -4), b + Vector2(-3, -4), b + Vector2(-6, -11), a.lerp(b, 0.5) + Vector2(0, -14), a + Vector2(6, -10)])
+		canvas.draw_colored_polygon(top, Color(0.13, 0.11, 0.08, 0.55 * oil))
+		canvas.draw_line(a + Vector2(8, -7), a.lerp(b, 0.45) + Vector2(0, -9), Color(0.55, 0.35, 0.7, 0.45 * oil), 1.0)
+		canvas.draw_line(a.lerp(b, 0.5) + Vector2(0, -6), b + Vector2(-8, -7), Color(0.35, 0.65, 0.45, 0.4 * oil), 1.0)
+	# Espuma onde a água bate nas tábuas.
+	canvas.draw_line(a + Vector2(1, 5), b + Vector2(-1, 5), Color(1, 1, 1, 0.45), 1.0)
+	for row in [[-2.0, PLANK[1], PLANK[2]], [2.0, PLANK[0], PLANK[1]]]:
+		var dy := Vector2(0, row[0])
+		canvas.draw_line(a + dy, b + dy, OUTLINE, 5.0)
+		canvas.draw_line(a + dy, b + dy, row[1], 3.0)
+		canvas.draw_line(a + dy + Vector2(0, -1), b + dy + Vector2(0, -1), row[2], 1.0)
+	var length := a.distance_to(b)
+	var step := 13.0
+	var k := step
+	while k < length - 3.0:
+		var joint := a.lerp(b, k / length)
+		canvas.draw_rect(Rect2((joint + Vector2(0, -4)).round(), Vector2(1, 8)), OUTLINE)
+		k += step
+	if stakes:
+		for end in [a, b]:
+			canvas.draw_rect(Rect2((end + Vector2(-2, -10)).round(), Vector2(5, 14)), OUTLINE)
+			canvas.draw_rect(Rect2((end + Vector2(-1, -9)).round(), Vector2(3, 12)), PLANK[1])
+			canvas.draw_rect(Rect2((end + Vector2(-1, -9)).round(), Vector2(1, 12)), PLANK[3])
+			canvas.draw_rect(Rect2((end + Vector2(-1, -10)).round(), Vector2(3, 1)), PLANK[3])
+
+## Feixe de tábuas curtas amarradas, como é carregado debaixo do braço.
+static func draw_plank_bundle(canvas: CanvasItem, center: Vector2) -> void:
+	for i in range(3):
+		var c := center + Vector2((i - 1), (i - 1) * 3)
+		canvas.draw_rect(Rect2(c + Vector2(-7, -2), Vector2(14, 4)), OUTLINE)
+		canvas.draw_rect(Rect2(c + Vector2(-6, -1), Vector2(12, 2)), PLANK[1 + i % 2])
+	canvas.draw_line(center + Vector2(2, -5), center + Vector2(2, 5), Color("e1cc8d"), 1.0)

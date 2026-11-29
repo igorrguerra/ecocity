@@ -55,8 +55,8 @@ coluna `0` (passo < 0) ou `1 + passo % 4`. Correr (Shift) usa o mesmo ciclo mais
 
 ## Ações do jogador
 
-`assets/art/player_actions.png` e `assets/art/player_actions_sem_mochila.png` — 672 × 192 px,
-21 colunas × 4 linhas (baixo, esquerda, direita, cima). Diagonais usam o eixo dominante
+`assets/art/player_actions.png` e `assets/art/player_actions_sem_mochila.png` — 896 × 192 px,
+28 colunas × 4 linhas (baixo, esquerda, direita, cima). Diagonais usam o eixo dominante
 (`CharacterArt.cardinal`). As colunas 0–10 são as mesmas, pixel a pixel, da versão anterior.
 
 | Coluna | Nome | Pose |
@@ -82,6 +82,10 @@ coluna `0` (passo < 0) ou `1 + passo % 4`. Correr (Shift) usa o mesmo ciclo mais
 | 18 | `saw_1` | serrote puxado, braço recolhido |
 | 19 | `reach_0` | ajoelhado na margem, braços estendidos à frente (barreira, frasco) |
 | 20 | `dig_foot` | pé da frente sobre a lâmina da pá, mãos no cabo |
+| 21–22 | `bench_0`, `bench_1` | de costas na bancada: mão de trabalho erguida / batendo sobre o tampo |
+| 23–24 | `bench_2`, `bench_3` | de costas na bancada: serrote empurrado / puxado |
+| 25–26 | `knock_0`, `knock_1` | agachado, batendo com os nós dos dedos no pilar |
+| 27 | `point_0` | em pé, braço estendido apontando para a ruína |
 
 `CharacterArt.ACTION_HANDS[linha][coluna]` guarda o ponto da mão de cada quadro, relativo ao pé
 (o gerador também grava `assets/art/player_actions_hands.json`; de frente/costas é o ponto médio
@@ -96,17 +100,17 @@ Cada kind tem a própria sequência de quadros (`frame()`), o item na mão em ca
 | Kind | Onde | Duração | O que mostra |
 |---|---|---|---|
 | `pickup` | tábuas (M1) | 1,1 s | `pickup_0 → 1 → 2 → 3`; as tábuas saem do chão em `GRAB_AT` (45 %) e vão junto ao corpo |
-| `salvage` | depósitos de resíduos (M2) | 1,4 s | agacha, mãos no monte; em 35 % o saco desliza para o lado e a mangueira solta vai sendo enrolada (`reel_0/1` 4×, rolo girando e crescendo); levanta com o rolo |
-| `barrier` | estacas do córrego (M2) | 1,5 s | feixe da barreira junto ao quadril (também durante os passos), ajoelha na margem, `reach_0` estende a barreira que sai das mãos e assenta na água (respingo e ondas), `kneel_1` firma a corda |
-| `inspect` | apoios da ponte (M1) | 1,5 s | agacha com a prancheta; o lápis corre pelas linhas e as anotações vão se enchendo (`squat_0/1` 5×) |
-| `repair` | bancada da oficina (M1) | 2,2 s | três marteladas na tábua (`tool_0 → tool_1`, lascas) e três passadas de serrote (`saw_0/1`, serragem caindo) |
-| `valve` | registro do cano (M2) | 2,0 s | segura o volante com as duas mãos e gira (`turn_0/1` 4×, raios girando, corpo balança 1 px, risquinhos de rangido) |
+| `salvage` | depósitos de resíduos (M2) | 1,7 s | para na borda do monte; recolhe lata, garrafa PET e saco um a um para a sacola de coleta (`pickup_2 → squat_0` 3×), amarra a sacola e só no fim puxa a mangueira (o monte some em 76 %) e a enrola no braço e no ombro |
+| `barrier` | estacas do córrego (M2) | 1,5 s | vai até a beira d'água (alvo = margem, `restoration.gd _bank_point`), ajoelha virado para o córrego e carrega um feixe de tábuas, ajoelha e encaixa as pranchas atravessando o córrego de margem a margem (`BARRIER_SPAN`), com respingo e ondas; no fim crava as estacas nas margens (no mundo, `WorldProps.draw_plank_barrier` desenha a barreira instalada com o óleo represado a montante) |
+| `inspect` | apoios da ponte (M1) | 1,5 s | olha para a ruína (alvo lido do callback): na **cabeceira** agacha junto ao pilar rachado e bate nele (`knock_0/1`, ondinhas e pó), depois anota; no **apoio** do rio aponta da margem (linha de visada), inclina-se e anota, e aponta de novo; no fim surge o selo de análise (lupa, medidas e "!") sobre a ruína |
+| `repair` | bancada da oficina (M1) | 2,2 s | sempre de frente para a bancada (de costas para a câmera, `FieldAction.FACING`), colado ao tampo; tábua presa no grampo sobre o tampo; três marteladas no prego (faíscas e poeira), três passadas de serrote (corte crescendo, serragem caindo pela borda) e dois apertos de chave no grampo |
+| `valve` | registro do cano (M2) | 2,0 s | para em terra à esquerda do registro fixo, com as mãos no volante do mundo (`restoration.gd valve_wheel()`: `RestorationWorld.VALVE_WHEEL` quando existir, senão cano + (-30, -16)); gira (`turn_0/1`), os raios giram sobre o volante fixo e o corpo acompanha |
 | `filter` | filtro da cisterna (M2) | 2,2 s | abre a tampa, ergue o refil sujo e o deixa ao lado, encaixa o refil limpo e aperta com a chave (`reel_0/1`) |
 | `dig` | preparar solo | 1,8 s | ergue a pá, pisa na lâmina (`dig_foot`) e alavanca (`tool_2`) 3×; terra voando e cova crescendo |
 | `plant` | plantar | 2,0 s | ajoelha, cava a cova com a mão (terra espirrando), segura a muda da espécie escolhida (`WorldProps.draw_seedling`, lida do callback; ipê no tutorial), põe na cova e aperta a terra |
 | `water` | regar canteiros | 1,6 s | regador inclina aos poucos e balança, fio de gotas, respingos e terra escurecendo |
 | `fill` | torneira da cisterna (M2) | 1,6 s | agacha com o regador sob a torneira, a água sobe dentro dele, segura pela alça e levanta pesado (corpo desce 1 px, pingos) |
-| `sample` | estacas de coleta (M2) | 1,4 s | ajoelha na margem, mergulha o frasco (ondas), ergue o frasco cheio de água turva e o observa |
+| `sample` | estacas de coleta (M2) | 1,4 s | vai até a beira d'água ao lado da estaca, ajoelha virado para o córrego, mergulha o frasco na superfície (anel na água), ergue e observa; a pose fica mantida (`hold`) enquanto o minijogo está aberto |
 
 Antes do gesto o jogador dá alguns passos (até 0,45 s, com colisão) para o alvo ficar ao alcance
 das mãos. A barra de progresso é discreta, acima da cabeça (22 × 3 px), para não cobrir mãos,
@@ -156,10 +160,20 @@ para `pickup`, `salvage`, `barrier`, `inspect`, `repair-bancada`, `valve`, `filt
 "antes-depois" mostram direita e baixo, com 10 instantes do gesto. O "antes" usa
 `tests/preview_previous_action.gd` (cópia do desenho anterior) com o kind que era usado
 (`repair` para registro e filtro, `water` para encher o regador, `inspect` para a amostra).
+Situações no cenário real (`bancada-*`, `inspecao-cabeceira-*`, `inspecao-apoio-*`, `m2-amostra-*`,
+`m2-registro-*`, `m2-barreira-*`, `m2-residuos-*`, com `-antes`, `-depois` e `-antes-depois`):
+`tests/capture_bench_inspect.gd`, recortando a tela em volta do jogador. O "antes" é o mesmo script
+rodado numa cópia do commit anterior com sufixo `antes`. O projeto abre em tela cheia: use sempre
+`--windowed` junto com a posição fora da tela.
+
+```sh
+Godot --path . --windowed --position -10000,-10000 --audio-driver Dummy --resolution 1280x720 -s res://tests/capture_bench_inspect.gd
+```
+
 Regerar fora da tela (não abre janela visível) e montar os GIFs:
 
 ```sh
-Godot --path . --position -10000,-10000 --resolution 1280x720 -s res://tests/capture_interactions.gd
+Godot --path . --windowed --position -10000,-10000 --audio-driver Dummy --resolution 1280x720 -s res://tests/capture_interactions.gd
 py tests/make_interaction_gifs.py
 ```
 

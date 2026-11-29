@@ -207,6 +207,18 @@ func _interaction_candidates() -> Array:
 				options.append({"id": "garden:%d" % i, "position": RestorationWorld.GARDENS[i] + Vector2(0, 54), "label": _garden_label(i)})
 	return options
 
+## Beira d'água do córrego na altura `y`: amostra e barreira são feitas ajoelhado na
+## margem, de frente para a água (o FieldAction para o jogador a alguns px, em terra).
+func _bank_point(y: float) -> Vector2:
+	var span: Vector2 = (world as RestorationWorld).stream_shape.span_at(y)
+	return Vector2(span.x, y) if span != Vector2.ZERO else Vector2(RestorationWorld.SAMPLE_X + 21, y)
+
+## Centro do volante do registro fixo junto ao cano (RestorationWorld.VALVE_WHEEL quando
+## existir; senão o ponto onde o registro é desenhado hoje, cano + (-30, -16)).
+static func valve_wheel() -> Vector2:
+	var constants: Dictionary = (RestorationWorld as Script).get_script_constant_map()
+	return constants.get("VALVE_WHEEL", RestorationWorld.SUSPECT_POINTS.cano + Vector2(-30, -16))
+
 func _sample_point(index: int) -> Vector2:
 	return Vector2(RestorationWorld.SAMPLE_X, RestorationTask.SAMPLE_Y[index])
 
@@ -230,7 +242,7 @@ func interact() -> void:
 		if recovery.strips <= 0:
 			_toast("Sem tiras de teste. Pegue mais no abrigo de campo, a oeste (isso pesa na avaliação).")
 		else:
-			_start_action("sample", object.position, _open_sampler.bind(index))
+			_start_action("sample", _bank_point(object.position.y), _open_sampler.bind(index))
 	elif id.begins_with("suspect:"):
 		_examine_suspect(id.get_slice(":", 1))
 	elif id == "strips":
@@ -239,9 +251,9 @@ func interact() -> void:
 			_update_hud()
 			_toast("+%d tiras de teste. Use-as com cuidado." % RestorationTask.REFILL_STRIPS)
 	elif id == "valve":
-		_start_action("valve", object.position, _close_valve)
+		_start_action("valve", valve_wheel(), _close_valve)
 	elif id.begins_with("barrier:"):
-		_start_action("barrier", object.position, _place_barrier.bind(int(id.get_slice(":", 1))))
+		_start_action("barrier", _bank_point(object.position.y), _place_barrier.bind(int(id.get_slice(":", 1))))
 	elif RestorationTask.DEBRIS.has(id):
 		_start_action("salvage", object.position, _collect_debris.bind(id))
 	elif id == "cistern":

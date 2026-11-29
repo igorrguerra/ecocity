@@ -599,8 +599,11 @@ func _finish_tutorial_plot() -> void:
 func _start_action(kind: String, point: Vector2, callback: Callable) -> void:
 	if field_action.active: return
 	var toward := point - player_position
-	# As ações existem em 4 direções: usa o eixo dominante até o alvo.
-	if absf(toward.x) > 4.0 and absf(toward.x) >= absf(toward.y) * 0.5:
+	# As ações existem em 4 direções: usa o eixo dominante até o alvo
+	# (a bancada é sempre trabalhada de frente para ela).
+	if FieldAction.facing_for(kind) != Vector2.ZERO:
+		facing = FieldAction.facing_for(kind)
+	elif absf(toward.x) > 4.0 and absf(toward.x) >= absf(toward.y) * 0.5:
 		facing = Vector2(signf(toward.x), 0)
 	elif kind == "pickup" and absf(toward.y) <= 4.0:
 		facing = Vector2.DOWN
@@ -609,7 +612,7 @@ func _start_action(kind: String, point: Vector2, callback: Callable) -> void:
 	else:
 		facing = CharacterArt.cardinal(facing)
 	field_action.actor = player_position
-	field_action.start(kind, point, callback, FieldAction.stand_point(kind, point, facing) - player_position)
+	field_action.start(kind, point, callback, FieldAction.stand_point(kind, point, facing, callback) - player_position)
 	action_locked = true
 	player_visual.queue_redraw()
 
