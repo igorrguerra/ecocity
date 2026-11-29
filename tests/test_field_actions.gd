@@ -266,6 +266,13 @@ func check_kinds() -> void:
 			far_frames.append(far.frame())
 	check(far.focus == "support" and far_frames[0] == "point_0" and far_frames[-1] == "point_0" and far_frames.has("squat_1"), "apoio: aponta da margem, anota e aponta de novo " + str(far_frames))
 	check(FieldAction.stand_point("inspect", VillageWorld.HEAD_INSPECT_POINT, Vector2.RIGHT, (func(_id): pass).bind("bank")).x <= VillageWorld.HEAD_PILLAR_SOLID.position.x - 10, "parada na cabeceira encosta no pilar sem atravessar a colisão")
+	# hold do plantio (minijogo de plantio aberto): ajoelhado, mãos na terra, sem muda solta.
+	var sowing := FieldAction.new()
+	sowing.start("plant", Vector2(20, 0), Callable())
+	sowing.elapsed = sowing.gesture * 0.8
+	check(sowing.ground_item() == "seedling", "plantio normal põe a muda na cova")
+	sowing.hold("plant")
+	check(sowing.holding and sowing.frame().begins_with("kneel") and sowing.ground_item() == "" and sowing.held_item() == "", "hold('plant') fica ajoelhado sem desenhar muda no chão nem na mão")
 	var rest: String = FileAccess.get_file_as_string("res://scripts/exploration/restoration.gd")
 	for call in ['_start_action("sample", _bank_point(object.position.y), _open_sampler', '_start_action("valve", valve_wheel(), _close_valve)', '_start_action("filter", RestorationWorld.CISTERN', '_start_action("fill", object.position, _refill_can)']:
 		check(rest.contains(call), "restoration usa o kind novo: " + call)
