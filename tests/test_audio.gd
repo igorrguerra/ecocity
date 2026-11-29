@@ -660,6 +660,24 @@ func test_thunder() -> void:
 	before = thunder.events
 	thunder._process(1.0)
 	check(thunder.events == before, "Esc durante atraso impede trovão tardio")
+	thunder.stop_all(0.0)
+	thunder.cache = []
+	manager.play_thunder()
+	thunder._process(0.3)
+	thunder._process(0.3)
+	thunder.cache = cached
+	before = thunder.events
+	thunder._process(0.0)
+	check(thunder.events == before and thunder.pending.is_empty(), "trovão vencido há mais de 0,5 s à espera do cache é descartado")
+	manager.play_thunder()
+	thunder._process(0.0)
+	manager.play_thunder(0.7, 1.0)
+	check(thunder.voices[0].playing and thunder.pending.size() == 1, "trovão tocando e outro pendente antes de sair da cena")
+	root.remove_child(scene)
+	check(not thunder.voices[0].playing and not thunder.voices[1].playing and thunder.pending.is_empty(), "sair da cena corta trovão e descarta pendências")
+	before = thunder.events
+	thunder._process(1.0)
+	check(thunder.events == before, "nenhum trovão tardio depois de sair da cena")
 	scene.queue_free()
 	thunder.set_process(true)
 	if "--thunder-sample" in OS.get_cmdline_user_args():

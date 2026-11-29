@@ -14,6 +14,9 @@ var pending: Array = []
 var voices: Array[AudioStreamPlayer] = []
 var fades: Array = [null, null]
 var manager: Node
+## Evento vencido há mais que isso (cache ainda não pronto, vozes ocupadas) é
+## descartado: tocaria fora de sincronia com o relâmpago.
+const STALE_SECONDS := 0.5
 
 func _ready() -> void:
 	for i in 2:
@@ -75,14 +78,15 @@ func request(intensity := 1.0, distance := 0.0) -> void:
 func _process(delta: float) -> void:
 	if cache.is_empty() and worker.is_started() and not worker.is_alive():
 		# Só recolhe o resultado concluído; não espera pela síntese no quadro.
-		var result: Dictionary = worker.wait_to_finish()
-		cache = result.streams
-		synthesis_usec = result.usec
+		_store_result(worker.wait_to_finish())
 	if not manager.general_sound or manager.ambience_volume <= 0.0:
 		stop_all(0.0)
 		return
 	for event in pending.duplicate():
 		event.delay -= delta
+		if event.delay < -STALE_SECONDS:
+			pending.erase(event)
+			continue
 		if event.delay > 0.0 or cache.is_empty():
 			continue
 		var slot := -1
@@ -114,7 +118,12 @@ func stop_all(seconds := 0.15) -> void:
 			fades[i].tween_property(player, "volume_linear", 0.0, seconds)
 			fades[i].tween_callback(player.stop)
 
+func _store_result(result) -> void:
+	if cache.is_empty() and result is Dictionary and result.has("streams"):
+		cache = result.streams
+		synthesis_usec = result.usec
+
 func _exit_tree() -> void:
 	if worker.is_started():
-		worker.wait_to_finish()
+		_store_result(worker.wait_to_finish())
 	stop_all(0.0)

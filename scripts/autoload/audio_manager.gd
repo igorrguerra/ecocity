@@ -269,5 +269,5 @@ func play_thunder(intensity := 1.0, distance := 0.0) -> void:
 	_update_ambience_bus()
 	thunder_audio.request(intensity, distance)
 
-func stop_thunder() -> void:
-	thunder_audio.stop_all()
+func stop_thunder(fade_s := 0.15) -> void:
+	thunder_audio.stop_all(fade_s)
