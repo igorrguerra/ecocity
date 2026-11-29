@@ -18,6 +18,7 @@ func run() -> void:
 	game_state_rules()
 	await campaign()
 	await checkpoint_reload()
+	await ending_escapes()
 	await menu_and_invite()
 	print("CAPÍTULO 3: %d falha(s)" % failures)
 	quit(failures)
@@ -211,6 +212,7 @@ func campaign() -> void:
 	await settle(scene)
 	check(scene.storm.stage == StormTask.Stage.SHELTER, "abertura leva ao desafio do abrigo")
 	check(scene.rain_on and scene.weather.raining and root.get_node("AudioManager").weather == "rain", "a chuva cai durante o capítulo")
+	check(not (scene.world as StormWorld).fauna_visible() and (scene.world as StormWorld).birdsong_level() == 0.0, "pássaros e borboletas da vila somem durante a chuva")
 	targets_ok(scene, "abrigo")
 	scene._pause()
 	check(scene.modal_kind == "pause", "pausa abre durante a chuva")
@@ -260,6 +262,7 @@ func campaign() -> void:
 	await settle(scene)
 	check(scene.storm.stage == StormTask.Stage.COMPLETE and gs.storm_completed, "capítulo e jogo concluídos")
 	check(not scene.rain_on and scene.rainbow >= 1.0 and scene.festive, "chuva passou, arco-íris e festa na praça")
+	check((scene.world as StormWorld).fauna_visible(), "a fauna da vila volta quando a chuva passa")
 	check(scene.modal_kind == "journey" and scene.journey_rows().size() == 3, "resumo da jornada com os três capítulos")
 	check(gs.health_percent() == 70, "história completa: Saúde de VerdeVale em 70%")
 	scene._start_ending()
@@ -270,6 +273,7 @@ func campaign() -> void:
 	scene.ending.next()
 	scene.ending.next()
 	check(scene.ending.phase == EndingSequence.Phase.CREDITS, "cartelas do epílogo levam aos créditos")
+	check(no_movement(scene), "ninguém anda durante os créditos")
 	scene.ending.skip()
 	check(scene.ending.phase == EndingSequence.Phase.END, "créditos terminam em FIM — Obrigado por jogar")
 	scene.ending.next()
@@ -325,3 +329,83 @@ func menu_and_invite() -> void:
 	clearing.queue_free()
 	await process_frame
 	gs._apply_save({})
+
+# --- Encerramento: Esc em cada tela termina num estado jogável ---------------------------
+func key(code: int) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = true
+	return event
+
+## Teclas de movimento (simuladas) não mexem o jogador enquanto o encerramento está na tela.
+func no_movement(scene) -> bool:
+	var before: Vector2 = scene.player_position
+	var facing: Vector2 = scene.facing
+	scene.move_override = Vector2.RIGHT
+	scene._process(0.1)
+	scene._process(0.1)
+	scene.move_override = Vector2.LEFT + Vector2.DOWN
+	scene._process(0.1)
+	scene.move_override = Vector2.INF
+	return scene.player_position == before and scene.facing == facing
+
+func finale_task() -> StormTask:
+	var task := slope_task()
+	for i in 4:
+		task.dig(i)
+		task.plant(i, Solution.SLOPE[i])
+	task.see_bridge()
+	for i in StormTask.NAILS: task.hammer(true)
+	return task
+
+## Abre a cena já no final (checkpoint) e roda a festa até o resumo da jornada.
+func scene_at_journey():
+	var gs := root.get_node("GameState")
+	gs._apply_save({"exploration_completed": true, "restoration_completed": true})
+	gs.storm_progress = finale_task().snapshot()
+	var scene = await new_scene(true)
+	scene._start_finale()
+	await settle(scene)
+	return scene
+
+func playable(scene, label: String) -> void:
+	await process_frame
+	await process_frame
+	var free_people: Dictionary = scene.villagers.present()
+	check(not is_instance_valid(scene.ending) and not is_instance_valid(scene.modal) and not scene.ui_busy(), label + ": exploração livre")
+	check(not scene.villagers.party and free_people.cida.position == scene.villagers.VILLAGE.cida.position and scene.villagers._quest_mark("cida") == "!", label + ": moradores nos seus lugares com as tarefas")
+	var before: Vector2 = scene.player_position
+	scene.move_override = Vector2.RIGHT
+	scene._process(0.1)
+	scene.move_override = Vector2.INF
+	check(scene.player_position != before, label + ": o jogador volta a andar")
+
+func ending_escapes() -> void:
+	# Esc no resumo da jornada segue para o epílogo; Esc no epílogo vai ao FIM; Esc no FIM termina.
+	var scene = await scene_at_journey()
+	check(scene.modal_kind == "journey" and scene.villagers.party, "final carregado do checkpoint chega ao resumo da jornada")
+	check(no_movement(scene), "ninguém anda com o resumo da jornada aberto")
+	scene._input(key(KEY_ESCAPE))
+	await process_frame
+	check(is_instance_valid(scene.ending) and scene.ending.phase == EndingSequence.Phase.CARDS, "Esc no resumo da jornada abre o epílogo (não prende a festa)")
+	check(no_movement(scene), "ninguém anda durante o epílogo")
+	scene.ending._input(key(KEY_ESCAPE))
+	check(scene.ending.phase == EndingSequence.Phase.END, "Esc no epílogo vai direto ao FIM")
+	check(no_movement(scene), "ninguém anda na tela do FIM")
+	scene.ending._input(key(KEY_ESCAPE))
+	await playable(scene, "Esc no resumo, no epílogo e no FIM")
+	scene.queue_free()
+	await process_frame
+	# Esc no meio dos créditos.
+	scene = await scene_at_journey()
+	scene._start_ending()
+	await process_frame
+	for i in 3: scene.ending.next()
+	check(scene.ending.phase == EndingSequence.Phase.CREDITS and no_movement(scene), "créditos rolando sem movimento")
+	scene.ending._input(key(KEY_ESCAPE))
+	scene.ending._input(key(KEY_ESCAPE))
+	await playable(scene, "Esc nos créditos")
+	scene.queue_free()
+	await process_frame
+	root.get_node("GameState").storm_progress = {}

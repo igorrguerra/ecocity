@@ -3,25 +3,25 @@ extends "res://scripts/exploration/exploration.gd"
 ## abrigo (grafo), ecoponto (transporte), drenagem (grade), encosta (espécies) e a
 ## ponte, seguidos da festa, do resumo da jornada, do epílogo e dos créditos.
 ## Regras em StormTask; design em docs/capitulo3.md.
-const MURAL := Vector2(372, 902)
+const MURAL := Vector2(404, 912)
 const BOARD := VillageWorld.BOARD_POSITION
 const BRIDGE_POINT := Vector2(944, 546)
 const REPAIR_POINT := Vector2(1030, 544)
-const SLOPE_AREA := Rect2(392, 214, 222, 118)
-const PRACA := Vector2(548, 514)
+const SLOPE_AREA := Rect2(474, 200, 150, 96)
+const PRACA := Vector2(276, 540)
 const BANK_ROOTS := [Vector2(948, 300), Vector2(958, 360), Vector2(952, 420), Vector2(960, 470)]
-const DOOR_SANDBAGS := [Vector2(272, 384), Vector2(744, 372), Vector2(240, 896)]
-const BUNTING_POLES := [Vector2(452, 470), Vector2(650, 470), Vector2(452, 606), Vector2(668, 612)]
+const DOOR_SANDBAGS := [Vector2(264, 384), Vector2(744, 372), Vector2(232, 904)]
+const BUNTING_POLES := [Vector2(196, 490), Vector2(348, 490), Vector2(196, 604), Vector2(348, 604)]
 ## Onde a Lia espera em cada etapa.
 const LIA_SPOTS := {
 	StormTask.Stage.BRIEFING: Vector2(540, 510),
-	StormTask.Stage.SHELTER: Vector2(440, 902),
+	StormTask.Stage.SHELTER: Vector2(468, 936),
 	StormTask.Stage.ECOPOINT: Vector2(770, 772),
-	StormTask.Stage.DRAINAGE: Vector2(816, 604),
+	StormTask.Stage.DRAINAGE: Vector2(850, 524),
 	StormTask.Stage.SLOPE: Vector2(430, 380),
 	StormTask.Stage.BRIDGE: Vector2(912, 560),
 	StormTask.Stage.FINALE: Vector2(912, 560),
-	StormTask.Stage.COMPLETE: Vector2(560, 520),
+	StormTask.Stage.COMPLETE: Vector2(300, 548),
 }
 ## Chuva por etapa: intensidade (−1 = céu limpo) e luz do mundo.
 const WEATHER := {
@@ -126,6 +126,7 @@ func _apply_weather(instant := false) -> void:
 		AudioManager.set_weather("clear", -1.0, 0.0 if instant else 3.0)
 		storm_world.set_flood(0.0)
 		storm_world.set_agitation(0.0)
+		storm_world.set_fauna(true)
 		set_world_tint(STAGE_LIGHT[StormTask.Stage.COMPLETE])
 		if instant: weather.settle()
 		return
@@ -135,6 +136,7 @@ func _apply_weather(instant := false) -> void:
 	_weather_audio(level, instant)
 	storm_world.set_flood(clampf((level - 0.3) / 0.7, 0.0, 1.0))
 	storm_world.set_agitation(level)
+	storm_world.set_fauna(false)
 	if not cutscene_active():
 		set_world_tint(STAGE_LIGHT[storm.stage])
 	if instant: weather.settle()
@@ -147,6 +149,7 @@ func _weather_audio(level: float, instant := false) -> void:
 func set_rain(on: bool) -> void:
 	rain_on = on
 	weather.set_raining(on)
+	(world as StormWorld).set_fauna(not on)
 	if on:
 		_weather_audio(maxf(weather_level(), 0.35))
 	else:
@@ -297,6 +300,9 @@ func _process(delta: float) -> void:
 		last_redraw_tick = tick
 		if festive and is_instance_valid(fest_node): fest_node.queue_redraw()
 		if (festive or rainbow > 0.0) and is_instance_valid(sky_fx): sky_fx.queue_redraw()
+	# Rede de segurança: a festa nunca fica presa depois do encerramento.
+	if storm.stage == StormTask.Stage.COMPLETE and (villagers as StormVillagers).party and not ending_active() and not cutscene_active():
+		(villagers as StormVillagers).party = false
 	if storm.stage == StormTask.Stage.ECOPOINT and field_action.active:
 		_sync_storm_visuals()
 	var signature := _interaction_revision()
@@ -575,7 +581,7 @@ func _end_credits() -> void:
 	_toast("Exploração livre. " + ("Ajude %s para levar VerdeVale a 100%%." % EndingSequence._join(missing) if not missing.is_empty() else "VerdeVale é uma vila modelo!"))
 
 func ui_busy() -> bool:
-	return super.ui_busy() or is_instance_valid(ending)
+	return super.ui_busy() or ending_active()
 
 # --- Interações ------------------------------------------------------------------------
 func _interaction_candidates() -> Array:
@@ -703,14 +709,27 @@ func _close_minigame() -> void:
 		super._close_modal()
 	_update_hud()
 
-## Esc/pausa com um minijogo aberto equivale a Voltar nele.
+## Esc/pausa com um minijogo aberto equivale a Voltar nele. No resumo da jornada, Esc
+## segue para o epílogo (nunca deixa a festa presa e os moradores indisponíveis).
 func _close_modal() -> void:
 	if modal_kind in ["shelter", "drainage", "repair"] and is_instance_valid(minigame) and not minigame.done:
 		minigame.escape()
-		if is_instance_valid(minigame) and not minigame.done:
-			return
+		return
+	if modal_kind == "journey":
+		_start_ending()
 		return
 	super._close_modal()
+
+## Encerramento (resumo, epílogo e créditos) na tela: nada de andar nem interagir.
+func ending_active() -> bool:
+	return is_instance_valid(ending) or modal_kind == "journey"
+
+func walk_velocity(direction: Vector2, running: bool = false) -> Vector2:
+	return Vector2.ZERO if ending_active() else super.walk_velocity(direction, running)
+
+func _update_walk_facing(direction: Vector2, delta: float) -> void:
+	if not ending_active():
+		super._update_walk_facing(direction, delta)
 
 # --- Desafio 2: ecoponto ---------------------------------------------------------------
 func _load_barrel(id: String) -> void:

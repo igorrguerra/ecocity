@@ -13,7 +13,7 @@ const BORDER := 8
 const FRAMES := {
 	"vila": Rect2(380, 250, 880, 398), # oficina, praça leste, rio com ponte e viveiro
 	"clareira": Rect2(860, 180, 1460, 660), # cisterna, canteiro, oficina fechada e córrego
-	"chuva": Rect2(420, 380, 860, 389), # praça, ecoponto, rio cheio e a ponte (Cap. 3)
+	"chuva": Rect2(180, 380, 860, 389), # praça, ecoponto e rio cheio (Cap. 3)
 }
 const LOCK_SHADER := """
 shader_type canvas_item;
@@ -196,8 +196,8 @@ static func _draw_scenery(scenery: Node2D, world: VillageWorld, index: int, with
 		props.append({"kind": "player", "position": Vector2(1000, 548), "sort_y": 548.0})
 		props.append({"kind": "lia", "position": Vector2(1040, 556), "sort_y": 556.0})
 	elif index == 2:
-		props.append({"kind": "player", "position": Vector2(560, 530), "sort_y": 530.0})
-		props.append({"kind": "lia", "position": Vector2(600, 524), "sort_y": 524.0})
+		props.append({"kind": "player", "position": Vector2(290, 552), "sort_y": 552.0})
+		props.append({"kind": "lia", "position": Vector2(326, 546), "sort_y": 546.0})
 	else:
 		props.append({"kind": "lia", "position": Vector2(1010, 420), "sort_y": 420.0})
 	props.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.sort_y < b.sort_y)
@@ -217,9 +217,9 @@ static func _draw_storm_overlay(canvas: Node2D, done: bool) -> void:
 	var frame: Rect2 = FRAMES.chuva
 	if done:
 		StormProps.draw_platform(canvas, StormTask.PLATFORM, ["b1", "b2", "b3", "b4", "b5", "b6"])
-		for pole in [Vector2(452, 470), Vector2(650, 470)]:
+		for pole in [Vector2(196, 490), Vector2(348, 490)]:
 			StormProps.draw_pole(canvas, pole, 60)
-		StormProps.draw_bunting(canvas, Vector2(452, 410), Vector2(650, 410), 16)
+		StormProps.draw_bunting(canvas, Vector2(196, 432), Vector2(348, 432), 16)
 		StormProps.draw_rainbow(canvas, frame.position + Vector2(frame.size.x * 0.55, frame.size.y * 1.05), frame.size.y * 0.95, 0.9)
 		return
 	for id in StormTask.BARRELS:

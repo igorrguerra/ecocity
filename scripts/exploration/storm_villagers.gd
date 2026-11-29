@@ -5,7 +5,7 @@ extends Villagers
 ## Depois do capítulo voltam aos lugares de sempre, com as tarefas da Saúde de
 ## VerdeVale (comportamento herdado de Villagers).
 const SHELTER_SPOTS := {"tiago": Vector2(164, 984), "cida": Vector2(262, 1000), "bento": Vector2(306, 980), "carlos": Vector2(120, 950)}
-const PARTY_SPOTS := {"tiago": Vector2(486, 470), "cida": Vector2(604, 468), "bento": Vector2(640, 532), "carlos": Vector2(470, 556)}
+const PARTY_SPOTS := {"tiago": Vector2(226, 516), "cida": Vector2(322, 514), "bento": Vector2(334, 572), "carlos": Vector2(226, 574)}
 const ECOPOINT_CARLOS := Vector2(700, 904)
 ## Ligado durante a cena da festa (antes de a etapa virar COMPLETE).
 var party := false

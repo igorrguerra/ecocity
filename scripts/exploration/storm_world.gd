@@ -81,3 +81,17 @@ func _draw_flood() -> void:
 			var x := edge + 3 + float((i * 5 + int(clock * 4.0)) % 6)
 			canvas.draw_rect(Rect2(x, y, 6, 1), rim)
 		canvas.draw_rect(Rect2(edge, top + 6, 2, area.size.y - 12), rim)
+
+## Pássaros e borboletas da vila viva (WildlifeLayer): somem durante a chuva e voltam
+## quando ela passa. Só esconde e pausa; não muda a faixa de saúde nem os poleiros.
+func set_fauna(on: bool) -> void:
+	if is_instance_valid(wildlife):
+		wildlife.visible = on
+		wildlife.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+
+func fauna_visible() -> bool:
+	return is_instance_valid(wildlife) and wildlife.visible
+
+## Canto dos pássaros só sem chuva (o áudio de ambiente pode ler este valor).
+func birdsong_level() -> float:
+	return super.birdsong_level() if fauna_visible() else 0.0

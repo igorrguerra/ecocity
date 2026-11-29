@@ -43,7 +43,7 @@ const BARRELS := {
 	"vazio": {"position": Vector2(942, 840), "band": 1, "oil": false},
 	"b2": {"position": Vector2(936, 884), "band": 1, "oil": true},
 	"b3": {"position": Vector2(898, 812), "band": 2, "oil": true},
-	"b4": {"position": Vector2(900, 866), "band": 2, "oil": true},
+	"b4": {"position": Vector2(900, 848), "band": 2, "oil": true},
 	"b5": {"position": Vector2(858, 792), "band": 3, "oil": true},
 	"b6": {"position": Vector2(860, 856), "band": 3, "oil": true},
 }
@@ -69,7 +69,7 @@ const PIECE_NAMES := {"vala": "Vala", "saco": "Saco de areia", "jardim": "Jardim
 const DRAIN_SOLUTION := {Vector2i(2, 3): "jardim", Vector2i(4, 3): "saco", Vector2i(6, 3): "vala"}
 
 # --- Desafio 4: Encosta e raízes (espécies) -------------------------------------------
-const SLOPE_POINTS := [Vector2(424, 262), Vector2(504, 236), Vector2(584, 264), Vector2(506, 312)]
+const SLOPE_POINTS := [Vector2(494, 262), Vector2(552, 216), Vector2(604, 252), Vector2(550, 284)]
 const SLOPE_SOILS := [
 	"Pé do barranco: a água da chuva empoça aqui",
 	"Topo do barranco: seco e no sol forte",
