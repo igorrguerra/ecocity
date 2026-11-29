@@ -1,6 +1,6 @@
 # EcoCity — Vila do Ipê
 
-RPG ambiental em Godot 4.5+ com dois capítulos, exploração, ferramentas, cutscenes animadas e desafios de planejamento. No Capítulo 2, *Águas Turvas*, o jogador investiga a poluição de um córrego em uma região de **2400 × 1600**.
+RPG ambiental em Godot 4.5+ com três capítulos, exploração, ferramentas, cutscenes animadas e desafios de planejamento. O Capítulo 3, *A Grande Chuva*, encerra a campanha. No Capítulo 2, *Águas Turvas*, o jogador investiga a poluição de um córrego em uma região de **2400 × 1600**.
 
 ## Jogar
 
@@ -128,6 +128,20 @@ O progresso é salvo a cada etapa (versão 3) e reconstruído repetindo as açõ
 
 `tests/campaign_solution.gd` guarda a solução de 28 trechos, a rota armadilha de 22 e as duas amostras da busca binária. O mínimo foi verificado por um solver exato (Dreyfus–Wagner com busca de pressão).
 
+## Capítulo 3: A Grande Chuva (encerramento)
+
+Dias depois da clareira, o rádio do Carlos avisa: um temporal vai fazer o rio transbordar. A Vila do Ipê aparece debaixo de chuva (`scenes/storm.tscn`, `scripts/exploration/storm_chapter.gd`, mundo `StormWorld`, que herda o `VillageWorld` e acrescenta rio cheio, água rasa nas margens e a maré do ecoponto). A chuva engrossa a cada desafio e vira tempestade com trovões no clímax. Cada desafio reaproveita algo dos capítulos anteriores:
+
+1. **Alerta e abrigo**: no mural da Associação, trace rotas seguras no mapa (grafo com tempo em minutos) para Seu Bento, Dona Cida (sem escadas) e Tiago (passando na oficina). A cada rodada mais trilhas alagam.
+2. **Ecoponto em perigo**: leve os tambores de óleo do Cap. 2 à plataforma elevada no carrinho de mão (cabem dois). Cada descarga é uma maré; o de tampa branca está vazio.
+3. **Drenagem com a natureza**: no painel do rio, desvie duas enxurradas das casas com valas, sacos de areia e um jardim de chuva (grade 8 × 6, com pedras e raízes). Testar a água não gasta nada.
+4. **Encosta e raízes**: cave quatro covas e escolha a espécie certa para cada solo, na mesma janela de mudas do Cap. 2.
+5. **Ponte**: a cheia chega à passagem do Cap. 1, que aguenta. A mata não cortada segura o barranco. Depois, quatro marteladas no tempo certo prendem as tábuas soltas.
+
+**Encerramento**: a chuva passa, surge o arco-íris e a vila faz festa na praça com todos os personagens. A Lia retoma as escolhas da campanha, aparecem o **resumo da jornada** (estrelas dos três capítulos e a Saúde final), o **epílogo** (três cartelas), os **créditos rolando** e "FIM — Obrigado por jogar". Depois o jogador volta à vila em exploração livre, com céu limpo e pássaros. Se a Saúde não estiver em 100%, o epílogo diz quais moradores ainda podem ser ajudados.
+
+O progresso é salvo a cada passo (`GameState.storm_progress`, reconstruído repetindo as ações em `StormTask.restore`), e saves antigos continuam válidos. A conclusão do Cap. 2 ganhou o botão **Seguir para o Capítulo 3**, Continuar leva ao Cap. 3 e a janela Capítulos mostra três cartões com prévias compactas. Design completo, regras e soluções de referência: [docs/capitulo3.md](docs/capitulo3.md). Testes: `tests/test_storm.gd` (campanha inteira pela API, com a solução em `tests/storm_solution.gd`).
+
 ### Cutscenes
 
 `scripts/exploration/cutscene.gd` executa um roteiro de passos: movimento de câmera, caminhada de Lia ou do jogador, diálogo, cartela de título, luz do mundo, chuva, tremor, som e animação de qualquer valor do cenário. Passos podem rodar em paralelo (`"wait": false`) e ser sincronizados (`sync`). Pular aplica o estado final de cada passo.
@@ -193,17 +207,21 @@ A campanha tem um objetivo que liga os capítulos: devolver a saúde à vila. S�
 | Conquista | Quando | Pontos |
 | --- | --- | --- |
 | Madeira da vila reaproveitada | Cap. 1, seis conjuntos de tábuas | +5 Resíduos |
-| Passagem reaberta sem cortar árvores | Cap. 1, ponte construída | +10 Mata, +10 Comunidade |
+| Passagem reaberta sem cortar árvores | Cap. 1, ponte construída | +5 Mata, +5 Comunidade |
 | Primeiro ipê plantado | Cap. 1, plantio no viveiro | +5 Mata |
 | Fonte da poluição descoberta | Cap. 2, registro do cano | +5 Água |
-| Vazamento de óleo contido | Cap. 2, registro e barreiras | +10 Água |
+| Vazamento de óleo contido | Cap. 2, registro e barreiras | +5 Água |
 | Resíduos da clareira separados | Cap. 2, seis depósitos | +10 Resíduos |
 | Clareira irrigada e replantada | Cap. 2, conclusão | +5 Mata, +5 Água |
-| Latas levadas à reciclagem | Tarefa do Tiago | +10 Resíduos, +5 Comunidade |
+| Moradores em segurança | Cap. 3, abrigo | +5 Comunidade |
+| Ecoponto protegido | Cap. 3, tambores na plataforma | +5 Resíduos |
+| Enxurrada desviada | Cap. 3, drenagem | +5 Água |
+| Encosta firme | Cap. 3, mudas na encosta | +5 Mata |
+| Latas levadas à reciclagem | Tarefa do Tiago | +5 Resíduos, +5 Comunidade |
 | Muda na horta comunitária | Tarefa da Dona Cida | +5 Mata, +5 Comunidade |
 | Peixes de volta ao rio | Tarefa do Seu Bento | +5 Água, +5 Comunidade |
 
-A história principal leva a vila a **65%**; os **100%** exigem ajudar os três moradores. A vila passa por cinco faixas: *Vila em alerta* (0%), *em recuperação* (25%), *em equilíbrio* (50%), *sustentável* (75%) e *VerdeVale modelo* (100%, com cartela de celebração). Cada ganho aparece numa faixa de pergaminho sob o selo; ganhos durante cutscenes, diálogos ou janelas esperam a tela ficar livre. As telas de fim de capítulo e o menu (item **VerdeVale** e linha do Continuar) também mostram a porcentagem. Saves anteriores recebem as conquistas que a história já garante.
+A história principal leva a vila a **70%** (Cap. 1: 20, Cap. 2: 30, Cap. 3: 20); os **100%** exigem ajudar os três moradores. Os valores dos Caps. 1 e 2 foram rebalanceados quando o Capítulo 3 entrou, para a soma continuar em 100%. A vila passa por cinco faixas: *Vila em alerta* (0%), *em recuperação* (25%), *em equilíbrio* (50%), *sustentável* (75%) e *VerdeVale modelo* (100%, com cartela de celebração). Cada ganho aparece numa faixa de pergaminho sob o selo; ganhos durante cutscenes, diálogos ou janelas esperam a tela ficar livre. As telas de fim de capítulo e o menu (item **VerdeVale** e linha do Continuar) também mostram a porcentagem. Saves anteriores recebem as conquistas que a história já garante.
 
 ### Moradores
 

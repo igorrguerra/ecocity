@@ -5,6 +5,7 @@ enum Screen { TITLE, MENU }
 const CHAPTERS := [
 	{"title": "Um caminho sem cortes", "summary": "A passagem do rio caiu. Reconstrua com materiais reaproveitados sem derrubar a mata."},
 	{"title": "Águas Turvas", "summary": "Peixes mortos no córrego. Descubra a fonte da poluição, contenha o vazamento e recupere a clareira."},
+	{"title": "A Grande Chuva", "summary": "Um temporal ameaça VerdeVale. Proteja moradores, ecoponto, casas e encosta, e celebre o fim da jornada."},
 ]
 const VIEW := Vector2(1280, 720)
 const LOGO_TITLE_Y := 150.0
@@ -202,7 +203,7 @@ func _build_menu() -> void:
 	info_card.name = "ChapterHint"
 	info_card.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var chapter := _current_chapter()
-	info_card.text = "Capítulo %d · %s   ·   Vila %d%%" % [chapter + 1, CHAPTERS[chapter].title, GameState.health_percent()]
+	info_card.text = ("Jogo concluído ★   ·   Vila %d%%" % GameState.health_percent()) if GameState.storm_completed else "Capítulo %d · %s   ·   Vila %d%%" % [chapter + 1, CHAPTERS[chapter].title, GameState.health_percent()]
 	items.add_child(info_card)
 	new_button = _menu_item("Novo jogo", _new_game)
 	chapters_button = _menu_item("Capítulos", _chapters)
@@ -347,10 +348,10 @@ func _input(event: InputEvent) -> void:
 
 # --- Progresso --------------------------------------------------------------------------
 func _has_progress() -> bool:
-	return GameState.exploration_completed or not GameState.village_progress.is_empty() or not GameState.restoration_progress.is_empty()
+	return GameState.exploration_completed or not GameState.village_progress.is_empty() or not GameState.restoration_progress.is_empty() or not GameState.storm_progress.is_empty()
 
 func _current_chapter() -> int:
-	return 1 if GameState.exploration_completed else 0
+	return 2 if GameState.restoration_completed else 1 if GameState.exploration_completed else 0
 
 func _continue() -> void:
 	_lock_menu()
@@ -358,7 +359,7 @@ func _continue() -> void:
 
 func _new_game() -> void:
 	if _has_progress():
-		_show_overlay("Começar do zero?", "O progresso salvo dos dois capítulos será apagado. Suas preferências de som continuam.", [["Apagar e começar", _start_new_game, true], ["Voltar", _close_overlay, false]])
+		_show_overlay("Começar do zero?", "O progresso salvo dos três capítulos será apagado. Suas preferências de som continuam.", [["Apagar e começar", _start_new_game, true], ["Voltar", _close_overlay, false]])
 	else:
 		_start_new_game()
 
@@ -367,6 +368,8 @@ func _start_new_game() -> void:
 	GameState.restoration_progress = {}
 	GameState.exploration_completed = false
 	GameState.restoration_completed = false
+	GameState.storm_completed = false
+	GameState.storm_progress = {}
 	GameState.health_done = []
 	GameState.villager_progress = {}
 	GameState.save_game()
@@ -382,14 +385,15 @@ func _lock_menu() -> void:
 # --- Sobreposições ----------------------------------------------------------------------
 # Todas as janelas usam a moldura de madeira compartilhada (EcoTheme.wood_window).
 func _chapters() -> void:
-	_show_overlay("Capítulos", "", [["Voltar", _close_overlay, false]], Vector2(1000, 0))
+	_show_overlay("Capítulos", "", [["Voltar", _close_overlay, false]], Vector2(1080, 0))
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 20)
+	row.add_theme_constant_override("separation", 14 if CHAPTERS.size() > 2 else 20)
 	_add_content(row)
 	overlay.set_meta("cards", row)
 	var states := [
 		{"done": GameState.exploration_completed, "open": true, "started": not GameState.village_progress.is_empty()},
 		{"done": GameState.restoration_completed, "open": GameState.exploration_completed, "started": not GameState.restoration_progress.is_empty()},
+		{"done": GameState.storm_completed, "open": GameState.restoration_completed, "started": not GameState.storm_progress.is_empty()},
 	]
 	for i in CHAPTERS.size():
 		row.add_child(_chapter_card(i, states[i]))
@@ -406,12 +410,20 @@ func _chapter_objective(index: int) -> String:
 		var task := FirstTask.new()
 		task.restore(saved)
 		return task.objective()
+	if index == 2:
+		var storm := StormTask.new()
+		storm.restore(GameState.storm_progress)
+		return storm.objective()
 	var recovery := RestorationTask.new()
 	recovery.restore(GameState.restoration_progress)
 	return recovery.objective()
 
-## Avaliação em estrelas, quando o capítulo tem uma (Capítulo 2).
+## Avaliação em estrelas, quando o capítulo tem uma (Capítulos 2 e 3).
 func _chapter_rating(index: int) -> int:
+	if index == 2:
+		var storm := StormTask.new()
+		storm.restore(GameState.storm_progress)
+		return storm.rating() if storm.stage == StormTask.Stage.COMPLETE else 0
 	if index != 1 or GameState.restoration_progress.is_empty():
 		return 0
 	var recovery := RestorationTask.new()
@@ -429,7 +441,7 @@ func _chapter_card(index: int, state: Dictionary) -> PanelContainer:
 	column.add_theme_constant_override("separation", 8)
 	card.add_child(column)
 	var mode := preview_state(state)
-	var preview := ChapterPreview.new().setup(index, mode, _chapter_objective(index) if mode == "progress" else "", _chapter_rating(index) if mode == "done" else 0)
+	var preview := ChapterPreview.new().setup(index, mode, _chapter_objective(index) if mode == "progress" else "", _chapter_rating(index) if mode == "done" else 0, CHAPTERS.size() > 2)
 	preview.name = "Preview"
 	preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	column.add_child(preview)
@@ -444,7 +456,7 @@ func _chapter_card(index: int, state: Dictionary) -> PanelContainer:
 	heading.add_child(_status_tag(status, state))
 	var summary := EcoTheme.label(CHAPTERS[index].summary if state.open else "Conclua o capítulo anterior para liberar.", 16, EcoTheme.BROWN_INK if state.open else EcoTheme.BROWN_MUTED)
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	summary.custom_minimum_size.x = 400
+	summary.custom_minimum_size.x = 300 if CHAPTERS.size() > 2 else 400
 	column.add_child(summary)
 	return card
 
@@ -547,7 +559,7 @@ func _credit_section(parent: VBoxContainer, title: String, lines: Array) -> void
 		parent.add_child(text)
 
 func _story() -> void:
-	_show_overlay("A história", CHAPTERS[0].summary + "\n\n" + CHAPTERS[1].summary, [["Voltar ao menu", _close_overlay, true]])
+	_show_overlay("A história", CHAPTERS[0].summary + "\n\n" + CHAPTERS[1].summary + "\n\n" + CHAPTERS[2].summary, [["Voltar ao menu", _close_overlay, true]])
 
 func _quit() -> void:
 	get_tree().quit()

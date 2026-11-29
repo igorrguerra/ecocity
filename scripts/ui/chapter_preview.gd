@@ -6,11 +6,14 @@ extends Control
 ## liberado. Depois disso nada do mundo é redesenhado: só a textura é exibida.
 
 const MAP_SIZE := Vector2i(420, 190)
+## Tamanho compacto: três cartões lado a lado na janela Capítulos.
+const COMPACT_SIZE := Vector2i(300, 136)
 const BORDER := 8
 ## Recorte do mundo enquadrado em cada capítulo (coordenadas do mundo).
 const FRAMES := {
 	"vila": Rect2(380, 250, 880, 398), # oficina, praça leste, rio com ponte e viveiro
 	"clareira": Rect2(860, 180, 1460, 660), # cisterna, canteiro, oficina fechada e córrego
+	"chuva": Rect2(420, 380, 860, 389), # praça, ecoponto, rio cheio e a ponte (Cap. 3)
 }
 const LOCK_SHADER := """
 shader_type canvas_item;
@@ -36,18 +39,22 @@ var stars := 0
 var map: TextureRect
 var overlay: Control
 var viewport: SubViewport
+var map_size := MAP_SIZE
 
 static func key_for(index: int, done: bool) -> String:
 	if index == 0:
 		return "vila:" + ("concluida" if done else "aberta")
+	if index == 2:
+		return "chuva:" + ("festa" if done else "temporal")
 	return "clareira:" + ("limpa" if done else "poluida")
 
-func setup(index: int, preview_state: String, objective_text: String = "", rating: int = 0) -> ChapterPreview:
+func setup(index: int, preview_state: String, objective_text: String = "", rating: int = 0, compact := false) -> ChapterPreview:
 	chapter = index
 	state = preview_state
 	objective = objective_text
 	stars = rating
-	custom_minimum_size = Vector2(MAP_SIZE) + Vector2.ONE * BORDER * 2
+	map_size = COMPACT_SIZE if compact else MAP_SIZE
+	custom_minimum_size = Vector2(map_size) + Vector2.ONE * BORDER * 2
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return self
 
@@ -57,7 +64,7 @@ func _ready() -> void:
 	map.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	map.stretch_mode = TextureRect.STRETCH_KEEP
 	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	EcoTheme.place(map, Rect2(Vector2.ONE * BORDER, Vector2(MAP_SIZE)))
+	EcoTheme.place(map, Rect2(Vector2.ONE * BORDER, Vector2(map_size)))
 	add_child(map)
 	if state == "locked":
 		if lock_material == null:
@@ -73,7 +80,7 @@ func _ready() -> void:
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.draw.connect(_draw_overlay)
 	add_child(overlay)
-	var key := key_for(chapter, state == "done")
+	var key := key_for(chapter, state == "done") + ("" if map_size == MAP_SIZE else ":compacta")
 	if cache.has(key):
 		map.texture = cache[key]
 	else:
@@ -84,13 +91,18 @@ static func has_renderer() -> bool:
 	return DisplayServer.get_name() != "headless" and not OS.has_feature("dedicated_server") and RenderingServer.get_video_adapter_name() != ""
 
 ## Esboço simplificado do mapa, usado quando não há renderer (nada é renderizado nem lido).
-static func fallback_image(index: int, done: bool) -> Image:
-	var image := Image.create_empty(MAP_SIZE.x, MAP_SIZE.y, false, Image.FORMAT_RGBA8)
-	var w := MAP_SIZE.x
-	var h := MAP_SIZE.y
-	image.fill(Color("91b977") if index == 0 else Color("7da467"))
+static func fallback_image(index: int, done: bool, size: Vector2i = MAP_SIZE) -> Image:
+	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	var w := size.x
+	var h := size.y
+	image.fill(Color("91b977") if index == 0 else Color("6f8a8f") if index == 2 and not done else Color("7da467"))
 	image.fill_rect(Rect2i(0, h / 2 - 12, w, 24), Color("d9c89a"))
-	if index == 0:
+	if index == 2:
+		image.fill_rect(Rect2i(int(w * 0.66) - 8, 0, 56, h), Color("5795ab"))
+		image.fill_rect(Rect2i(int(w * 0.66) - 6, h / 2 - 14, 52, 28), Color("a87e4e"))
+		if done:
+			image.fill_rect(Rect2i(w / 6, h / 4, w / 3, 3), Color("f2c14e"))
+	elif index == 0:
 		image.fill_rect(Rect2i(int(w * 0.66), 0, 40, h), Color("5795ab"))
 		image.fill_rect(Rect2i(int(w * 0.66) - 6, h / 2 - 14, 52, 28), Color("a87e4e"))
 	else:
@@ -101,22 +113,22 @@ static func fallback_image(index: int, done: bool) -> Image:
 func _render(key: String) -> void:
 	render_count += 1
 	if not has_renderer():
-		var sketch := ImageTexture.create_from_image(fallback_image(chapter, state == "done"))
+		var sketch := ImageTexture.create_from_image(fallback_image(chapter, state == "done", map_size))
 		cache[key] = sketch
 		map.texture = sketch
 		return
 	viewport = SubViewport.new()
 	viewport.name = "Render"
-	viewport.size = MAP_SIZE
+	viewport.size = map_size
 	viewport.transparent_bg = false
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
 	add_child(viewport)
-	var frame: Rect2 = FRAMES["vila" if chapter == 0 else "clareira"]
+	var frame: Rect2 = FRAMES[["vila", "clareira", "chuva"][clampi(chapter, 0, 2)]]
 	viewport.add_child(build_world(chapter, state == "done", false))
 	var camera := Camera2D.new()
 	camera.position = frame.get_center()
-	camera.zoom = Vector2.ONE * (float(MAP_SIZE.x) / frame.size.x)
+	camera.zoom = Vector2.ONE * (float(map_size.x) / frame.size.x)
 	viewport.add_child(camera)
 	camera.make_current()
 	map.texture = viewport.get_texture()
@@ -129,7 +141,7 @@ func _render(key: String) -> void:
 	if image != null and not image.is_empty():
 		texture = ImageTexture.create_from_image(image)
 	else:
-		texture = ImageTexture.create_from_image(fallback_image(chapter, state == "done"))
+		texture = ImageTexture.create_from_image(fallback_image(chapter, state == "done", map_size))
 	cache[key] = texture
 	if is_instance_valid(map):
 		map.texture = texture
@@ -144,6 +156,14 @@ static func build_world(index: int, done: bool, with_signs: bool = false) -> Nod
 		world = VillageWorld.new()
 		world.bridge_built = true
 		world.planted = done
+	elif index == 2:
+		# Capítulo 3: a vila na Grande Chuva (rio cheio) ou em festa depois dela.
+		var storm := StormWorld.new()
+		storm.bridge_built = true
+		storm.planted = true
+		storm.flood = 0.0 if done else 1.0
+		storm.agitation = 0.0 if done else 1.0
+		world = storm
 	else:
 		var clearing := RestorationWorld.new()
 		if done:
@@ -175,6 +195,9 @@ static func _draw_scenery(scenery: Node2D, world: VillageWorld, index: int, with
 	if index == 0:
 		props.append({"kind": "player", "position": Vector2(1000, 548), "sort_y": 548.0})
 		props.append({"kind": "lia", "position": Vector2(1040, 556), "sort_y": 556.0})
+	elif index == 2:
+		props.append({"kind": "player", "position": Vector2(560, 530), "sort_y": 530.0})
+		props.append({"kind": "lia", "position": Vector2(600, 524), "sort_y": 524.0})
 	else:
 		props.append({"kind": "lia", "position": Vector2(1010, 420), "sort_y": 420.0})
 	props.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.sort_y < b.sort_y)
@@ -186,10 +209,29 @@ static func _draw_scenery(scenery: Node2D, world: VillageWorld, index: int, with
 				if with_signs:
 					world.draw_prop(scenery, prop)
 			_: world.draw_prop(scenery, prop)
+	if index == 2:
+		_draw_storm_overlay(scenery, (world as StormWorld).flood <= 0.0)
+
+## Capítulo 3: chuva escura sobre a vila ou bandeirinhas, ecoponto e arco-íris depois dela.
+static func _draw_storm_overlay(canvas: Node2D, done: bool) -> void:
+	var frame: Rect2 = FRAMES.chuva
+	if done:
+		StormProps.draw_platform(canvas, StormTask.PLATFORM, ["b1", "b2", "b3", "b4", "b5", "b6"])
+		for pole in [Vector2(452, 470), Vector2(650, 470)]:
+			StormProps.draw_pole(canvas, pole, 60)
+		StormProps.draw_bunting(canvas, Vector2(452, 410), Vector2(650, 410), 16)
+		StormProps.draw_rainbow(canvas, frame.position + Vector2(frame.size.x * 0.55, frame.size.y * 1.05), frame.size.y * 0.95, 0.9)
+		return
+	for id in StormTask.BARRELS:
+		StormProps.draw_barrel(canvas, StormTask.BARRELS[id].position, StormTask.BARRELS[id].oil)
+	canvas.draw_rect(frame.grow(40), Color(0.10, 0.16, 0.30, 0.38))
+	for i in 160:
+		var p := frame.position + Vector2(fposmod(i * 97.0, frame.size.x), fposmod(i * 61.0, frame.size.y))
+		canvas.draw_line(p, p + Vector2(-4, 14), Color(0.82, 0.9, 1.0, 0.55), 1.5)
 
 func _draw_overlay() -> void:
-	var size := Vector2(MAP_SIZE) + Vector2.ONE * BORDER * 2
-	var inner := Rect2(Vector2.ONE * BORDER, Vector2(MAP_SIZE))
+	var size := Vector2(map_size) + Vector2.ONE * BORDER * 2
+	var inner := Rect2(Vector2.ONE * BORDER, Vector2(map_size))
 	var c := overlay
 	if state == "locked":
 		# Vinheta: bordas mais escuras em degraus.

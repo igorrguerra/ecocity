@@ -87,7 +87,7 @@ y4  R  .  .  .  .  R  .  L
 y5  .  C  C  .  C  C  .  L
 ```
 
-Solução de referência: jardim de chuva em (2,3), saco de areia em (4,3) e vala em (6,3). A nascente da esquerda bate na pedra, escorre para a direita e cai no jardim. A da direita bate no saco, escorre por cima das raízes, bate na pedra, desce em (6,2) e a vala a leva ao brejo. Sem sacos não há solução com três valas: as raízes e as pedras fecham as linhas 2, 3 e 4.
+Solução de referência: jardim de chuva em (2,3), saco de areia em (4,3) e vala em (6,3). A nascente da esquerda bate na pedra, escorre para a direita e cai no jardim. A da direita bate no saco, escorre por cima das raízes, bate na pedra, desce em (6,2) e a vala a leva ao brejo. Há outras redes válidas: qualquer combinação que leve as duas enxurradas a um jardim ou ao brejo é aprovada. A de referência usa uma peça de cada tipo e é a que o botão Dica mostra.
 
 ### Desafio 4 · Encosta e raízes (espécies)
 
