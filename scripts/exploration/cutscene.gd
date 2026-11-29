@@ -10,6 +10,7 @@ extends RefCounted
 ##   tint (color, t)            luz do mundo (amanhecer, tempestade, pôr do sol)
 ##   tween (fn, from, to, t)    anima qualquer valor do mundo
 ##   rain (on) / flash (amp) / shake (t, amp) / sfx (freq) / call (fn) / wait (t) / sync
+##   thunder (intensity, distance) som em cache, atraso conforme distância (0 a 1)
 ## "wait": false deixa o passo correndo em paralelo; "sync" espera todos terminarem.
 ## Esc pula: todos os passos restantes aplicam o estado final, sem diálogos.
 const BLOCKING := {"cam": true, "walk": true, "tint": false, "tween": true, "wait": true, "title": true, "shake": false}
@@ -60,6 +61,7 @@ func advance(delta: float) -> void:
 func skip() -> void:
 	if not active:
 		return
+	host.get_node("/root/AudioManager").stop_thunder()
 	if in_dialogue:
 		host._abort_dialogue()
 		in_dialogue = false
@@ -136,6 +138,9 @@ func _begin(step: Dictionary) -> void:
 			if host.has_method("rain_flash"):
 				host.rain_flash(float(step.get("amp", 1.0)))
 			return
+		"thunder":
+			host.get_node("/root/AudioManager").play_thunder(float(step.get("intensity", 1.0)), float(step.get("distance", 0.0)))
+			return
 		"sfx":
 			host._chime(float(step.get("freq", 660)))
 			return
@@ -201,7 +206,7 @@ func _from_u(u: Vector2, zoom: float) -> Vector2:
 	return area.position + u.clamp(Vector2.ZERO, Vector2.ONE) * area.size
 
 ## Passos instantâneos (sem duração).
-const INSTANT := ["face", "rain", "flash", "sfx", "call"]
+const INSTANT := ["face", "rain", "flash", "thunder", "sfx", "call"]
 
 ## Passo que faz o tempo passar com a câmera parada: qualquer passo bloqueante com
 ## duração que não seja "cam" (inclusive tint/shake com "wait": true, diálogo e sync).

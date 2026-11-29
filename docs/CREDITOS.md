@@ -140,3 +140,9 @@ Testes novos em `tests/test_audio.gd`:
 - troca córrego → brejo gradual (no máximo 0,8/s), cruzando as camadas;
 - `flow` 0,5 dividindo as camadas;
 - nenhum gerador ativo longe da água.
+
+### Trovões procedurais
+
+Síntese original do EcoCity, sem gravações ou downloads externos: ruído marrom filtrado (110/340 Hz), rajadas graves, estalo próximo e cauda de 5,4 s com estéreo discreto e limitação suave. Três variações próximas/distantes são preparadas em background e compartilhadas pelas cutscenes e pela chuva aleatória. Amostra: `docs/previews/audio/trovao-perto-longe.wav` (12 s, estéreo, 16 kHz; perto e depois longe).
+
+Validação dos trovões (Godot 4.7.2, somente headless): 14 grupos com `0 falha(s)` e três execuções finais de áudio sem erros. Cache completo das seis versões: 462,90–609,14 ms em background; 100 disparos completos medidos: 0,0079–0,0112 ms por disparo, sem alterar o cache. A amostra de 12 s tem pico próximo de 0,43991 e distante de 0,21048 (escala máxima 1); foi gravada e analisada numericamente, sem reprodução. A suíte geral conserva avisos preexistentes de foco da interface, fora do áudio.

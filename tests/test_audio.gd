@@ -157,6 +157,7 @@ func run() -> void:
 	level.queue_free()
 	await process_frame
 	await test_weather()
+	await test_thunder()
 	await test_nature()
 	if "--rain-sample" in OS.get_cmdline_user_args():
 		write_rain_sample()
@@ -572,3 +573,108 @@ func write_nature_samples() -> void:
 func save_nature_sample(id: String, frames: PackedVector2Array, synth: Script) -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://docs/previews/audio"))
 	check(synth.wav(frames).save_to_wav("res://docs/previews/audio/" + id + ".wav") == OK, "amostra gravada: " + id)
+
+func test_thunder() -> void:
+	var thunder = manager.thunder_audio
+	var deadline := Time.get_ticks_msec() + 10000
+	while thunder.cache.is_empty() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	check(thunder.cache.size() == 3, "três variações de trovão preparadas em background")
+	if thunder.cache.is_empty(): return
+	thunder.set_process(false)
+	thunder.stop_all(0.0)
+	var cached: Array = thunder.cache.duplicate()
+	var peak := 0
+	var energy := 0.0
+	for pair in thunder.cache:
+		for wav in pair:
+			var bytes: PackedByteArray = wav.data
+			for i in range(0, bytes.size(), 2):
+				var sample := absi(bytes.decode_s16(i))
+				peak = maxi(peak, sample)
+				energy += sample * sample
+	check(peak < 28836 and energy > 1000000.0, "cache contém áudio estéreo não silencioso com picos limitados")
+	var gs := root.get_node("GameState")
+	gs.sound_enabled = true
+	manager.set_ambience_volume(0.7)
+	var generated: int = thunder.synthesis_usec
+	var started := Time.get_ticks_usec()
+	for i in 100:
+		thunder.stop_all(0.0)
+		manager.play_thunder()
+		thunder._process(0.0)
+	var elapsed := Time.get_ticks_usec() - started
+	check(thunder.cache == cached and thunder.synthesis_usec == generated, "100 disparos reutilizam cache sem sintetizar")
+	check(thunder.voices[0].bus == "Ambience" and is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index("Ambience")), 0.7), "trovão respeita volume do ambiente")
+	print("TROVÃO: cache background %.2f ms; disparo completo %.4f ms" % [generated / 1000.0, elapsed / 100000.0])
+	thunder.stop_all(0.0)
+	gs.sound_enabled = false
+	manager.play_thunder()
+	check(thunder.pending.is_empty(), "mudo rejeita trovão imediatamente")
+	gs.sound_enabled = true
+	manager.set_ambience_volume(0.0)
+	manager.play_thunder()
+	check(thunder.pending.is_empty(), "volume zero rejeita trovão")
+	manager.set_ambience_volume(0.7)
+	manager.play_thunder(0.7, 1.0)
+	var before: int = thunder.events
+	thunder._process(0.59)
+	check(thunder.events == before, "trovão longe aguarda propagação")
+	thunder._process(0.02)
+	check(thunder.events == before + 1 and thunder.voices[0].stream == cached[(thunder.next_variant + 2) % 3][1], "trovão distante usa versão grave sem crack")
+	thunder.stop_all(0.0)
+	manager.set_weather("storm", 0.8, 0.0, 3600.0, -4.0, true)
+	thunder.stop_all(0.0)
+	manager.rain_player.thunder_left = 0
+	manager.rain_player._process(0.01)
+	check(thunder.pending.size() == 1, "chuva aleatória solicita o mesmo cache")
+	manager.set_weather("clear", 0.0, 0.0)
+	thunder.stop_all(0.0)
+	var scene = load("res://scenes/restoration.tscn").instantiate()
+	scene.persist_progress = false
+	root.add_child(scene)
+	scene.set_process(false)
+	scene.cutscene.skip()
+	var steps: Array = scene._storm_scene()
+	var thunder_count := 0
+	var flash_index := -1
+	var thunder_index := -1
+	for i in steps.size():
+		if steps[i].do == "flash": flash_index = i
+		if steps[i].do == "thunder":
+			thunder_count += 1
+			thunder_index = i
+	check(thunder_count == 1 and thunder_index == flash_index + 2, "temporal tem um trovão junto ao flash e shake")
+	scene.cutscene.start(scene, [steps[flash_index], steps[thunder_index], {"do": "wait", "t": 10.0}])
+	before = thunder.events
+	thunder._process(0.29)
+	check(thunder.events == before, "flash antecede trovão em 0,3 s")
+	thunder._process(0.02)
+	check(thunder.events == before + 1, "passo thunder dispara exatamente uma vez")
+	scene.cutscene.skip()
+	check(thunder.voices[0].playing and thunder.pending.is_empty(), "Esc começa fade suave e cancela pendências")
+	await create_timer(0.25).timeout
+	check(not thunder.voices[0].playing and not thunder.voices[1].playing, "Esc encerra trovão após fade")
+	scene.cutscene.start(scene, [steps[thunder_index], {"do": "wait", "t": 10.0}])
+	scene.cutscene.skip()
+	before = thunder.events
+	thunder._process(1.0)
+	check(thunder.events == before, "Esc durante atraso impede trovão tardio")
+	scene.queue_free()
+	thunder.set_process(true)
+	if "--thunder-sample" in OS.get_cmdline_user_args():
+		var data := PackedByteArray()
+		data.resize(16000 * 12 * 4)
+		for part in 2:
+			var source: PackedByteArray = cached[part][part].data
+			var offset := (3200 if part == 0 else 105600) * 4
+			var gain := 0.5 if part == 0 else 0.24
+			for i in range(0, source.size(), 2):
+				data.encode_s16(offset + i, int(source.decode_s16(i) * gain))
+		var sample := AudioStreamWAV.new()
+		sample.format = AudioStreamWAV.FORMAT_16_BITS
+		sample.mix_rate = 16000
+		sample.stereo = true
+		sample.data = data
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://docs/previews/audio"))
+		check(sample.save_to_wav("res://docs/previews/audio/trovao-perto-longe.wav") == OK, "amostra de trovões gravada sem reproduzir")
