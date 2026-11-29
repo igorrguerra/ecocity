@@ -1232,6 +1232,9 @@ static func draw_drain_pipe(canvas: CanvasItem, point: Vector2, closed: bool) ->
 		var root: Vector2 = p + blade[0]
 		canvas.draw_line(root, root + Vector2(blade[1], -5), Color("3f6b3f"), 1.0)
 		canvas.draw_line(root + Vector2(1, 0), root + Vector2(blade[1] + 2, -4), Color("6d9659"), 1.0)
+	# Capim alto no pé do monte, emendando com o gramado.
+	for tuft in [Vector2(-67, 5), Vector2(-50, 5), Vector2(-37, 6)]:
+		draw_grass_tuft(canvas, p + tuft)
 	# Caixa de inspeção do registro, construída sobre o cano.
 	return _draw_valve_box(canvas, p, closed)
 
@@ -1294,9 +1297,9 @@ static func _draw_pipe_sign(canvas: CanvasItem, p: Vector2, closed: bool) -> voi
 	var tag_text := "FECHADO"
 	var tag_w := roundf(EcoTheme.DISPLAY.get_string_size(tag_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) + 7
 	var nail := Vector2(post.position.x - 1, board.end.y + 2)
-	var tag := Rect2(Vector2(nail.x - tag_w + 4, nail.y + 3), Vector2(tag_w, 9))
-	canvas.draw_line(nail, tag.position + Vector2(tag_w * 0.3, 0), Color("4a2e1b"), 1.0)
-	canvas.draw_line(nail, tag.position + Vector2(tag_w * 0.75, 0), Color("4a2e1b"), 1.0)
+	var tag := Rect2(Vector2(nail.x - tag_w - 1, nail.y + 3), Vector2(tag_w, 9))
+	canvas.draw_line(nail, tag.position + Vector2(tag_w * 0.45, 0), Color("4a2e1b"), 1.0)
+	canvas.draw_line(nail, tag.position + Vector2(tag_w * 0.9, 0), Color("4a2e1b"), 1.0)
 	canvas.draw_rect(Rect2(nail + Vector2(-1, -1), Vector2(2, 2)), BRASS[1])
 	canvas.draw_rect(tag.grow(1), ol)
 	canvas.draw_rect(tag, Color("d7efcf"))

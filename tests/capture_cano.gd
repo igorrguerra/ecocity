@@ -53,7 +53,7 @@ func run() -> void:
 	scene._update_hud()
 	scene.toast_time = 0
 	var pipe: Vector2 = RestorationWorld.SUSPECT_POINTS.cano
-	scene.player_position = pipe + Vector2(-40, 46)
+	scene.player_position = pipe + Vector2(-90, 120)
 	scene.facing = Vector2.UP
 	await shot("aberto-1", 1.4)
 	await shot("aberto-2", 0.13)
@@ -64,7 +64,7 @@ func run() -> void:
 	await shot("girando", 0.9)
 	await create_timer(2.0).timeout
 	scene.toast_time = 0
-	scene.player_position = pipe + Vector2(-40, 46)
+	scene.player_position = pipe + Vector2(-90, 120)
 	await shot("fechado", 1.0)
 	await shot("fechado-2", 0.13)
 	scene.queue_free()
