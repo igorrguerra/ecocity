@@ -1,6 +1,7 @@
 extends AudioStreamPlayer
 ## Síntese original contínua: ruído colorido, quatro vozes de gotas e trovão opcional.
 ## Nenhum asset externo; buffer de um segundo, sem geração quando parado.
+signal thunder_requested(intensity: float, distance: float)
 const RATE := 16000.0
 const VOICES := 4
 var rng := RandomNumberGenerator.new()
@@ -18,7 +19,6 @@ var voice := 0
 var intensity := 1.0
 var thunder_enabled := false
 var thunder_left := 0
-var thunder_age := 10.0
 var generated_frames := 0
 var peak_buffer_frames := 0
 var synthesis_usec := 0
@@ -48,6 +48,11 @@ func stop_rain() -> void:
 	set_process(false)
 
 func _process(_delta: float) -> void:
+	if thunder_enabled:
+		thunder_left -= int(_delta * RATE)
+		if thunder_left <= 0:
+			thunder_left = int(RATE * rng.randf_range(35.0, 95.0))
+			thunder_requested.emit(intensity, rng.randf_range(0.45, 1.0))
 	_fill_buffer()
 
 func _fill_buffer(playback = null) -> void:
@@ -96,15 +101,6 @@ func render_frames(count: int) -> PackedVector2Array:
 				splash = sin(TAU * drop_frequency[j] * drop_age[j] * (1.0 - phase * 0.25)) * envelope
 			sample += Vector2(1.0 - drop_pan[j], 1.0 + drop_pan[j]) * splash
 			drop_age[j] += 1.0 / RATE
-		if thunder_enabled:
-			thunder_left -= 1
-			if thunder_left <= 0:
-				thunder_age = 0.0
-				thunder_left = int(RATE * rng.randf_range(35.0, 95.0))
-			if thunder_age < 6.0:
-				var envelope := pow(sin(PI * thunder_age / 6.0), 2.0)
-				sample += Vector2.ONE * (brown.x + brown.y) * envelope * 0.7
-				thunder_age += 1.0 / RATE
 		if attack_remaining > 0:
 			sample *= 1.0 - float(attack_remaining) / (RATE * 0.04)
 			attack_remaining -= 1
