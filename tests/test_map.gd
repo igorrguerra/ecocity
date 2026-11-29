@@ -51,12 +51,14 @@ func check_layout(scene, stage: String) -> void:
 	check(icons_ok and not layout.icons.is_empty(), "%s: todo ponto do mapa tem ícone pixel-art próprio" % stage)
 	var targets: Array = scene.objective_targets()
 	var highlighted: Array = layout.icons.filter(func(icon: Dictionary) -> bool: return icon.objective)
-	var same := true
+	var same := highlighted.size() == targets.size()
 	for target in targets:
-		var found: Array = layout.icons.filter(func(icon: Dictionary) -> bool: return icon.id == target.id)
-		if target.id != "lia" and (found.is_empty() or not found[0].objective or found[0].icon != target.icon):
+		var found: Array = highlighted.filter(func(icon: Dictionary) -> bool: return icon.id == target.id and icon.icon == target.icon)
+		if found.size() != 1:
 			same = false
-	check(same and highlighted.size() <= targets.size(), "%s: objetivo atual destacado com o mesmo ícone da seta" % stage)
+			print("    objetivo sem destaque: ", target.id, " (", target.icon, ")")
+	var ids: Array = targets.map(func(target: Dictionary) -> String: return str(target.id))
+	check(same and layout.lia_objective == ids.has("lia"), "%s: destaque = alvos da seta %s, com o mesmo ícone" % [stage, ids])
 	var overlap := false
 	var inside := true
 	for i in layout.labels.size():
@@ -86,6 +88,7 @@ func village_map() -> void:
 	font_checks(scene)
 	check(is_equal_approx(scene.marker_zoom(), scene.camera.zoom.x), "rótulos do mundo usam o zoom atual da câmera")
 	check_layout(scene, "vila/início")
+	check(scene.map_layout().lia_objective, "vila/início: a Lia é o objetivo destacado no mapa")
 	task.meet_lia()
 	check_layout(scene, "vila/tábuas")
 	for id in FirstTask.PACKS:
@@ -94,7 +97,15 @@ func village_map() -> void:
 	task.inspect("bank")
 	task.inspect("support")
 	check_layout(scene, "vila/oficina")
+	scene.enter_workshop(true)
+	check_layout(scene, "vila/bancada (dentro)")
+	var bench: Array = scene.map_layout().icons.filter(func(icon: Dictionary) -> bool: return icon.objective)
+	check(bench.size() == 1 and bench[0].id == "workbench" and bench[0].center == scene.map_layout().player, "dentro da oficina: bancada destacada no portão, junto ao jogador")
 	task.repair_tools()
+	check_layout(scene, "vila/saída da oficina")
+	var exit_icons: Array = scene.map_layout().icons.filter(func(icon: Dictionary) -> bool: return icon.objective)
+	check(exit_icons.size() == 1 and exit_icons[0].id == "workshop_exit" and exit_icons[0].icon == "exit", "reparado dentro: saída da oficina destacada com a porta")
+	scene.exit_workshop(true)
 	check_layout(scene, "vila/passagem")
 	task.apply_route([0, 1])
 	check_layout(scene, "vila/viveiro")
@@ -106,12 +117,25 @@ func village_map() -> void:
 	check(scene.modal_kind == "map" and drawing != null and drawing.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "mapa abre com desenho em filtro nearest")
 	check(drawing != null and drawing.get_child_count() == 1 and drawing.get_child(0) is Timer, "mapa redesenha para o pulso do objetivo")
 	scene._close_modal()
-	# Texto flutuante de coleta: posição inteira e subida em pixels inteiros.
+	# Texto flutuante de coleta: redesenha a cada quadro e cai no pixel inteiro da TELA,
+	# mesmo com zoom 1,5 e câmera em posição fracionária.
+	scene.camera.zoom = Vector2.ONE * 1.5
 	scene._pickup_effect(Vector2(400.4, 300.6), "+1 tábua", Color.WHITE)
 	var effect: Node2D = scene.get_child(scene.get_child_count() - 1)
-	await process_frame
-	await process_frame
-	check(effect.position == effect.position.round(), "texto flutuante sobe em pixels inteiros (%s)" % effect.position)
+	var draws := [0]
+	effect.draw.connect(func() -> void: draws[0] += 1)
+	var aligned := true
+	for i in 6:
+		scene.camera.position += Vector2(0.37, 0.21)
+		await process_frame
+		var screen: Vector2 = effect.get_global_transform_with_canvas().origin + scene.world_text_spot(effect, Vector2(-110, 0))
+		if not screen.is_equal_approx(screen.round()):
+			aligned = false
+			print("    fora do pixel: ", screen)
+	check(draws[0] >= 4, "texto flutuante redesenha enquanto sobe (%d desenhos)" % draws[0])
+	check(aligned, "texto flutuante cai em pixel inteiro da tela a cada quadro")
+	var origin: Vector2 = effect.get_global_transform_with_canvas().origin + Vector2(-110, 0) * 1.5
+	check(not origin.is_equal_approx(origin.round()), "caso de teste realmente parte de meio pixel (%s)" % origin)
 	scene.queue_free()
 	await process_frame
 
@@ -122,6 +146,7 @@ func restoration_map() -> void:
 	await process_frame
 	var recovery: RestorationTask = scene.recovery
 	check_layout(scene, "clareira/briefing")
+	check(scene.map_layout().lia_objective, "clareira/briefing: a Lia é o objetivo destacado no mapa")
 	for i in 10: scene._process(0.1)
 	scene.cutscene.skip()
 	await process_frame

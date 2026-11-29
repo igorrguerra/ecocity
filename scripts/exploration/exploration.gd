@@ -1448,11 +1448,18 @@ static func marker_font_size(zoom: float, world_size: int = 16) -> int:
 ## Texto do mundo (centrado em `width`) rasterizado no tamanho de tela, como _draw_marker_label.
 func draw_world_text(canvas: CanvasItem, at: Vector2, text: String, world_size: int, color: Color, width: float) -> void:
 	var zoom := marker_zoom()
-	var canvas_origin := canvas.get_global_transform_with_canvas().origin if canvas.is_inside_tree() else Vector2.ZERO
-	var spot := (canvas_origin + at * zoom).round() - canvas_origin
+	var spot := world_text_spot(canvas, at)
 	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / zoom)
 	canvas.draw_string(EcoTheme.DISPLAY, spot, text, HORIZONTAL_ALIGNMENT_CENTER, roundf(width * zoom), marker_font_size(zoom, world_size), color)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+## Ponto `at` (local de `canvas`) levado ao pixel inteiro da tela, nas coordenadas já
+## escaladas por 1/zoom do desenho. Só vale para o quadro atual: quem se move ou depende
+## da câmera precisa redesenhar a cada quadro (ver _pickup_effect).
+func world_text_spot(canvas: CanvasItem, at: Vector2) -> Vector2:
+	var zoom := marker_zoom()
+	var canvas_origin := canvas.get_global_transform_with_canvas().origin if canvas.is_inside_tree() else Vector2.ZERO
+	return (canvas_origin + at * zoom).round() - canvas_origin
 
 ## Deslocamento que tira `area` de cima das placas do mapa (zero se já estiver livre).
 func _clear_of_signs(area: Rect2, alternatives: Array) -> Vector2:
@@ -1594,9 +1601,12 @@ func _pickup_effect(point: Vector2, text: String, color: Color) -> void:
 		draw_world_text(effect, Vector2(-110, 0), text, 15, color, 220))
 	add_child(effect)
 	var tween := effect.create_tween().set_parallel(true)
-	# Sobe em passos de pixel inteiro (o texto não "nada" entre pixels).
+	# Redesenha a cada passo: o encaixe no pixel da TELA (draw_world_text) depende da
+	# posição e da câmera do quadro, que mudam enquanto o texto sobe.
 	var start_y := effect.position.y
-	tween.tween_method(func(y: float) -> void: effect.position.y = roundf(y), start_y, start_y - 28, 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.tween_method(func(y: float) -> void:
+		effect.position.y = y
+		effect.queue_redraw(), start_y, start_y - 28, 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tween.tween_property(effect, "modulate:a", 0.0, 0.35).set_delay(0.5)
 	tween.chain().tween_callback(effect.queue_free)
 
@@ -1700,17 +1710,29 @@ func _map_locations() -> Array:
 func map_layout() -> Dictionary:
 	var frame := map_frame()
 	var bounds := Rect2(Vector2(4, 4), MAP_SIZE - Vector2(8, 8))
-	var objective_ids: Array = objective_targets().map(func(target: Dictionary) -> String: return str(target.id))
+	# Destaque = exatamente os alvos efetivos da seta (objective_targets), com o mesmo
+	# ícone: Lia, portão/bancada/saída da oficina e alvos da Clareira inclusive.
+	var targets: Array = objective_targets()
+	var objective_ids: Array = targets.map(func(target: Dictionary) -> String: return str(target.id))
 	var half := HudIcons.SIZE * 0.5
 	var icons: Array = []
 	var blockers: Array = []
 	for candidate in _interaction_candidates():
 		var id: String = candidate.id
-		if id.begins_with("sign:") or id == "lia":
+		if id.begins_with("sign:") or id == "lia" or objective_ids.has(id):
 			continue
 		var center := _map_point(frame, candidate.position)
 		var rect := Rect2(center - Vector2.ONE * half, Vector2.ONE * HudIcons.SIZE)
-		icons.append({"id": id, "icon": map_icon(id), "center": center, "rect": rect, "objective": objective_ids.has(id), "name": _map_name(id)})
+		icons.append({"id": id, "icon": map_icon(id), "center": center, "rect": rect, "objective": false, "name": _map_name(id)})
+		blockers.append(rect)
+	var lia_objective := objective_ids.has("lia")
+	for target in targets:
+		var id: String = target.id
+		# Alvos do interior da oficina ficam fora do mapa: aparecem no portão, onde está o jogador.
+		var where: Vector2 = lia_position if id == "lia" else (WORKSHOP_DOOR if inside_workshop else target.position)
+		var center := _map_point(frame, where)
+		var rect := Rect2(center - Vector2.ONE * half, Vector2.ONE * HudIcons.SIZE)
+		icons.append({"id": id, "icon": str(target.icon), "center": center, "rect": rect, "objective": true, "name": "" if id == "lia" else _map_name(id)})
 		blockers.append(rect)
 	var lia_center := _map_point(frame, lia_position)
 	var player_center := _map_point(frame, WORKSHOP_DOOR if inside_workshop else player_position)
@@ -1723,7 +1745,7 @@ func map_layout() -> Dictionary:
 	for icon in ordered:
 		if not str(icon.name).is_empty():
 			_place_map_label(labels, blockers, bounds, icon.name, icon.center, half, false)
-	return {"frame": frame, "icons": icons, "labels": labels, "lia": lia_center, "player": player_center}
+	return {"frame": frame, "icons": icons, "labels": labels, "lia": lia_center, "lia_objective": lia_objective, "player": player_center}
 
 static func _map_label_size(text: String) -> Vector2:
 	return Vector2(ceilf(EcoTheme.DISPLAY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, MAP_LABEL_SIZE).x) + 10, MAP_LABEL_HEIGHT)
@@ -1791,7 +1813,8 @@ func _draw_map(drawing: Control) -> void:
 	for icon in layout.icons:
 		if not icon.objective:
 			HudIcons.draw_outlined(drawing, icon.icon, icon.center)
-	HudIcons.draw_outlined(drawing, "lia", layout.lia)
+	if not layout.lia_objective:
+		HudIcons.draw_outlined(drawing, "lia", layout.lia)
 	for label in layout.labels:
 		_draw_map_tag(drawing, label.text, label.rect, label.place)
 	for icon in layout.icons:
@@ -1855,7 +1878,7 @@ func _map_name(id: String) -> String:
 		return "Muda " + str(int(id.get_slice(":", 1)) + 1)
 	if id == "workshop_door":
 		return "Ferramentas" if task.stage == FirstTask.Stage.REPAIR else ""
-	return {"board": "Passagem", "plant": "Canteiro", "bank": "Cabeceira", "support": "Apoio"}.get(id, "")
+	return {"board": "Passagem", "plant": "Canteiro", "bank": "Cabeceira", "support": "Apoio", "workbench": "Bancada", "workshop_exit": "Saída da oficina"}.get(id, "")
 
 # --- Cinema: cutscenes, título, chuva e luz do mundo ---------------------------------
 func _build_cinema() -> void:
