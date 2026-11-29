@@ -716,7 +716,7 @@ func _finish() -> void:
 	var stars := recovery.rating()
 	var star_line := "★".repeat(stars) + "☆".repeat(3 - stars)
 	var notes := "Tiras extras: %s\nRegistros errados: %d\nTestes da rede: %d" % ["nenhuma" if recovery.strip_refills == 0 else str(recovery.strip_refills * RestorationTask.REFILL_STRIPS), recovery.wrong_accusations, recovery.design_tests]
-	_show_modal("Águas Turvas  " + star_line, "Fonte da poluição encontrada e contida\n6 depósitos de resíduos separados\n4 canteiros irrigados sem cortar raízes\n\n" + notes + "\n\n3 estrelas: sem tiras extras, sem registro errado e até 3 testes da rede.\n\n" + _health_line(), [["Explorar a clareira", _close_modal], ["Voltar à vila", _return_to_village], ["Menu", _menu]], "complete")
+	_show_modal("Águas Turvas  " + star_line, "Fonte da poluição encontrada e contida\n6 depósitos de resíduos separados\n4 canteiros irrigados sem cortar raízes\n\n" + notes + "\n\n3 estrelas: sem tiras extras, sem registro errado e até 3 testes da rede.\n\n" + _health_line() + "\n\nUm temporal se aproxima de VerdeVale...", [["Seguir para o Capítulo 3", _next_chapter_three], ["Explorar a clareira", _close_modal], ["Voltar à vila", _return_to_village], ["Menu", _menu]], "complete")
 
 func _return_to_village() -> void:
 	GameState.enter_chapter(1, true)
@@ -825,3 +825,7 @@ func _map_name(id: String) -> String:
 func _garden_label(index: int) -> String:
 	if not recovery.sown.has(index): return "Plantar no canteiro %d" % (index + 1)
 	return "Regar canteiro %d" % (index + 1)
+
+## Convite final do Cap. 2: a Grande Chuva (Capítulo 3, encerramento).
+func _next_chapter_three() -> void:
+	GameState.enter_chapter(3)

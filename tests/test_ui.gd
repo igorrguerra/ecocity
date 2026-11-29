@@ -83,7 +83,7 @@ func run() -> void:
 	menu._chapters()
 	await process_frame
 	var cards: HBoxContainer = menu.overlay.get_meta("cards")
-	check(cards.get_child_count() == 2, "capítulos mostram dois cartões")
+	check(cards.get_child_count() == 3, "capítulos mostram três cartões")
 	check(find_button(cards.get_child(1)) == null and find_button(cards.get_child(0)) == null, "should not show launch buttons on chapter cards before chapter 1 completion")
 	menu._close_overlay()
 	menu.queue_free()
@@ -343,23 +343,24 @@ func chapter_preview_checks() -> void:
 	menu._chapters()
 	await process_frame
 	var list := previews(menu)
-	check(list.size() == 2 and list[0] is ChapterPreview and list[1] is ChapterPreview, "cada cartão tem uma prévia do mapa")
+	check(list.size() == 3 and list[0] is ChapterPreview and list[1] is ChapterPreview and list[2] is ChapterPreview, "cada cartão (três capítulos) tem uma prévia do mapa")
+	check(list[2].state == "locked", "Capítulo 3 bloqueado até concluir o 2")
 	check(list[0].state == "progress" and list[0].objective != "", "Capítulo 1 em andamento mostra o objetivo atual")
 	check(list[1].state == "locked" and list[1].map.material != null, "Capítulo 2 bloqueado usa a miniatura dessaturada")
-	check(list[0].custom_minimum_size == Vector2(ChapterPreview.MAP_SIZE) + Vector2.ONE * ChapterPreview.BORDER * 2 and list[0].map.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "prévia mantém proporção e filtro nítido")
+	check(list[0].custom_minimum_size == Vector2(ChapterPreview.COMPACT_SIZE) + Vector2.ONE * ChapterPreview.BORDER * 2 and list[0].map.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "prévia mantém proporção e filtro nítido")
 	await settle_previews()
-	check(ChapterPreview.render_count == 2 and ChapterPreview.cache.has("vila:aberta") and ChapterPreview.cache.has("clareira:poluida"), "cada prévia renderiza o mundo uma vez e vai para o cache")
+	check(ChapterPreview.render_count == 3 and ChapterPreview.cache.has("vila:aberta:compacta") and ChapterPreview.cache.has("clareira:poluida:compacta") and ChapterPreview.cache.has("chuva:temporal:compacta"), "cada prévia renderiza o mundo uma vez e vai para o cache")
 	check(menu.overlay.find_children("*", "SubViewport", true, false).is_empty() and menu.overlay.find_children("*", "VillageWorld", true, false).is_empty(), "depois do cache não sobra mundo nem viewport na janela")
 	check(list[0].map.texture is ImageTexture and list[1].map.texture is ImageTexture, "prévias exibem a textura cacheada")
-	check(not ChapterPreview.has_renderer() and list[1].map.texture.get_image().get_pixel(ChapterPreview.MAP_SIZE.x - 30, 10).is_equal_approx(Color("6c6447")), "sem renderer (headless) usa o esboço, sem SubViewport nem leitura de GPU")
+	check(not ChapterPreview.has_renderer() and list[1].map.texture.get_image().get_pixel(ChapterPreview.COMPACT_SIZE.x - 30, 10).is_equal_approx(Color("6c6447")), "sem renderer (headless) usa o esboço, sem SubViewport nem leitura de GPU")
 	for i in 5:
 		await process_frame
-	check(ChapterPreview.render_count == 2, "nenhum redesenho do mundo por quadro")
+	check(ChapterPreview.render_count == 3, "nenhum redesenho do mundo por quadro")
 	menu._close_overlay()
 	await create_timer(0.3).timeout
 	menu._chapters()
 	await process_frame
-	check(is_instance_valid(menu.overlay) and ChapterPreview.render_count == 2, "reabrir Capítulos reutiliza o cache")
+	check(is_instance_valid(menu.overlay) and ChapterPreview.render_count == 3, "reabrir Capítulos reutiliza o cache")
 	menu._input(key(KEY_ESCAPE))
 	check(not is_instance_valid(menu.overlay), "Esc fecha a janela Capítulos")
 	await create_timer(0.3).timeout
@@ -376,9 +377,9 @@ func chapter_preview_checks() -> void:
 	menu._chapters()
 	await process_frame
 	list = previews(menu)
-	check(list[0].state == "done" and list[1].state == "done", "ambos concluídos mostram o selo")
+	check(list[0].state == "done" and list[1].state == "done" and list[2].state == "new", "ambos concluídos mostram o selo e liberam o Capítulo 3")
 	await settle_previews()
-	check(ChapterPreview.cache.has("vila:concluida") and ChapterPreview.cache.has("clareira:limpa") and ChapterPreview.render_count == 4, "estado concluído usa o mapa recuperado (vila plantada, córrego limpo)")
+	check(ChapterPreview.cache.has("vila:concluida:compacta") and ChapterPreview.cache.has("clareira:limpa:compacta") and ChapterPreview.render_count == 5, "estado concluído usa o mapa recuperado (vila plantada, córrego limpo)")
 	menu._close_overlay()
 	menu.queue_free()
 	await process_frame
