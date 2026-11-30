@@ -227,12 +227,39 @@ func _foam(canvas: CanvasItem, edge: Vector2, row: int, side: int) -> void:
 		canvas.draw_rect(Rect2(edge.x + side * (-lap - 3.0), edge.y + 3, 3, 1), Color(FOAM, 0.6))
 
 # --- Raízes da mata da margem ----------------------------------------------------------
-## Raízes expostas: saem da base de cada árvore, grossas e afinando, com curvas,
-## contorno e luz, entram no barranco junto à água e seguram torrões e pedras.
+## Quase todas sob a terra: só as raízes de apoio curtas na base dos troncos e um
+## emaranhado baixo e fino na face do barranco junto à água, nas cores da terra.
+## No trecho com mata o barranco fica firme e verde por cima; no trecho sem mata
+## (BARE_BANK_Y), terra exposta. Desenhado uma vez (camada estática).
+var root_strokes: Array = []
+
+func build_root_strokes() -> Array:
+	var strokes: Array = []
+	for i in BANK_TREES.size():
+		strokes.append_array(StormProps.base_root_strokes(BANK_TREES[i], i))
+	var k := 0
+	var y := SURGE_Y.x + 6.0
+	while y < SURGE_Y.y - 4.0:
+		strokes.append_array(StormProps.bank_root_strokes(_bank_edge(y), y, k))
+		y += 18.0
+		k += 1
+	return strokes
+
 func _draw_roots() -> void:
 	roots_draws += 1
-	for i in BANK_TREES.size():
-		StormProps.draw_bank_roots(roots_layer, BANK_TREES[i], _bank_edge(BANK_TREES[i].y), i)
+	root_strokes = build_root_strokes()
+	var k := 0
+	var y := SURGE_Y.x
+	while y < SURGE_Y.y:
+		StormProps.draw_firm_bank(roots_layer, _bank_edge(y), y, k)
+		y += 12.0
+		k += 1
+	y = BARE_BANK_Y.x
+	while y < BARE_BANK_Y.y:
+		StormProps.draw_bare_bank(roots_layer, _bank_edge(y), y, k)
+		y += 8.0
+		k += 1
+	StormProps.draw_root_strokes(roots_layer, root_strokes)
 
 ## x da borda do rio (leito) na altura y.
 func _bank_edge(y: float) -> float:

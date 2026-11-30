@@ -195,47 +195,97 @@ static func draw_plank(canvas: CanvasItem, rect: Rect2, loose: bool) -> void:
 	for i in 3:
 		canvas.draw_line(rect.position + Vector2(8 + i * rect.size.x / 3.0, 7), rect.position + Vector2(20 + i * rect.size.x / 3.0, 9), WOOD_DARK, 1)
 
-## Raízes expostas de uma árvore da margem segurando o barranco: saem da base do
-## tronco, grossas e afinando, com curvas naturais, contorno escuro e luz no alto,
-## e entram na terra junto à água (bank_x), presas a torrões e pedras.
-static func draw_bank_roots(canvas: CanvasItem, base: Vector2, bank_x: float, seed: int) -> void:
-	var bark := Color("6b4a2c")
-	var bark_light := Color("9a7048")
-	var outline := Color("2f1d12")
-	# Barranco de terra exposta entre a árvore e a água, com sombra (oclusão) na base.
-	var reach := maxf(bank_x - base.x, 24.0)
-	var bank := PackedVector2Array([base + Vector2(6, -4), Vector2(bank_x + 2, base.y - 10), Vector2(bank_x + 4, base.y + 16), base + Vector2(4, 12)])
-	canvas.draw_colored_polygon(bank, Color(0.36, 0.25, 0.15, 0.55))
-	for k in 5:
-		var angle := -0.55 + k * 0.32 + float((seed * 7 + k * 3) % 5) * 0.03
-		var length := reach * (0.75 + 0.07 * ((seed + k) % 4))
-		var start := base + Vector2(2 + k * 2 - 4, 2 - absi(k - 2))
-		var end := start + Vector2(cos(angle), sin(angle) * 0.55) * length
-		end.x = minf(end.x, bank_x + 3)
-		var bend := Vector2(0, (6.0 if k % 2 == 0 else -5.0) + (seed % 3))
-		var points: Array = []
-		for s in 7:
-			var t := s / 6.0
-			var p := start.lerp(end, t) + bend * sin(t * PI)
-			points.append(p.round())
-		# Contorno grosso na base e afinando até a ponta.
-		for s in 6:
-			var w := 5.0 - s * 0.7
-			canvas.draw_line(points[s], points[s + 1], outline, w + 2.0)
-		for s in 6:
-			var w := 5.0 - s * 0.7
-			canvas.draw_line(points[s], points[s + 1], bark, w)
-			if s < 4:
-				canvas.draw_line(points[s] + Vector2(0, -1), points[s + 1] + Vector2(0, -1), bark_light, 1)
-		# Ponta entrando na terra: torrão preso e, às vezes, uma pedra.
-		var tip: Vector2 = points[6]
-		canvas.draw_rect(Rect2(tip + Vector2(-3, -2), Vector2(6, 5)), outline)
-		canvas.draw_rect(Rect2(tip + Vector2(-2, -1), Vector2(4, 3)), Color("7d5a37"))
-		if (seed + k) % 2 == 0:
-			canvas.draw_rect(Rect2(tip + Vector2(1, 1), Vector2(4, 3)), Color("8d877c"))
-			canvas.draw_rect(Rect2(tip + Vector2(1, 1), Vector2(2, 1)), Color("b8b2a5"))
-	# Duas raízes curtas para trás, para a árvore não parecer "pendurada".
-	for k in 2:
-		var back := base + Vector2(-8 - k * 4, 4 + k * 3)
-		canvas.draw_line(base + Vector2(-2, 2), back, outline, 4)
-		canvas.draw_line(base + Vector2(-2, 2), back, bark, 2)
+# --- Raízes da mata da margem (Cap. 3) ------------------------------------------------
+## As raízes ficam quase todas sob a terra. Só aparecem:
+## (a) na base dos troncos: raízes de apoio curtas, grossas e arredondadas, que
+##     afundam na grama em 8–14 px, com musgo e capim por cima;
+## (b) na face do barranco junto à água: um emaranhado baixo de raízes finas e
+##     curvas, nas cores da terra do barranco, entre terra, pedrinhas, musgo e capim.
+## Cada traço é {points, width, kind ("base"/"bank")}; os testes conferem a geometria.
+const ROOT_BARK := Color("7a5b3e")
+const ROOT_BARK_LIGHT := Color("9c7a55")
+const ROOT_EARTH := Color("7d6a55")
+const ROOT_EARTH_LIGHT := Color("a08a6c")
+const ROOT_EDGE := Color(0.24, 0.17, 0.11, 0.55)
+const MOSS := Color("6f8f3e")
+const MOSS_LIGHT := Color("9cb85a")
+## Comprimento máximo: base 14 px, barranco 10 px.
+const BASE_ROOT_MAX := 14.0
+const BANK_ROOT_MAX := 10.0
+
+## Raízes de apoio na base de um tronco (ao pé da árvore em `base`).
+static func base_root_strokes(base: Vector2, seed: int) -> Array:
+	var strokes: Array = []
+	var dirs := [Vector2(-1, 0.35), Vector2(1, 0.4), Vector2(-0.45, 0.9), Vector2(0.55, 0.85)]
+	for k in dirs.size():
+		var dir: Vector2 = (dirs[k] as Vector2).normalized()
+		var length := 8.0 + float((seed * 5 + k * 3) % 7)
+		var start := base + Vector2(dir.x * 4.0, -1.0)
+		var bow := Vector2(-dir.y, dir.x) * (1.5 if (seed + k) % 2 == 0 else -1.5)
+		var points := PackedVector2Array()
+		for s in 4:
+			var t := s / 3.0
+			points.append((start + dir * length * t + bow * sin(t * PI)).round())
+		strokes.append({"points": points, "width": 4.0, "kind": "base"})
+	return strokes
+
+## Emaranhado de raízes finas na face do barranco, em torno de (bank_x, y).
+static func bank_root_strokes(bank_x: float, y: float, seed: int) -> Array:
+	var strokes: Array = []
+	for k in 3:
+		var n := (seed * 7 + k * 13) % 11
+		var start := Vector2(bank_x - 12.0 + float(n % 6), y + float(k * 3) - 3.0)
+		var length := 6.0 + float(n % 4)
+		var angle := 0.15 + float(n % 5) * 0.12 * (1.0 if k % 2 == 0 else -1.0)
+		var dir := Vector2(cos(angle), sin(angle))
+		var points := PackedVector2Array()
+		for s in 4:
+			var t := s / 3.0
+			points.append((start + dir * length * t + Vector2(0, 1.5 * sin(t * PI * 1.5))).round())
+		strokes.append({"points": points, "width": 2.0 if k == 0 else 1.0, "kind": "bank"})
+	return strokes
+
+## Desenha traços de raiz com contorno suave, pontas arredondadas e luz no alto.
+static func draw_root_strokes(canvas: CanvasItem, strokes: Array) -> void:
+	for stroke in strokes:
+		var points: PackedVector2Array = stroke.points
+		var base: bool = stroke.kind == "base"
+		var body := ROOT_BARK if base else ROOT_EARTH
+		var light := ROOT_BARK_LIGHT if base else ROOT_EARTH_LIGHT
+		var count := points.size() - 1
+		for s in count:
+			var w: float = float(stroke.width) * (1.0 - 0.45 * s / maxf(count, 1.0))
+			canvas.draw_line(points[s], points[s + 1], ROOT_EDGE, w + 1.5)
+		for s in count:
+			var w: float = float(stroke.width) * (1.0 - 0.45 * s / maxf(count, 1.0))
+			canvas.draw_line(points[s], points[s + 1], body, w)
+			canvas.draw_circle(points[s + 1], w * 0.5, body)
+			if base and s < 2:
+				canvas.draw_line(points[s] + Vector2(0, -1), points[s + 1] + Vector2(0, -1), light, 1)
+		canvas.draw_circle(points[0], float(stroke.width) * 0.5, body)
+		var tip: Vector2 = points[count]
+		if base:
+			# A ponta afunda na grama: tufo de capim e musgo por cima.
+			canvas.draw_rect(Rect2(tip + Vector2(-2, -1), Vector2(4, 2)), MOSS)
+			canvas.draw_rect(Rect2(tip + Vector2(-1, -3), Vector2(1, 3)), MOSS_LIGHT)
+			canvas.draw_rect(Rect2(tip + Vector2(1, -2), Vector2(1, 2)), MOSS_LIGHT)
+		else:
+			canvas.draw_rect(Rect2(tip + Vector2(0, -1), Vector2(2, 2)), Color(0.45, 0.35, 0.24, 0.8))
+
+## Faixa do barranco com mata: firme e verde por cima (musgo, capim) com pedrinhas e
+## terra entre as raízes finas.
+static func draw_firm_bank(canvas: CanvasItem, bank_x: float, y: float, seed: int) -> void:
+	canvas.draw_rect(Rect2(bank_x - 16, y, 7, 3), Color(MOSS, 0.85))
+	canvas.draw_rect(Rect2(bank_x - 14, y - 1, 2, 2), MOSS_LIGHT)
+	if seed % 3 == 0:
+		canvas.draw_rect(Rect2(bank_x - 7, y + 4, 3, 2), Color("8d877c"))
+		canvas.draw_rect(Rect2(bank_x - 7, y + 4, 2, 1), Color("b8b2a5"))
+	if seed % 4 == 1:
+		canvas.draw_rect(Rect2(bank_x - 10, y + 2, 1, 3), MOSS_LIGHT)
+
+## Trecho sem mata: terra exposta, mais clara e solta, com sulcos de escorregamento.
+static func draw_bare_bank(canvas: CanvasItem, bank_x: float, y: float, seed: int) -> void:
+	canvas.draw_rect(Rect2(bank_x - 18, y, 16, 8), Color(0.55, 0.42, 0.28, 0.75))
+	canvas.draw_rect(Rect2(bank_x - 15 + seed % 5, y + 2, 4, 1), Color(0.40, 0.29, 0.18, 0.8))
+	if seed % 2 == 0:
+		canvas.draw_rect(Rect2(bank_x - 6, y + 5, 3, 2), Color("7d5a37"))
