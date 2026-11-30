@@ -51,35 +51,6 @@ static func draw_barrel(canvas: CanvasItem, foot: Vector2, oil: bool, wet := 0.0
 		canvas.draw_rect(Rect2(o + Vector2(2, 4), Vector2(1, 3)), Color(0.85, 0.93, 1.0, 0.6 * wet))
 		canvas.draw_rect(Rect2(o + Vector2(12, 12), Vector2(1, 4)), Color(0.85, 0.93, 1.0, 0.5 * wet))
 
-## Carrinho de mão (vista lateral 3/4), com até dois tambores deitados.
-static func draw_wheelbarrow(canvas: CanvasItem, foot: Vector2, side: float, load: Array, roll := 0.0) -> void:
-	shadow(canvas, foot + Vector2(0, 2), 15, 0.22)
-	var s := signf(side) if side != 0.0 else 1.0
-	var wheel := foot + Vector2(13 * s, -5)
-	# Caçamba.
-	var bed := PackedVector2Array([foot + Vector2(-14 * s, -18), foot + Vector2(10 * s, -18), foot + Vector2(6 * s, -8), foot + Vector2(-10 * s, -8)])
-	canvas.draw_colored_polygon(bed, OUTLINE)
-	var inner := PackedVector2Array([foot + Vector2(-12 * s, -17), foot + Vector2(8 * s, -17), foot + Vector2(5 * s, -10), foot + Vector2(-9 * s, -10)])
-	canvas.draw_colored_polygon(inner, Color("3f7f8a"))
-	canvas.draw_rect(Rect2(foot + Vector2(minf(-11 * s, 7 * s), -17), Vector2(18, 2)), Color("6fb0b5"))
-	# Pés e cabos.
-	canvas.draw_line(foot + Vector2(-9 * s, -9), foot + Vector2(-10 * s, -1), OUTLINE, 2)
-	canvas.draw_line(foot + Vector2(-12 * s, -16), foot + Vector2(-22 * s, -13), WOOD_DARK, 2)
-	# Roda com raios que giram.
-	canvas.draw_circle(wheel, 5, OUTLINE)
-	canvas.draw_circle(wheel, 3.5, Color("3b3b3b"))
-	var spoke := Vector2(cos(roll), sin(roll)) * 3.0
-	canvas.draw_line(wheel - spoke, wheel + spoke, Color("9a9a9a"), 1)
-	canvas.draw_rect(Rect2(wheel - Vector2.ONE, Vector2(2, 2)), Color("d0d0d0"))
-	# Tambores deitados na caçamba.
-	for i in load.size():
-		var c := foot + Vector2((-6 + i * 9) * s, -21 - i * 2)
-		canvas.draw_rect(Rect2(c + Vector2(-7, -5), Vector2(14, 10)), OUTLINE)
-		canvas.draw_rect(Rect2(c + Vector2(-6, -4), Vector2(12, 8)), STEEL)
-		canvas.draw_rect(Rect2(c + Vector2(-6, -4), Vector2(12, 2)), STEEL_LIGHT)
-		canvas.draw_rect(Rect2(c + Vector2(-2, -4), Vector2(1, 8)), STEEL_DARK)
-		canvas.draw_rect(Rect2(c + Vector2(4 * s - 1, -4), Vector2(3, 8)), OIL_LID if load[i] != "vazio" else CLEAN_LID)
-
 ## Plataforma elevada do ecoponto: deque de tábuas sobre estacas, com escada e placa.
 static func draw_platform(canvas: CanvasItem, foot: Vector2, barrels: Array, time := 0.0) -> void:
 	shadow(canvas, foot + Vector2(0, 2), 40, 0.3)
@@ -223,3 +194,48 @@ static func draw_plank(canvas: CanvasItem, rect: Rect2, loose: bool) -> void:
 	canvas.draw_rect(Rect2(rect.position + Vector2(2, 2), Vector2(rect.size.x - 4, 3)), WOOD_LIGHT)
 	for i in 3:
 		canvas.draw_line(rect.position + Vector2(8 + i * rect.size.x / 3.0, 7), rect.position + Vector2(20 + i * rect.size.x / 3.0, 9), WOOD_DARK, 1)
+
+## Raízes expostas de uma árvore da margem segurando o barranco: saem da base do
+## tronco, grossas e afinando, com curvas naturais, contorno escuro e luz no alto,
+## e entram na terra junto à água (bank_x), presas a torrões e pedras.
+static func draw_bank_roots(canvas: CanvasItem, base: Vector2, bank_x: float, seed: int) -> void:
+	var bark := Color("6b4a2c")
+	var bark_light := Color("9a7048")
+	var outline := Color("2f1d12")
+	# Barranco de terra exposta entre a árvore e a água, com sombra (oclusão) na base.
+	var reach := maxf(bank_x - base.x, 24.0)
+	var bank := PackedVector2Array([base + Vector2(6, -4), Vector2(bank_x + 2, base.y - 10), Vector2(bank_x + 4, base.y + 16), base + Vector2(4, 12)])
+	canvas.draw_colored_polygon(bank, Color(0.36, 0.25, 0.15, 0.55))
+	for k in 5:
+		var angle := -0.55 + k * 0.32 + float((seed * 7 + k * 3) % 5) * 0.03
+		var length := reach * (0.75 + 0.07 * ((seed + k) % 4))
+		var start := base + Vector2(2 + k * 2 - 4, 2 - absi(k - 2))
+		var end := start + Vector2(cos(angle), sin(angle) * 0.55) * length
+		end.x = minf(end.x, bank_x + 3)
+		var bend := Vector2(0, (6.0 if k % 2 == 0 else -5.0) + (seed % 3))
+		var points: Array = []
+		for s in 7:
+			var t := s / 6.0
+			var p := start.lerp(end, t) + bend * sin(t * PI)
+			points.append(p.round())
+		# Contorno grosso na base e afinando até a ponta.
+		for s in 6:
+			var w := 5.0 - s * 0.7
+			canvas.draw_line(points[s], points[s + 1], outline, w + 2.0)
+		for s in 6:
+			var w := 5.0 - s * 0.7
+			canvas.draw_line(points[s], points[s + 1], bark, w)
+			if s < 4:
+				canvas.draw_line(points[s] + Vector2(0, -1), points[s + 1] + Vector2(0, -1), bark_light, 1)
+		# Ponta entrando na terra: torrão preso e, às vezes, uma pedra.
+		var tip: Vector2 = points[6]
+		canvas.draw_rect(Rect2(tip + Vector2(-3, -2), Vector2(6, 5)), outline)
+		canvas.draw_rect(Rect2(tip + Vector2(-2, -1), Vector2(4, 3)), Color("7d5a37"))
+		if (seed + k) % 2 == 0:
+			canvas.draw_rect(Rect2(tip + Vector2(1, 1), Vector2(4, 3)), Color("8d877c"))
+			canvas.draw_rect(Rect2(tip + Vector2(1, 1), Vector2(2, 1)), Color("b8b2a5"))
+	# Duas raízes curtas para trás, para a árvore não parecer "pendurada".
+	for k in 2:
+		var back := base + Vector2(-8 - k * 4, 4 + k * 3)
+		canvas.draw_line(base + Vector2(-2, 2), back, outline, 4)
+		canvas.draw_line(base + Vector2(-2, 2), back, bark, 2)

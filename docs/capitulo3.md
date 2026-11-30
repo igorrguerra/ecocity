@@ -18,7 +18,7 @@ A Lia coordena a defesa. Cada desafio repete uma habilidade que o jogador já us
 | 1. Alerta e abrigo | Planejar caminhos num grafo (painel da passagem) | Os caminhos da vila do Cap. 1 |
 | 2. Ecoponto em perigo | Recolher e levar materiais (mochila, resíduos) | Os tambores de óleo do Cap. 2 |
 | 3. Drenagem com a natureza | Montar rede numa grade e testar a água (irrigação) | A irrigação do Cap. 2, ao contrário: agora a água precisa ir embora |
-| 4. Encosta e raízes | Escolher a espécie certa para cada solo | As quatro mudas da clareira |
+| 4. Encosta e raízes | Plantar (cavar, plantar, regar) | As espécies da clareira, cada uma na cova do seu solo |
 | 5. Clímax na ponte | Martelar tábuas (oficina) | A passagem resistente sem cortar a mata |
 
 ## Cenário
@@ -63,6 +63,8 @@ Armadilhas: na rodada 2, o caminho mais curto usa a escadaria; na 3, o mais curt
 
 O desafio acontece no mundo, na margem perto do ecoponto. Há **sete tambores** em três faixas de distância do rio. Seis têm tampa vermelha (óleo usado) e um tem tampa branca (vazio e lavado). O jogador recolhe tambores (gesto de pegar) no **carrinho de mão**, que leva **dois**, empurra o carrinho até a **plataforma elevada** e descarrega. Cada viagem descarregada é uma **maré**: depois da viagem 1 a água cobre a faixa 1, depois da 2 a faixa 2 e depois da 3 a faixa 3. O tempo só passa com as viagens, sem cronômetro.
 
+**Carrinho e pose de empurrar** (`scripts/exploration/push_cart.gd`): o carrinho de mão é pixel-art por código, com caçamba de metal, borda dobrada, amassado, ferrugem e brilho da chuva, armação e dois cabos de madeira, pés de apoio e roda com pneu, aro e raios que giram com a distância percorrida. Tem três vistas (perfil espelhado para direita/esquerda e diagonais, frente e costas) e sempre vai à frente do jogador; subindo, fica atrás dele na tela. Os tambores carregados aparecem deitados na caçamba (o de tampa branca diferente), que se inclina um pouco com o peso, e a roda espirra água nas poças. Enquanto está com o carrinho, o jogador usa a pose de EMPURRAR: o tronco de um quadro com os braços à frente (`bench_2` de perfil, `pickup_0` de frente/costas) sobre as pernas do ciclo de caminhada, 1 px inclinado para a frente e com passos mais curtos e lentos. As mãos ficam nos cabos (ponto `ACTION_HANDS` do quadro). Parado, o carrinho descansa nos pés. Para carregar ou descarregar, ele solta os cabos e faz o gesto de pegar com o carrinho estacionado, depois volta a segurá-los.
+
 Solução: em cada viagem levar os dois tambores de óleo **mais perto da água** e deixar o vazio para trás (faixa 1, depois 2, depois 3). Tambor de óleo alcançado pela água é puxado pelo Carlos com uma corda (sem travar), mas conta como erro na nota. Levar o tambor vazio ocupa uma vaga do carrinho e faz outro tambor ficar para trás.
 
 ### Desafio 3 · Drenagem com a natureza (grade)
@@ -89,9 +91,9 @@ y5  .  C  C  .  C  C  .  L
 
 Solução de referência: jardim de chuva em (2,3), saco de areia em (4,3) e vala em (6,3). A nascente da esquerda bate na pedra, escorre para a direita e cai no jardim. A da direita bate no saco, escorre por cima das raízes, bate na pedra, desce em (6,2) e a vala a leva ao brejo. Há outras redes válidas: qualquer combinação que leve as duas enxurradas a um jardim ou ao brejo é aprovada. A de referência usa uma peça de cada tipo e é a que o botão Dica mostra.
 
-### Desafio 4 · Encosta e raízes (espécies)
+### Desafio 4 · Encosta e raízes (plantio)
 
-A encosta do morro, entre a Casa da praça e a oficina, está rachando. Há **quatro covas** marcadas. Cada uma abre o mesmo minijogo de plantio dos Caps. 1 e 2 (`planting_minigame.gd`): escolher a espécie pelo tipo de raiz, cavar, soltar a muda na cova e regar só para firmar a terra, já que a chuva ajuda. Esc guarda o que já foi feito.
+A encosta do morro, entre a Casa da praça e a oficina, está rachando. Há **quatro covas** marcadas. Cada cova já vem com a muda certa para o seu solo, mostrada no topo da janela com a arte da espécie e uma frase curta (ex.: "Muda de embaúba — pioneira, cobre a terra nua depressa"). O minijogo de plantio dos Caps. 1 e 2 (`planting_minigame.gd`) começa direto em 1 Cavar → 2 Plantar → 3 Aguar, sem o passo de escolher a planta. Na Missão 2 a escolha continua existindo. Esc guarda o que já foi feito.
 
 | Cova | Descrição | Espécie |
 | --- | --- | --- |
@@ -100,17 +102,17 @@ A encosta do morro, entre a Casa da praça e a oficina, está rachando. Há **qu
 | 3 | Pedras soltas no meio do barranco | Aroeira (raízes que agarram as pedras) |
 | 4 | Cicatriz de terra nua, onde já desmoronou | Embaúba (pioneira, cobre o chão depressa) |
 
-Uma escolha errada não gasta a muda: a janela treme, a explicação aparece em vermelho e o erro conta na nota. Depois das quatro, uma cena curta mostra as raízes crescendo e as rachaduras fechando.
+A encosta não tem erro de espécie nem penalidade na nota; saves antigos que guardavam escolhas continuam válidos. Depois das quatro covas, uma cena curta mostra as raízes das mudas descendo pela terra e as rachaduras fechando.
 
 ### Desafio 5 · Clímax na ponte
 
-Cena: a tempestade chega ao máximo, com trovões, e a cheia sobe até a passagem. A câmera mostra a mata da margem, que o jogador não cortou no Cap. 1, segurando o barranco com as raízes. A ponte resistente (R3) **aguenta**. Lia: "Se tivéssemos aberto o atalho pela mata, esse barranco já teria descido."
+Cena: a tempestade chega ao máximo, com trovões, e a cheia sobe até a passagem. A câmera mostra a mata da margem, que o jogador não cortou no Cap. 1: as raízes expostas já estão no barranco desde o início (grossas na base, afinando, presas a torrões e pedras, numa camada estática). A única animação é a água barrenta subindo devagar pelo barranco, com espuma e detritos, batendo nas raízes sem levar a terra; num trecho sem mata, ao sul da ponte, um pouco de terra escorrega para a água. O nível sobe sem voltar até o pico e depois estabiliza um pouco mais baixo. A ponte resistente (R3) **aguenta**. Lia: "Se tivéssemos aberto o atalho pela mata, esse barranco já teria descido."
 
 Último reparo, debaixo de chuva: duas tábuas se soltaram. No minijogo da ponte, um martelo balança sobre a tábua e o jogador aperta E/clique quando ele está sobre o prego (faixa dourada). São **quatro pregos**. Errar só faz a tábua tremer e pede outra martelada.
 
 ## Encerramento
 
-1. **A chuva passa** (`set_weather("clear")`): luz quente e dourada, e surge um **arco-íris**.
+1. **A chuva passa** (`set_weather("clear")`): luz quente e dourada. A cheia recua até o leito normal (sempre baixando), deixando a margem molhada, com pocinhas e galhos que somem em cerca de um minuto. Surge um **arco-íris** ancorado no mundo, sobre o rio a leste: faixas finas e aditivas com alfa máximo de 0,24, desenhadas atrás de personagens, props e placas e com reflexo no rio. Na exploração livre ele some devagar em 90 s. A cheia é desenhada linha a linha a partir do contorno do rio (`WaterShape`), com bordas irregulares, nunca como um retângulo, e num save concluído não aparece nada dela.
 2. **Festa de VerdeVale** na praça: bandeirinhas, música de celebração e pássaros voando. Estão todos lá: Lia, Carlos, Tiago, Dona Cida, Seu Bento e o jogador.
 3. **Discurso da Lia**, que retoma as escolhas: a passagem sem derrubar a mata, o óleo contido, a clareira irrigada, os moradores protegidos, quantos moradores o jogador ajudou e a Saúde da vila em X%.
 4. **Resumo da jornada**: os três capítulos com suas estrelas (o Cap. 1 é concluído sem cortar árvores, então vale três; o Cap. 2 usa a nota dele; o Cap. 3, a nota abaixo) e a Saúde de VerdeVale final.
@@ -125,7 +127,6 @@ Começa com três estrelas. Cada item abaixo tira uma, com mínimo de uma:
 - mais de 1 rota reprovada no abrigo;
 - algum tambor de óleo alcançado pela água;
 - mais de 3 testes da drenagem;
-- mais de 1 muda errada na encosta;
 - mais de 3 marteladas erradas na ponte.
 
 ## Saúde de VerdeVale

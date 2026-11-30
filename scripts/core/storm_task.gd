@@ -107,6 +107,7 @@ var drain_pieces: Dictionary = {}
 # Encosta
 var dug: Array = []
 var planted: Array = []
+## Não conta mais (a encosta não tem escolha de espécie); mantido para saves antigos.
 var slope_errors := 0
 # Ponte
 var bridge_seen := false
@@ -404,22 +405,11 @@ func dig(index: int) -> bool:
 	dug.append(index)
 	return true
 
-## Escolha da espécie no minijogo de plantio: errada conta na nota e não gasta a muda.
-func choose_species(index: int, species: String) -> bool:
-	if stage != Stage.SLOPE or index < 0 or index >= SLOPE_POINTS.size():
-		return false
-	if species != SLOPE_SPECIES[index]:
-		slope_errors += 1
-		return false
-	return true
-
-## "ok", "errada" (não gasta a muda, conta na nota) ou "" (ação inválida).
-func plant(index: int, species: String) -> String:
+## Planta a muda certa da cova (a espécie já vem definida pelo solo; não há escolha
+## nem erro). `species` fica só por compatibilidade com saves antigos. "ok" ou "".
+func plant(index: int, _species: String = "") -> String:
 	if stage != Stage.SLOPE or not dug.has(index) or planted.has(index):
 		return ""
-	if species != SLOPE_SPECIES[index]:
-		slope_errors += 1
-		return "errada"
 	planted.append(index)
 	if planted.size() == SLOPE_POINTS.size():
 		stage = Stage.BRIDGE
@@ -456,7 +446,6 @@ func penalties() -> Array:
 	if route_fails > 1: list.append("rotas")
 	if not lost.is_empty(): list.append("tambores")
 	if drain_tests > 3: list.append("drenagem")
-	if slope_errors > 1: list.append("mudas")
 	if repair_misses > 3: list.append("marteladas")
 	return list
 

@@ -19,6 +19,7 @@ func run() -> void:
 	await campaign()
 	await checkpoint_reload()
 	await ending_escapes()
+	await complete_load()
 	await menu_and_invite()
 	print("CAPÍTULO 3: %d falha(s)" % failures)
 	quit(failures)
@@ -119,7 +120,7 @@ func slope_and_bridge_rules() -> void:
 	var task := slope_task()
 	check(task.plant(0, "Ingá") == "", "plantar exige cavar antes")
 	task.dig(0)
-	check(task.plant(0, "Ipê-amarelo") == "errada" and task.slope_errors == 1 and not task.planted.has(0), "espécie errada não gasta a muda e conta na nota")
+	check(task.plant(0) == "ok" and task.planted == [0] and task.rating() == 3 and not task.penalties().has("mudas"), "a muda certa da cova é plantada automaticamente, sem escolha nem penalidade")
 	for i in 4:
 		task.dig(i)
 		task.plant(i, Solution.SLOPE[i])
@@ -148,6 +149,14 @@ func save_rules() -> void:
 	var old := StormTask.new()
 	old.restore({"stage": 5})
 	check(old.stage == StormTask.Stage.BRIEFING, "save sem versão recomeça o capítulo")
+	var legacy := slope_task()
+	legacy.dig(0)
+	var legacy_data: Dictionary = legacy.snapshot()
+	legacy_data.slope = [[0, "Ingá"]]
+	legacy_data.slope_errors = 4
+	var reloaded := StormTask.new()
+	reloaded.restore(legacy_data)
+	check(reloaded.planted == [0] and reloaded.rating() == 3, "save antigo com escolhas de espécie carrega a encosta sem penalidade")
 
 func game_state_rules() -> void:
 	var gs := root.get_node("GameState")
@@ -244,22 +253,33 @@ func campaign() -> void:
 	targets_ok(scene, "ecoponto")
 	for id in StormTask.BARRELS:
 		check(reachable(scene, StormTask.BARRELS[id].position), "tambor acessível: " + id)
+	await cart_checks(scene)
 	Solution.solve_ecopoint(scene)
 	await settle(scene)
 	check(scene.storm.stage == StormTask.Stage.DRAINAGE and scene.storm.oil_saved() == 6 and gs.health_done.has("ecoponto_protegido"), "ecoponto protegido com os seis tambores")
+	var eco_world: StormWorld = scene.world
+	eco_world.eco_shown = 3.0
+	var rows: Array = eco_world.eco_rows()
+	var lefts := {}
+	var hugs := true
+	for item in rows:
+		lefts[int(item[1])] = true
+		hugs = hugs and is_equal_approx(item[2], eco_world.river_shape.spans[eco_world.river_shape.row_of(item[0])].x)
+	check(rows.size() > 8 and lefts.size() > 4 and hugs, "cheia do ecoponto segue o contorno do rio (bordas irregulares, não um retângulo)")
 	check((scene.world as StormWorld).eco_band == 3, "a maré do ecoponto subiu em três etapas")
 	targets_ok(scene, "drenagem")
 	Solution.solve_drainage(scene)
 	await settle(scene)
 	check(scene.storm.stage == StormTask.Stage.SLOPE and gs.health_done.has("enxurrada_desviada"), "enxurrada desviada")
 	targets_ok(scene, "encosta")
-	# Encosta usa o minijogo de plantio: espécie errada treme e conta, sem gastar muda.
+	# Encosta: minijogo de plantio direto em Cavar → Plantar → Aguar, com a muda certa.
 	scene.player_position = StormTask.SLOPE_POINTS[0] + Vector2(0, 24)
 	scene.interaction_revision = -1
 	scene.interact()
 	check(scene.modal_kind == "planting" and is_instance_valid(scene.planting), "cova abre o minijogo de plantio")
-	scene.planting._pick("Aroeira")
-	check(scene.storm.slope_errors == 1 and scene.planting.step == PlantingMinigame.Step.CHOOSE, "espécie errada conta na nota e mantém a escolha aberta")
+	var plan: Array = scene.planting.plan
+	check(plan == [PlantingMinigame.Step.DIG, PlantingMinigame.Step.PLANT, PlantingMinigame.Step.WATER] and scene.planting.step == PlantingMinigame.Step.DIG and scene.planting.choice_grid == null, "cova começa em 1 Cavar, sem o passo de escolher a planta")
+	check(scene.planting.species == StormTask.SLOPE_SPECIES[0] and scene.modal_column.get_child(0).name == "SlopeSeedling" and scene.slope_seedling_text(0).begins_with("Muda de ingá"), "a cova mostra a muda certa com a frase da raiz")
 	scene._close_modal()
 	await process_frame
 	check(not is_instance_valid(scene.modal) and not scene.field_action.holding, "Esc fecha o plantio e solta a pose")
@@ -268,12 +288,27 @@ func campaign() -> void:
 	check(scene.storm.stage == StormTask.Stage.BRIDGE and gs.health_done.has("encosta_firme") and scene.slope_firm >= 1.0, "encosta firme com raízes")
 	check(root.get_node("AudioManager").weather == "storm", "clímax em tempestade")
 	targets_ok(scene, "ponte")
+	var sw: StormWorld = scene.world
+	var roots_before: int = sw.roots_draws
+	check(sw.roots_layer.visible and roots_before >= 1, "raízes da mata já estão no barranco antes da cena (sem crescer)")
 	scene.player_position = scene.BRIDGE_POINT + Vector2(-30, 0)
 	scene.interaction_revision = -1
 	scene.interact()
 	check(scene.cutscene_active() and scene.storm.bridge_seen, "cena da cheia na ponte")
-	await settle(scene)
-	check(scene.bank_roots >= 1.0, "a mata da margem segura o barranco (callback do Cap. 1)")
+	# Roda a cena quadro a quadro: só a água sobe, gradual até o pico, e depois baixa um pouco.
+	var levels: Array = []
+	for i in 800:
+		if not scene.cutscene_active(): break
+		if not scene.dialogue.is_empty(): scene._advance_dialogue()
+		scene._process(0.05)
+		levels.append(sw.surge)
+	var peak := levels.find(levels.max())
+	var rising := true
+	for i in range(1, peak + 1):
+		rising = rising and levels[i] >= levels[i - 1] - 0.0001
+	check(not scene.cutscene_active() and levels.max() >= 0.99 and rising and peak > 20, "a cheia sobe pelo barranco de forma monotônica até o pico (%d quadros)" % peak)
+	check(levels[-1] < levels.max() and levels[-1] > 0.7, "depois do pico a água estabiliza um pouco mais baixa")
+	check(sw.roots_draws == roots_before, "raízes estáticas: a camada não é redesenhada na cena (só a água anima)")
 	Solution.solve_repair(scene)
 	await process_frame
 	check(scene.storm.stage == StormTask.Stage.FINALE and scene.cutscene_active(), "reparo concluído abre o final")
@@ -281,6 +316,30 @@ func campaign() -> void:
 	check(scene.storm.stage == StormTask.Stage.COMPLETE and gs.storm_completed, "capítulo e jogo concluídos")
 	check(not scene.rain_on and scene.rainbow >= 1.0 and scene.festive, "chuva passou, arco-íris e festa na praça")
 	check((scene.world as StormWorld).fauna_visible(), "a fauna da vila volta quando a chuva passa")
+	# Arco-íris ancorado no mundo, atrás de personagens e props, suave.
+	var bow: Node2D = sw.rainbow_layer
+	var in_screen_layer := false
+	var parent: Node = bow.get_parent()
+	while parent != null:
+		in_screen_layer = in_screen_layer or parent is CanvasLayer
+		parent = parent.get_parent()
+	var bow_at: Vector2 = bow.global_position
+	scene.camera.position += Vector2(300, 120)
+	check(not in_screen_layer and bow.global_position == bow_at and bow.z_as_relative and sw.z_index + bow.z_index < scene.player_visual.z_index and sw.z_index + bow.z_index < 0, "arco-íris fixo no mundo, atrás de personagens e props")
+	check(sw.rainbow_alpha() <= StormWorld.RAINBOW_MAX_ALPHA and StormWorld.RAINBOW_MAX_ALPHA <= 0.3 and (bow.material as CanvasItemMaterial).blend_mode == CanvasItemMaterial.BLEND_MODE_ADD, "arco-íris suave (alfa máximo %.2f, mistura aditiva)" % StormWorld.RAINBOW_MAX_ALPHA)
+	# A cheia recua até o leito (monotônico) e deixa só chão molhado por um tempo.
+	var recede: Array = []
+	for i in 80:
+		sw._process(0.1)
+		recede.append(sw.eco_shown)
+	var falling := true
+	for i in range(1, recede.size()):
+		falling = falling and recede[i] <= recede[i - 1] + 0.0001
+	check(sw.eco_band == 0 and sw.surge == 0.0 and sw.flood == 0.0 and falling and recede[-1] == 0.0, "depois da chuva a água recua até o leito normal, sempre baixando")
+	check(sw.wet_mark > 0.0, "a margem fica molhada por um tempo depois do recuo")
+	for i in 70:
+		sw._process(1.0)
+	check(sw.flood_idle() and sw.eco_rows().is_empty(), "um minuto depois nada da cheia permanece")
 	check(root.get_node("AudioManager").environment.birdsong_for(scene) > 0.0, "áudio: os pássaros voltam a cantar quando a chuva passa")
 	check(scene.modal_kind == "journey" and scene.journey_rows().size() == 3, "resumo da jornada com os três capítulos")
 	check(gs.health_percent() == 70, "história completa: Saúde de VerdeVale em 70%")
@@ -298,6 +357,8 @@ func campaign() -> void:
 	scene.ending.next()
 	await process_frame
 	check(not is_instance_valid(scene.ending) and not scene.ui_busy(), "depois do FIM, exploração livre")
+	scene._process(100.0)
+	check(scene.rainbow == 0.0 and not (scene.world as StormWorld).rainbow_layer.visible, "na exploração livre o arco-íris some devagar")
 	var free_people: Dictionary = scene.villagers.present()
 	check(free_people.cida.position == scene.villagers.VILLAGE.cida.position and scene.villagers._quest_mark("cida") == "!", "moradores voltam aos seus lugares com as tarefas da Saúde")
 	var carlos_text := said(scene, "carlos")
@@ -445,3 +506,86 @@ func ending_escapes() -> void:
 	scene.queue_free()
 	await process_frame
 	root.get_node("GameState").storm_progress = {}
+
+# --- Carrinho de mão e pose de empurrar ------------------------------------------------
+const DIRS8 := [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP, Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]
+
+## Desenha o carrinho num nó de teste e devolve quantos tambores apareceram na caçamba.
+func drawn_barrels(load: Array, direction: Vector2) -> int:
+	var node := Node2D.new()
+	node.draw.connect(func() -> void: PushCart.draw_cart(node, Vector2.ZERO, direction, load, 0.0, true, 1.0))
+	root.add_child(node)
+	PushCart.last_barrels = -1
+	node.queue_redraw()
+	await process_frame
+	await process_frame
+	var count := PushCart.last_barrels
+	node.queue_free()
+	return count
+
+func cart_checks(scene) -> void:
+	# Mãos nos cabos em todas as direções (mesmo ponto ACTION_HANDS do quadro do tronco).
+	var aligned := true
+	for d in DIRS8:
+		var hand: Vector2 = PushCart.hand_point(d)
+		var grips: Array = PushCart.grips(d)
+		var expected: Vector2 = CharacterArt.action_hand(PushCart.dir4(d), PushCart.upper_frame(d)) + PushCart.lean_offset(d)
+		var grip_center: Vector2 = grips[0] if PushCart.view(d) == "side" else (grips[0] + grips[1]) * 0.5
+		aligned = aligned and hand == expected and grip_center.distance_to(hand) <= 1.0
+	check(aligned, "cabos do carrinho alinhados às mãos nas 8 direções")
+	# Carrinho à frente na direção do movimento e ordem de desenho por direção.
+	check(PushCart.wheel_point(Vector2.RIGHT).x > 20 and PushCart.wheel_point(Vector2.LEFT).x < -20 and PushCart.wheel_point(Vector2.DOWN).y > 10 and PushCart.wheel_point(Vector2.UP).y < -30, "carrinho vai à frente do jogador na direção do movimento")
+	check(PushCart.cart_before_player(Vector2.UP) and not PushCart.cart_before_player(Vector2.DOWN) and not PushCart.cart_before_player(Vector2.RIGHT) and not PushCart.cart_before_player(Vector2(-1, -1)), "ordem: subindo o carrinho fica atrás do jogador; descendo e de lado, por cima")
+	check(PushCart.view(Vector2(1, 1)) == "side" and PushCart.view(Vector2(-1, -1)) == "side" and PushCart.view(Vector2.DOWN) == "front" and PushCart.view(Vector2.UP) == "back", "vistas do carrinho nas 8 direções (diagonais de perfil, espelhadas)")
+	# Roda gira com a distância.
+	check(PushCart.wheel_angle(0.0) == 0.0 and is_equal_approx(PushCart.wheel_angle(PushCart.WHEEL_RADIUS), 1.0) and PushCart.wheel_angle(3.0) != PushCart.wheel_angle(9.0), "roda gira conforme a distância (rola sem escorregar)")
+	# Tambores na caçamba conforme a carga.
+	var counts: Array = []
+	for load in [[], ["b1"], ["b1", "vazio"]]:
+		counts.append(await drawn_barrels(load, Vector2.RIGHT))
+	counts.append(await drawn_barrels(["vazio", "b2"], Vector2.DOWN))
+	check(counts == [0, 1, 2, 2], "tambores desenhados dentro da caçamba conforme a carga %s" % [counts])
+	# Pose de empurrar só com o carrinho (no ecoponto, sem gesto).
+	check(scene.pushing(), "no ecoponto o jogador empurra o carrinho")
+	scene.player_position = Vector2(700, 816)
+	scene.facing = Vector2.RIGHT
+	scene.cart_last = Vector2.INF
+	PushCart.last_view = ""
+	var before: float = scene.cart_distance
+	scene.move_override = Vector2.RIGHT
+	for i in 6:
+		scene._process(1.0 / 60.0)
+		await process_frame
+	scene.move_override = Vector2.INF
+	scene._process(1.0 / 60.0)
+	await process_frame
+	check(scene.cart_distance > before + 5.0 and PushCart.last_view == "side", "andando, o carrinho roda (%.1f px) e é desenhado de perfil à frente" % (scene.cart_distance - before))
+	var push_speed: float = scene.walk_velocity(Vector2.RIGHT).length()
+	check(push_speed < 148.0 and push_speed > 100.0, "passos mais curtos e lentos empurrando o carrinho")
+	scene.player_position = StormTask.BARRELS.b1.position + Vector2(0, 14)
+	scene.interaction_revision = -1
+	scene.interact()
+	check(not scene.pushing() and scene.field_action.active, "ao carregar um tambor o jogador solta os cabos (gesto de pegar)")
+	await process_frame
+	check(scene.cart_node.visible, "durante o gesto o carrinho fica estacionado, apoiado nos pés")
+	scene.field_action.advance(5)
+	await process_frame
+	check(scene.pushing() and scene.storm.cart == ["b1"] and not scene.cart_node.visible, "depois do gesto ele volta a segurar os cabos, com o tambor na caçamba")
+	# Volta ao estado inicial da solução (o tambor b1 sai do carrinho de novo).
+	scene.storm.cart.clear()
+	scene.storm.eco_log.clear()
+
+## Save com o jogo concluído: o rio está no leito, sem cheia, sem chão molhado nem arco-íris.
+func complete_load() -> void:
+	var gs := root.get_node("GameState")
+	gs._apply_save({"exploration_completed": true, "restoration_completed": true, "storm_completed": true})
+	var task := finale_task()
+	task.finish()
+	gs.storm_progress = task.snapshot()
+	var scene = await new_scene(true)
+	var sw: StormWorld = scene.world
+	check(scene.storm.stage == StormTask.Stage.COMPLETE and sw.flood_idle() and sw.eco_band == 0 and sw.eco_rows().is_empty(), "save concluído: a camada de cheia tem nível 0 e não desenha")
+	check(sw.rainbow == 0.0 and not sw.rainbow_layer.visible and not scene.rain_on, "save concluído: céu limpo, sem arco-íris preso")
+	scene.queue_free()
+	await process_frame
+	gs.storm_progress = {}
