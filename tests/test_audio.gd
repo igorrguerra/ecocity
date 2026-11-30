@@ -1030,6 +1030,7 @@ func test_transitions() -> void:
 	trace = simulate(2.5)
 	check(trace[0].gains[last] > 0.9 and ramp_seconds(trace, last, 0.0) >= 1.8 and not manager.players[last].playing, "stop_music sai em fade de ~2 s")
 	menu.free()
+	await test_same_frame_requests()
 	test_loop_seams()
 	manager.set_music_volume(0.4)
 	manager._update_bus(true)
@@ -1063,3 +1064,56 @@ func test_loop_seams() -> void:
 			if frames[i].length() < 1e-5:
 				silent += 1
 		check(frames.size() == count and at_seam <= maxf(reference * 1.5, 0.05) and silent < 20, "%s: emenda do loop sem estalo nem buraco (2ª dif. %.4f, ref. p99,5 %.4f)" % [id, at_seam, reference])
+
+func audible_count() -> int:
+	var n := 0
+	for g in gains():
+		if g > 0.0005: n += 1
+	return n
+
+func free_count() -> int:
+	var n := 0
+	for p in manager.players:
+		if not p.playing: n += 1
+	return n
+
+## Regressões da revisão: voz substituída antes do 1º avanço e vários pedidos no mesmo quadro.
+func test_same_frame_requests() -> void:
+	reset_music()
+	manager.play_music("menu_evening_at_the_bar")
+	manager.play_music("vila_spring_morning")
+	# A faixa do menu foi substituída sem avançar: rampa 0 → 0, nula. Deve liberar o player.
+	simulate(FRAME)
+	check(player_of("menu_evening_at_the_bar") < 0 and free_count() == manager.PLAYER_COUNT - 1, "voz substituída antes do 1º avanço libera o player")
+	simulate(3.0)
+	reset_music()
+	for id in ["menu_evening_at_the_bar", "vila_spring_morning", "clareira_firefly_night", "menu_evening_at_the_bar"]:
+		manager.play_music(id)
+	check(not manager.pending, "4 pedidos no mesmo quadro não ficam pendentes")
+	simulate(3.0)
+	check(manager.active_track == "menu_evening_at_the_bar" and audible_count() == 1 and free_count() == manager.PLAYER_COUNT - 1 and not manager.fading, "4 pedidos no mesmo quadro: 1 voz audível (a última faixa) e as outras livres")
+	# Três faixas audíveis de verdade + um quarto pedido: espera e converge para o último.
+	reset_music()
+	manager.play_music("menu_evening_at_the_bar")
+	simulate(2.5)
+	manager.play_music("vila_spring_morning")
+	simulate(0.5)
+	manager.play_music("clareira_firefly_night")
+	simulate(0.5)
+	manager.play_music("vila_spring_morning_calm")
+	manager.play_music("menu_evening_at_the_bar")
+	simulate(6.0)
+	check(manager.active_track == "menu_evening_at_the_bar" and audible_count() == 1 and not manager.pending and not manager.fading, "pedidos durante três faixas sobrepostas convergem para o último")
+	# Carregar o Capítulo 3 (storm_rain ausente → reserva) toca música de fato.
+	reset_music()
+	manager.optional_tracks = manager.OPTIONAL_TRACKS.duplicate(true)
+	var storm = load("res://scenes/storm.tscn").instantiate()
+	storm.persist_progress = false
+	root.add_child(storm)
+	await process_frame
+	simulate(3.0)
+	var playing: AudioStreamPlayer = manager.players[manager.active_player]
+	check(manager.current_id == "vila_spring_morning" and playing.playing and playing.volume_linear > 0.99 and playing.stream != null, "carregar storm.tscn toca música (reserva da vila: %s)" % manager.active_track)
+	storm.free()
+	manager.set_weather("clear", -1.0, 0.0)
+	reset_music()

@@ -30,7 +30,8 @@ static func shape(kind: Shape, t: float, rising: bool) -> float:
 		_:
 			return sin(angle) * sin(angle) if rising else cos(angle) * cos(angle)
 
-## Começa uma rampa a partir do valor atual (nunca salta).
+## Começa uma rampa a partir do valor atual (nunca salta). Duração nula ou alvo igual ao
+## valor atual conclui na hora: active() fica false e quem usa a rampa trata como pronta.
 func start(target: float, seconds: float, kind: Shape) -> void:
 	from = value
 	to = target

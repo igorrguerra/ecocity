@@ -280,7 +280,8 @@ func _crossfade_to(target: String) -> void:
 			index = i
 	if index < 0:
 		for i in players.size():
-			if i != active_player and not players[i].playing:
+			if i != active_player and (not players[i].playing or _silent_outgoing(i)):
+				_release(i)
 				index = i
 				break
 		if index < 0:
@@ -315,18 +316,28 @@ func _crossfade_to(target: String) -> void:
 	active_track = target
 	pending = false
 
+## Player que saiu de cena e já está em silêncio, com ou sem rampa ativa (uma voz
+## substituída antes do primeiro avanço fica numa rampa 0 → 0, que é instantânea).
+func _silent_outgoing(i: int) -> bool:
+	var voice = voices[i]
+	return players[i].playing and not voice.active() and voice.to == 0.0 and voice.value <= 0.0005 		and (i != active_player or current_id.is_empty())
+
+func _release(i: int) -> void:
+	voices[i].snap(0.0)
+	players[i].volume_linear = 0.0
+	players[i].stop()
+	players[i].stream = null
+	voice_tracks[i] = ""
+
 func _advance_music(delta: float) -> void:
 	var freed := false
 	for i in players.size():
 		var voice = voices[i]
-		if not voice.active():
-			continue
-		var done: bool = voice.advance(delta)
-		players[i].volume_linear = voice.value
-		if done and voice.to == 0.0 and (i != active_player or current_id.is_empty()):
-			players[i].stop()
-			players[i].stream = null
-			voice_tracks[i] = ""
+		if voice.active():
+			voice.advance(delta)
+			players[i].volume_linear = voice.value
+		if _silent_outgoing(i):
+			_release(i)
 			freed = true
 	if freed and pending:
 		_update_music()
