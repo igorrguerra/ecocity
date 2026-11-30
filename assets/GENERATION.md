@@ -32,3 +32,11 @@ Personagens acrescentados ao prompt:
 - `bento_preocupado.png` / `bento_feliz.png`: Seu Bento, pescador idoso, pele morena, cabelo curto e bigode grisalhos, chapéu de palha, camisa xadrez verde. Preocupado com a mão erguida / sorriso largo com polegar para cima.
 - `tiago_feliz.png`: Tiago, menino de uns 10 anos, pele morena, cabelo preto, boné verde, camiseta amarela, segurando uma lata amassada como troféu.
 - `cida_feliz.png`: Dona Cida, senhora negra da horta comunitária, cabelo grisalho em rabo de cavalo, lenço laranja-avermelhado de bolinhas brancas, avental lilás sobre blusa creme, segurando folhas verdes.
+
+### Retratos sem chapéu (30/11/2026)
+
+Os moradores deixaram de usar chapéu nos sprites (`tools/npc_hair.py`), então os retratos foram editados no Higgsfield com GPT Image 2.6 (qualidade alta, 1k, fundo transparente), usando cada retrato anterior como única referência (`image_references`) e o prompt "Edit the reference image. Keep EVERYTHING identical: … Only change: remove the … completely. In its place draw …":
+
+- `bento_feliz.png` / `bento_preocupado.png`: sem o chapéu de palha; cabelo branco bem curto (raspado) no alto e atrás, testa à mostra.
+- `tiago_feliz.png`: sem o boné verde; cabelo preto cacheado e curto.
+- `cida_feliz.png`: sem o lenço de bolinhas; cabelo grisalho ondulado puxado para trás (sem coque no alto), com o mesmo rabo de cavalo baixo.

@@ -143,10 +143,12 @@ Cada morador parte de uma planilha de caminhada existente: Carlos, Seu Bento e T
 
 Edições de forma, em coordenadas da cabeça (iguais em todos os quadros de uma direção, com o deslocamento de 1 px dos quadros de passagem):
 
-- **Carlos:** boné vira cabelo grisalho com mechas, aba removida nas vistas laterais, bigode, terno azul-marinho e gravata verde.
-- **Seu Bento:** chapéu de palha, cabelo e bigode grisalhos, camisa xadrez e calça cáqui.
-- **Tiago:** boné verde, camiseta amarela e pele morena.
-- **Dona Cida:** lenço estampado, cabelo grisalho, avental lilás e saia marrom.
+- **Carlos:** igual ao retrato do diálogo: cabelo escuro penteado com as têmporas grisalhas, bigode escuro e terno azul-marinho com lapelas; no decote em V, camisa azul-clara e gravata verde com nó, broche de folha na lapela, bolsinho e botões (de costas, gola da camisa e fenda do paletó). A alça da mochila que sobra na base vira paletó.
+- **Seu Bento:** cabelo branco bem curto (raspado), rente à cabeça, com a testa à mostra; bigode branco, camisa xadrez e calça cáqui.
+- **Tiago:** cabelo preto cacheado, camiseta amarela e pele morena.
+- **Dona Cida:** cabelo grisalho puxado para trás, rente à cabeça, com os rabos baixos; avental lilás e saia marrom.
+
+Só a Lia (capacete) e o jogador (boné) usam chapéu. Nos moradores, `tools/npc_hair.py` redesenha a região do boné/capacete da planilha base como cabelo, por direção: apaga a aba que sai da cabeça nas vistas de lado, baixa a cúpula (o boné é mais alto que a cabeça) e pinta o cabelo por regras (contorno, sombra na borda e na nuca, brilho em arco e textura do estilo: mechas, cachos, raspado ou puxado para trás). Abaixo da linha do boné, só pixels de cabelo/boné/contorno interno são redesenhados, então olhos, orelhas e rosto ficam intactos. Os reflexos em tom de pele do cabelo da Lia, fora do rosto, viram cabelo na Dona Cida.
 
 Os retratos dos diálogos (`assets/art/portraits/{bento_feliz,bento_preocupado,tiago_feliz,cida_feliz}.png`) estão registrados em `assets/GENERATION.md`.
 

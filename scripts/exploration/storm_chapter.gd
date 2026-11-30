@@ -332,6 +332,9 @@ func _process(delta: float) -> void:
 		(villagers as StormVillagers).party = false
 	if storm.stage == StormTask.Stage.ECOPOINT and field_action.active:
 		_sync_storm_visuals()
+	if party_dancing() and is_instance_valid(player_visual):
+		player_visual.queue_redraw()
+		lia_visual.queue_redraw()
 	var signature := _interaction_revision()
 	if not actors.has_meta("storm") or actors.get_meta("storm") != signature:
 		actors.set_meta("storm", signature)
@@ -855,7 +858,20 @@ func _start_action(kind: String, point: Vector2, callback: Callable) -> void:
 		cart_park_dir = facing
 	super._start_action(kind, point, callback)
 
+## A Lia e o jogador também dançam na festa (os moradores dançam em StormVillagers).
+func party_dancing() -> bool:
+	return (villagers as StormVillagers).party and not field_action.active
+
+func _draw_lia_visual() -> void:
+	if party_dancing():
+		PartyDance.draw(lia_visual, CharacterArt.LIA_WALK, "lia", fx_clock)
+		return
+	super._draw_lia_visual()
+
 func _draw_player_visual() -> void:
+	if party_dancing():
+		PartyDance.draw(player_visual, CharacterArt.player_texture(task.has_backpack), "player", fx_clock)
+		return
 	if pushing():
 		PushCart.draw_pushing(player_visual, Vector2.ZERO, facing, push_step(), task.has_backpack, storm.cart, cart_distance, weather.wetness)
 		return

@@ -19,6 +19,7 @@ func run() -> void:
 	await campaign()
 	await checkpoint_reload()
 	await ending_escapes()
+	await party_everyone_visible()
 	await complete_load()
 	await menu_and_invite()
 	print("CAPÍTULO 3: %d falha(s)" % failures)
@@ -478,6 +479,35 @@ func playable(scene, label: String) -> void:
 	scene._process(0.1)
 	scene.move_override = Vector2.INF
 	check(scene.player_position != before, label + ": o jogador volta a andar")
+
+## Na festa estão todos juntos na praça, e ninguém fica escondido atrás de outro.
+func party_everyone_visible() -> void:
+	var scene = await scene_at_journey()
+	var spots := {"jogador": scene.player_position, "lia": scene.lia_position}
+	var people: Dictionary = scene.villagers.present()
+	for id in ["carlos", "tiago", "cida", "bento"]:
+		check(people.has(id), "festa: %s está na praça" % id)
+		if people.has(id): spots[id] = people[id].position
+	var close := []
+	var ids := spots.keys()
+	for i in ids.size():
+		for j in range(i + 1, ids.size()):
+			var a: Vector2 = spots[ids[i]]
+			var b: Vector2 = spots[ids[j]]
+			# Sprites de 32 px: perto demais na horizontal e na vertical, um cobre o outro.
+			if absf(a.x - b.x) < 20.0 and absf(a.y - b.y) < 26.0:
+				close.append("%s/%s" % [ids[i], ids[j]])
+	check(spots.size() == 6 and close.is_empty(), "festa: os seis aparecem sem um cobrir o outro %s" % [close])
+	check(scene.villagers.dancing() and scene.party_dancing(), "festa: os moradores, a Lia e o jogador dançam")
+	# A dança usa os quadros de caminhada: pulinho, balanço e o corpo virado para a câmera
+	# (só de costas no meio de um giro).
+	var poses := []
+	for i in 16:
+		poses.append(PartyDance.pose("carlos", i * 0.25))
+	var moves := poses.any(func(p): return p.offset != Vector2.ZERO) and poses.any(func(p): return p.step != poses[0].step)
+	check(moves, "festa: a dança tem passos e pulinhos")
+	scene.queue_free()
+	await process_frame
 
 func ending_escapes() -> void:
 	# Esc no resumo da jornada segue para o epílogo; Esc no epílogo vai ao FIM; Esc no FIM termina.
