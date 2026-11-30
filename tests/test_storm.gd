@@ -571,6 +571,35 @@ func cart_checks(scene) -> void:
 	scene.field_action.advance(5)
 	await process_frame
 	check(scene.pushing() and scene.storm.cart == ["b1"] and not scene.cart_node.visible, "depois do gesto ele volta a segurar os cabos, com o tambor na caçamba")
+	# Esc em vários instantes do gesto de pegar: o tambor volta a aparecer no lugar
+	# certo, continua interagível e não duplica (nem some, nem entra no carrinho).
+	var esc_ok := true
+	for fraction in [0.1, 0.5, 0.7, 0.95]:
+		scene.player_position = StormTask.BARRELS.b2.position + Vector2(0, 14)
+		scene.interaction_revision = -1
+		scene.interact()
+		var total: float = scene.field_action.duration
+		scene.field_action.advance(total * fraction)
+		scene._process(0.0)
+		var lifted: bool = scene.field_action.item_lifted()
+		var hidden_while_lifted: bool = not lifted or not scene.barrel_nodes.b2.visible
+		scene._input(key(KEY_ESCAPE))
+		scene._process(1.0 / 60.0)
+		scene.interaction_revision = -1
+		var near: Dictionary = scene.nearest_interaction()
+		var fine: bool = hidden_while_lifted and not scene.field_action.active and scene.barrel_nodes.b2.visible and scene.barrel_nodes.b2.position == StormTask.BARRELS.b2.position and scene.storm.barrel_state("b2") == "margem" and scene.storm.cart.count("b2") == 0 and str(near.get("id", "")) == "barrel:b2" and scene.pushing() and not scene.cart_node.visible
+		if not fine:
+			print("    Esc em %.2f do gesto: visível=%s estado=%s carrinho=%s alvo=%s" % [fraction, scene.barrel_nodes.b2.visible, scene.storm.barrel_state("b2"), scene.storm.cart, near.get("id", "")])
+		esc_ok = esc_ok and fine
+	check(esc_ok, "Esc em qualquer instante do gesto de pegar devolve o tambor visível e interagível, sem duplicar")
+	# Esc no gesto de descarregar: os tambores continuam no carrinho (nada vai à plataforma).
+	scene.player_position = StormTask.PLATFORM + Vector2(0, -40)
+	scene.interaction_revision = -1
+	scene.interact()
+	scene.field_action.advance(scene.field_action.duration * 0.6)
+	scene._input(key(KEY_ESCAPE))
+	scene._process(1.0 / 60.0)
+	check(scene.storm.cart == ["b1"] and scene.storm.on_platform.is_empty() and scene.storm.trips == 0 and scene.barrel_nodes.b1.visible == false and scene.pushing(), "Esc ao descarregar mantém o tambor no carrinho, sem maré")
 	# Volta ao estado inicial da solução (o tambor b1 sai do carrinho de novo).
 	scene.storm.cart.clear()
 	scene.storm.eco_log.clear()

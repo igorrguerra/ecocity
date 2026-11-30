@@ -219,17 +219,39 @@ func _world_node(z: int, painter: Callable) -> Node2D:
 	add_child(node)
 	return node
 
-func _sync_storm_visuals() -> void:
-	if not is_instance_valid(slope_node):
-		return
-	var eco := storm.stage == StormTask.Stage.ECOPOINT
+## Visibilidade dos tambores: some só enquanto as mãos seguram o tambor no gesto de pegar.
+## Chamada também pela exploração a cada quadro do gesto e no Esc (field_action.cancel),
+## então cancelar depois de levantar devolve o tambor ao chão, no mesmo lugar.
+func _sync_barrels() -> void:
 	for id in barrel_nodes:
 		var state := storm.barrel_state(id)
 		var lifting: bool = field_action.item_lifted() and field_action.kind == "pickup" and field_action.target == StormTask.BARRELS[id].position
-		barrel_nodes[id].visible = storm.stage >= StormTask.Stage.ECOPOINT and storm.stage < StormTask.Stage.COMPLETE and state in ["margem", "perdido", "submerso"] and not lifting or (storm.stage <= StormTask.Stage.SHELTER and state == "margem")
+		var shown: bool = storm.stage >= StormTask.Stage.ECOPOINT and storm.stage < StormTask.Stage.COMPLETE and state in ["margem", "perdido", "submerso"] and not lifting or (storm.stage <= StormTask.Stage.SHELTER and state == "margem")
+		if barrel_nodes[id].visible != shown:
+			barrel_nodes[id].visible = shown
+			barrel_nodes[id].queue_redraw()
+	if is_instance_valid(cart_node):
+		var parked := storm.stage == StormTask.Stage.ECOPOINT and not pushing()
+		if parked and not cart_node.visible:
+			_show_parked_cart()
+		elif not parked and cart_node.visible:
+			cart_node.visible = false
+	if is_instance_valid(player_visual):
+		player_visual.queue_redraw()
+
+func _sync_pack_visibility() -> void:
+	super._sync_pack_visibility()
+	if not barrel_nodes.is_empty():
+		_sync_barrels()
+
+func _sync_storm_visuals() -> void:
+	if not is_instance_valid(slope_node):
+		return
+	_sync_barrels()
+	for id in barrel_nodes:
 		barrel_nodes[id].queue_redraw()
 	platform_node.queue_redraw()
-	cart_node.visible = eco and not pushing()
+
 	mural_node.visible = storm.stage <= StormTask.Stage.SHELTER or storm.stage == StormTask.Stage.COMPLETE
 	for bags in bags_nodes:
 		bags.visible = storm.stage > StormTask.Stage.SHELTER
@@ -810,10 +832,7 @@ func _update_cart(delta: float) -> void:
 	elif storm.stage == StormTask.Stage.ECOPOINT and not cart_node.visible:
 		# Gesto de carregar/descarregar: o jogador solta os cabos e o carrinho fica
 		# estacionado, apoiado nos pés, onde estava.
-		cart_node.position = cart_park
-		cart_node.z_index = int(cart_park.y) + (-30 if PushCart.view(cart_park_dir) == "back" else 20 if PushCart.view(cart_park_dir) == "front" else 0)
-		cart_node.visible = true
-		cart_node.queue_redraw()
+		_show_parked_cart()
 	if not splashes.is_empty():
 		for splash in splashes:
 			splash.t += delta / 0.4
@@ -1112,3 +1131,10 @@ var rainbow_fading := false
 func set_rainbow(value: float) -> void:
 	rainbow = clampf(value, 0.0, 1.0)
 	(world as StormWorld).set_rainbow(rainbow)
+
+## Carrinho estacionado (apoiado nos pés) onde o jogador soltou os cabos.
+func _show_parked_cart() -> void:
+	cart_node.position = cart_park
+	cart_node.z_index = int(cart_park.y) + (-30 if PushCart.view(cart_park_dir) == "back" else 20 if PushCart.view(cart_park_dir) == "front" else 0)
+	cart_node.visible = true
+	cart_node.queue_redraw()
