@@ -291,6 +291,7 @@ func campaign() -> void:
 	var sw: StormWorld = scene.world
 	var roots_before: int = sw.roots_draws
 	check(sw.roots_layer.visible and roots_before >= 1, "raízes da mata já estão no barranco antes da cena (sem crescer)")
+	root_geometry(sw)
 	scene.player_position = scene.BRIDGE_POINT + Vector2(-30, 0)
 	scene.interaction_revision = -1
 	scene.interact()
@@ -618,3 +619,37 @@ func complete_load() -> void:
 	scene.queue_free()
 	await process_frame
 	gs.storm_progress = {}
+
+## Raízes só na base dos troncos (curtas) e na face do barranco (finas e baixas):
+## nenhum risco longo atravessando a grama.
+func root_geometry(sw: StormWorld) -> void:
+	var strokes: Array = sw.build_root_strokes()
+	var base_ok := true
+	var bank_ok := true
+	var short_ok := true
+	var bases := 0
+	var banks := 0
+	for stroke in strokes:
+		var points: PackedVector2Array = stroke.points
+		var length := 0.0
+		for i in points.size() - 1:
+			var segment := points[i].distance_to(points[i + 1])
+			length += segment
+			short_ok = short_ok and segment <= 6.0
+		if stroke.kind == "base":
+			bases += 1
+			var near := false
+			for tree in StormWorld.BANK_TREES:
+				near = near or points[0].distance_to(tree) <= 6.0
+			for p in points:
+				base_ok = base_ok and StormWorld.BANK_TREES.any(func(tree: Vector2) -> bool: return p.distance_to(tree) <= StormProps.BASE_ROOT_MAX + 4.0)
+			base_ok = base_ok and near and length <= StormProps.BASE_ROOT_MAX + 2.0
+		else:
+			banks += 1
+			for p in points:
+				var edge: float = sw._bank_edge(p.y)
+				bank_ok = bank_ok and p.x >= edge - 16.0 and p.x <= edge + 2.0
+			bank_ok = bank_ok and length <= StormProps.BANK_ROOT_MAX + 3.0
+	check(bases >= 9 and base_ok, "raízes de apoio só na base dos troncos, curtas (≤ %d px)" % int(StormProps.BASE_ROOT_MAX))
+	check(banks >= 20 and bank_ok, "raízes finas só na face do barranco, a no máximo 16 px da água")
+	check(short_ok, "nenhum segmento longo atravessando a grama (≤ 6 px)")
