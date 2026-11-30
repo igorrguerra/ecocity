@@ -18,12 +18,28 @@ const CLEARING := {
 const CANS := {"lata_oficina": Vector2(565, 700), "lata_associacao": Vector2(214, 996), "lata_viveiro": Vector2(1520, 640)}
 const CIDA_GARDEN := Rect2(556, 880, 84, 50)
 const TALK_RANGE := 120.0
+## Fim do jogo (Cap. 3 concluído): cada morador numa atividade (desenhos em
+## EpilogueProps). O Seu Bento pesca na ponta do píer (VillageWorld.PIER), a Dona
+## Cida segura a cesta com o que colheu na horta e o Tiago brinca na praça com o
+## Lata, o cachorro que ele montou com latas, preso numa guia de cordão. Só o Seu
+## Bento muda de lugar.
+const EPILOGUE := {
+	"bento": {"position": Vector2(990, 727), "facing": Vector2.RIGHT},
+}
+## Percurso em oito do Lata na frente do Tiago (centro e raios).
+const DOG_HOME := Vector2(232, 652)
+const DOG_RADIUS := Vector2(42, 13)
 var host: Node
 var region := "vila"
 var visuals: Dictionary = {}
 var facings: Dictionary = {}
 var props: Node2D
 var clock := 0.0
+var dog: Node2D
+var dog_phase := 0.0
+var dog_heading := 1.0
+var dog_running := true
+var dog_leash_hand := Vector2.INF
 
 func setup(owner_node: Node, area: String) -> void:
 	host = owner_node
@@ -40,7 +56,15 @@ func present() -> Dictionary:
 	var people := VILLAGE.duplicate()
 	if not GameState.exploration_completed:
 		people.erase("carlos")
+	if epilogue():
+		for id in EPILOGUE:
+			if people.has(id):
+				people[id] = EPILOGUE[id]
 	return people
+
+## Vila depois do fim do jogo: os moradores ficam nas atividades do epílogo.
+func epilogue() -> bool:
+	return region == "vila" and GameState.storm_completed
 
 ## Fase da história para as falas: 1 = Capítulo 2 pendente (ou antes), 2 = Capítulo 2
 ## concluído e Capítulo 3 pendente (o temporal vem aí), 3 = Capítulo 3 concluído (pós-festa).
@@ -75,20 +99,79 @@ func _process(delta: float) -> void:
 		return
 	if visuals.size() != present().size():
 		_sync()
+	var ending := epilogue()
+	_update_dog(delta, ending and visuals.has("tiago"))
+	if dancing():
+		for id in visuals:
+			visuals[id].queue_redraw()
+		return
 	for id in visuals:
 		var node: Node2D = visuals[id]
 		var toward: Vector2 = host.player_position - node.position
 		var wanted: Vector2 = present()[id].facing
-		if toward.length() < TALK_RANGE:
+		# O Tiago acompanha o Lata com o olhar; o Seu Bento não tira o olho da boia.
+		if id == "tiago" and dog != null:
+			wanted = CharacterArt.facing8_sticky(dog.position - node.position, facings[id], 20.0)
+		if toward.length() < TALK_RANGE and faces_player(id):
 			wanted = CharacterArt.facing8_sticky(toward, facings[id])
 		if wanted != facings[id]:
 			facings[id] = wanted
 			node.queue_redraw()
-		elif _quest_mark(id) != "":
+		elif _quest_mark(id) != "" or (ending and id == "bento"):
 			node.queue_redraw()
 
+## Se o morador se vira para o jogador que chega perto. O Seu Bento, pescando, não tira
+## o olho da boia.
+func faces_player(id: String) -> bool:
+	return not (epilogue() and id == "bento")
+
+## Cria, move e remove o Lata (cachorro de latas do Tiago). Ele corre em oito na frente
+## do Tiago e, de tempos em tempos, para e abana o rabo.
+func _update_dog(delta: float, wanted: bool) -> void:
+	if not wanted:
+		if dog != null:
+			dog.queue_free()
+			dog = null
+		return
+	if dog == null:
+		dog = Node2D.new()
+		dog.name = "LataDog"
+		dog.draw.connect(func() -> void: EpilogueProps.draw_can_dog(dog, clock, dog_heading, dog_running, dog_leash_hand))
+		add_child(dog)
+	dog_running = fmod(clock, 7.0) < 5.4
+	if dog_running:
+		dog_phase += delta * 1.25
+	var before := dog.position
+	dog.position = DOG_HOME + Vector2(cos(dog_phase) * DOG_RADIUS.x, sin(dog_phase * 2.0) * DOG_RADIUS.y)
+	var step := dog.position.x - before.x
+	if absf(step) > 0.01:
+		dog_heading = signf(step)
+	# A guia sai da mão do Tiago do lado em que o Lata está (relativa ao Lata).
+	var tiago: Vector2 = visuals.tiago.position
+	var side := clampf((dog.position.x - tiago.x) / 10.0, -1.0, 1.0)
+	dog_leash_hand = tiago + Vector2(roundf(side * 7.0), -17) - dog.position
+	dog.z_index = int(dog.position.y)
+	dog.queue_redraw()
+
+## Se o morador está dançando agora (a festa do Cap. 3; ver StormVillagers).
+func dancing() -> bool:
+	return false
+
 func _draw_villager(node: Node2D, id: String) -> void:
-	CharacterArt.draw_npc(node, id, Vector2.ZERO, facings.get(id, Vector2.DOWN))
+	if dancing():
+		PartyDance.draw(node, CharacterArt.NPC_WALK.get(id, CharacterArt.LIA_WALK), id, clock)
+		return
+	var facing: Vector2 = facings.get(id, Vector2.DOWN)
+	var ending := epilogue()
+	if ending and id == "bento":
+		EpilogueProps.draw_fish_bucket(node, Vector2(-15, 0))
+	if ending and id == "cida" and facing.y < 0:
+		EpilogueProps.draw_basket(node, EpilogueProps.basket_spot(facing))
+	CharacterArt.draw_npc(node, id, Vector2.ZERO, facing)
+	if ending and id == "bento":
+		EpilogueProps.draw_fishing(node, clock)
+	if ending and id == "cida" and facing.y >= 0:
+		EpilogueProps.draw_basket(node, EpilogueProps.basket_spot(facing))
 	var mark := _quest_mark(id)
 	if mark != "" and host != null and not host.cutscene_active():
 		var bob := roundf(sin(clock * 4.0) * 2.0)
@@ -192,7 +275,10 @@ func _talk_tiago() -> void:
 	if state.get("done", false):
 		match phase:
 			2: _say([page("Já levei tudo pro ponto de coleta! O rádio diz que vem um temporal daqueles. Ainda bem que nenhuma lata ficou na rua pra enxurrada levar.", "tiago")])
-			3: _say([page("Já levei tudo pro ponto de coleta! E o ecoponto aguentou a Grande Chuva: nem uma gota de óleo voltou pro rio.", "tiago")])
+			3: _say([
+				page("Já levei tudo pro ponto de coleta! E o ecoponto aguentou a Grande Chuva: nem uma gota de óleo voltou pro rio.", "tiago"),
+				page("E esse aqui é o Lata, meu cachorro de latinha! Montei com as latas amassadas demais pra vender. Ele não late, mas faz um barulhão quando corre!", "tiago"),
+			])
 			_: _say([page("Já levei tudo pro ponto de coleta! O Carlos disse que o ecoponto vai ter até uma balança pra pesar o que a gente junta.", "tiago")])
 	elif not _has_backpack():
 		_say([page("Oi! Eu junto latas pra reciclar. Lata no lixo comum vira entulho; reciclada vira lata nova! Mas preciso de alguém com uma mochila boa pra me ajudar.", "tiago")])
@@ -237,7 +323,10 @@ func _talk_cida() -> void:
 	if state.get("done", false):
 		match phase:
 			2: _say([page("Olha como a muda pegou! Só tô de olho no céu: dizem que vem chuva forte. Raiz firme segura a terra, se Deus quiser.", "cida")])
-			3: _say([page("A muda aguentou a Grande Chuva, acredita? A enxurrada foi desviada das casas e a horta ficou inteirinha. Quem passa leva um pé de couve!", "cida")])
+			3: _say([
+				page("A muda aguentou a Grande Chuva, acredita? A enxurrada foi desviada das casas e a horta ficou inteirinha.", "cida"),
+				page("Olha só a cesta: couve, cenoura e tomate, tudo colhido hoje cedo. Quem passa leva um pé de couve pra casa!", "cida"),
+			])
 			_: _say([page("Olha como a muda pegou! A horta é de todo mundo: quem planta, colhe, e quem passa leva um pé de couve pra casa.", "cida")])
 	elif not _has_seed_kit():
 		match phase:
@@ -273,7 +362,10 @@ func _talk_bento() -> void:
 	elif state.get("done", false):
 		match phase:
 			2: _say([page("O rio tá generoso, mas o céu tá fechando pros lados do morro. Se a água subir, eu saio do píer na hora, prometo.", "bento", "worried")])
-			3: _say([page("A mata da margem segurou o barranco na Grande Chuva, como eu dizia. Hoje só pesco o que preciso: peixe pequeno volta pra água pra crescer.", "bento")])
+			3: _say([
+				page("Psiu... fala baixinho, que o lambari tá beliscando a isca!", "bento"),
+				page("A mata da margem segurou o barranco na Grande Chuva, como eu dizia. Hoje só pesco o que preciso: peixe pequeno volta pra água pra crescer.", "bento"),
+			])
 			_: _say([page("Hoje o rio tá generoso! Mas só pesco o que preciso. Peixe pequeno volta pra água pra crescer.", "bento")])
 	elif region == "clareira":
 		var stage := int(host.recovery.stage) if "recovery" in host else 0

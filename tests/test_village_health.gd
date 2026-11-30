@@ -8,6 +8,7 @@ func run() -> void:
 	logic()
 	await village()
 	await story_lines()
+	await epilogue_activities()
 	print("SAÚDE DE VERDEVALE: %d falha(s)" % failures)
 	quit(failures)
 
@@ -164,6 +165,64 @@ func story_lines() -> void:
 		await process_frame
 	gs._apply_save({})
 
+## Fim do jogo: Seu Bento pesca na ponta do píer, Dona Cida segura a cesta da horta e o
+## Tiago brinca com o Lata (cachorro de latas). Antes do fim, tudo fica como era.
+func epilogue_activities() -> void:
+	var gs := root.get_node("GameState")
+	gs._apply_save({"exploration_completed": true, "restoration_completed": true})
+	var before = load("res://scenes/exploration.tscn").instantiate()
+	before.persist_progress = false
+	root.add_child(before)
+	await process_frame
+	before.villagers._process(0.1)
+	check(not before.villagers.epilogue() and before.villagers.dog == null, "antes do fim do jogo não há atividades do epílogo")
+	check(before.villagers.present()["bento"].position == before.villagers.VILLAGE.bento.position, "antes do fim, Seu Bento fica no lugar de sempre")
+	before.queue_free()
+	await process_frame
+	gs._apply_save({"exploration_completed": true, "restoration_completed": true, "storm_completed": true})
+	var scene = load("res://scenes/exploration.tscn").instantiate()
+	scene.persist_progress = false
+	root.add_child(scene)
+	await process_frame
+	var villagers = scene.villagers
+	var spot: Vector2 = villagers.present()["bento"].position
+	check(villagers.epilogue() and scene.world.PIER.has_point(spot), "no fim, Seu Bento pesca na ponta do píer")
+	check(not scene.can_stand(spot) and near_reachable(scene, spot), "Seu Bento no píer tem colisão e continua acessível")
+	# Conversa a partir de um ponto do píer/margem em que o jogador cabe de verdade.
+	var stand := Vector2.INF
+	for radius in [24, 28, 32, 36, 40]:
+		for k in 24:
+			var candidate: Vector2 = spot + Vector2.RIGHT.rotated(TAU * k / 24.0) * radius
+			if stand == Vector2.INF and scene.can_stand(candidate): stand = candidate
+	check(stand != Vector2.INF, "há onde parar ao lado do Seu Bento no píer")
+	scene.player_position = stand
+	scene.interaction_revision = -1
+	scene.interact()
+	check(not scene.dialogue.is_empty() and str(scene.dialogue[0].character) == "bento", "dá para conversar com o Seu Bento pescando")
+	while not scene.dialogue.is_empty(): scene._advance_dialogue()
+	# O Seu Bento não tira o olho da boia, mesmo com o jogador do lado.
+	scene.player_position = spot + Vector2(-40, 0)
+	villagers._process(0.1)
+	check(villagers.facings["bento"] == Vector2.RIGHT, "Seu Bento continua virado para o rio enquanto pesca")
+	# O Lata corre na frente do Tiago e o Tiago acompanha com o olhar.
+	scene.player_position = Vector2(900, 300)
+	villagers._process(0.1)
+	check(villagers.dog != null, "o Lata (cachorro de latas) aparece com o Tiago")
+	var first: Vector2 = villagers.dog.position if villagers.dog != null else Vector2.ZERO
+	for i in 20: villagers._process(0.05)
+	check(villagers.dog.position != first and villagers.dog.position.distance_to(villagers.DOG_HOME) <= villagers.DOG_RADIUS.x + 1.0, "o Lata corre perto do Tiago")
+	var tiago_pos: Vector2 = villagers.present()["tiago"].position
+	var hand: Vector2 = villagers.dog.position + villagers.dog_leash_hand
+	check(villagers.dog_leash_hand != Vector2.INF and hand.distance_to(tiago_pos + Vector2(0, -17)) <= 8.0, "o Lata está na guia, presa na mão do Tiago")
+	check(villagers.dog_leash_hand.length() <= EpilogueProps_leash() + 12.0, "a guia alcança o Lata em todo o percurso")
+	check(villagers.facings["tiago"] == CharacterArt.facing8_sticky(villagers.dog.position - tiago_pos, villagers.facings["tiago"], 20.0), "Tiago olha para o Lata")
+	gs.villager_progress = {"tiago": {"done": true}, "cida": {"done": true}}
+	check(said(scene, "tiago").contains("Lata") and said(scene, "cida").contains("cesta"), "falas do fim citam o Lata e a cesta")
+	gs.villager_progress = {}
+	scene.queue_free()
+	await process_frame
+	gs._apply_save({})
+
 ## Texto de todas as páginas da conversa com um morador; depois encerra o diálogo.
 func said(scene, id: String) -> String:
 	scene.villagers.interact({"id": "npc:" + id, "position": scene.villagers.present()[id].position})
@@ -174,6 +233,10 @@ func said(scene, id: String) -> String:
 		scene._advance_dialogue()
 		guard += 1
 	return text
+
+## Comprimento da guia lido do script (referência direta à classe não compila em -s).
+func EpilogueProps_leash() -> float:
+	return load("res://scripts/exploration/epilogue_props.gd").LEASH_LENGTH
 
 func Villagers_position(scene) -> Vector2:
 	return scene.villagers.present()["bento"].position

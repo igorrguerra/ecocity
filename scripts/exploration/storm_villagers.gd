@@ -5,7 +5,10 @@ extends Villagers
 ## Depois do capítulo voltam aos lugares de sempre, com as tarefas da Saúde de
 ## VerdeVale (comportamento herdado de Villagers).
 const SHELTER_SPOTS := {"tiago": Vector2(164, 984), "cida": Vector2(262, 1000), "bento": Vector2(306, 980), "carlos": Vector2(120, 950)}
-const PARTY_SPOTS := {"tiago": Vector2(226, 516), "cida": Vector2(322, 514), "bento": Vector2(334, 572), "carlos": Vector2(226, 574)}
+## Na festa, o Carlos (que abre o discurso) fica na frente, entre a Lia e o Seu Bento e
+## acima da caixa de diálogo; o jogador
+## fica à esquerda (PRACA + (-46, 18)) e a Lia no centro, atrás dele.
+const PARTY_SPOTS := {"tiago": Vector2(226, 516), "cida": Vector2(322, 514), "bento": Vector2(334, 572), "carlos": Vector2(300, 574)}
 const ECOPOINT_CARLOS := Vector2(700, 904)
 ## Ligado durante a cena da festa (antes de a etapa virar COMPLETE).
 var party := false
@@ -16,6 +19,10 @@ func storm() -> StormTask:
 func calm() -> bool:
 	var task := storm()
 	return task == null or (task.stage == StormTask.Stage.COMPLETE and not party)
+
+## As atividades do fim do jogo só começam quando a vila volta à calma (depois da festa).
+func epilogue() -> bool:
+	return super.epilogue() and calm()
 
 func present() -> Dictionary:
 	var people := super.present()
@@ -36,6 +43,14 @@ func present() -> Dictionary:
 			entry.facing = Vector2.DOWN
 		result[id] = entry
 	return result
+
+## Na festa todo mundo dança (PartyDance).
+func dancing() -> bool:
+	return party
+
+## Na festa todos ficam de frente para a câmera (o jogador fica atrás do Carlos).
+func faces_player(id: String) -> bool:
+	return not party and super.faces_player(id)
 
 func revision() -> int:
 	var task := storm()

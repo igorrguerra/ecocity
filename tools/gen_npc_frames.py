@@ -4,9 +4,10 @@ Cada morador é derivado das planilhas de 8 direções do jogador e da Lia
 (assets/art/player_walk8_sem_mochila.png e assets/art/lia_walk8.png), que por sua vez
 vêm dos sprites desenhados à mão. O gerador troca as rampas de cor por grupo
 (boné, cabelo, pele, camisa, calça, sapato) mantendo a ordem de luminância, o
-contorno escuro e os pixels de sombreamento originais. Edições de forma (cabelo no
-lugar do boné, bigode, gravata, estampa) são feitas em coordenadas da cabeça, que é
-a mesma em todos os quadros de uma direção.
+contorno escuro e os pixels de sombreamento originais. Os moradores não usam chapéu:
+o boné/capacete da base vira cabelo (tools/npc_hair.py). Edições de forma (bigode,
+gravata) são feitas em coordenadas da cabeça, que é a mesma em todos os quadros de
+uma direção.
 
 Uso:  py tools/gen_npc_frames.py        (requer Pillow)
 
@@ -22,6 +23,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from PIL import Image
+
+from npc_hair import HairStyle, apply_hair
 
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "assets" / "art"
@@ -79,8 +82,18 @@ def ramp_map(groups: dict, group: str, target: list[str]) -> dict:
     return mapping
 
 
-def region(base: str, x: int, y: int, group: str) -> str:
+# Faixa do rosto (x) da Lia por direção; fora dela, entre a testa e o queixo, os tons de
+# pele e de creme são reflexos do cabelo (no castanho da Lia ficam bem; no cabelo
+# grisalho da Dona Cida virariam manchas). Costas (None): não há rosto.
+LIA_FACE = [(10, 22), (5, 12), (19, 26), None, (9, 19), (12, 22), None, None]
+
+
+def region(base: str, x: int, y: int, group: str, row: int = -1) -> str:
     """Cores compartilhadas entre grupos são decididas pela posição na célula."""
+    if base == "lia" and row >= 0 and group in ("skin", "shirt") and 9 <= y <= 17:
+        face = LIA_FACE[row]
+        if face is None or not face[0] <= x <= face[1]:
+            return "hair"
     if base == "player" and group == "shoe" and y < 40:
         return "skin"  # sombra da pele usa os mesmos tons do sapato
     if base == "lia" and group == "shirt" and y < 21:
@@ -119,10 +132,14 @@ def recolor(sheet: Image.Image, base: str, spec: dict) -> Image.Image:
                     p = cell.getpixel((x, y))
                     if not p[3]:
                         continue
-                    group = region(base, x, y, table[p[:3]])
+                    group = region(base, x, y, table[p[:3]], row if "hair" in spec else -1)
                     mapping = maps.get(group)
                     if group == "skin" and base == "player" and table[p[:3]] == "shoe":
                         mapping = maps.get("skin_shadow", maps.get("skin"))
+                    if mapping and p[:3] not in mapping and group == "hair":
+                        # Reflexo reclassificado como cabelo: tom do cabelo de luminância mais próxima.
+                        nearest = min(mapping, key=lambda c: abs(lum(c) - lum(p)))
+                        mapping = {p[:3]: mapping[nearest]}
                     if mapping and p[:3] in mapping:
                         color = mapping[p[:3]]
                         pattern = spec.get("patterns", {}).get(group)
@@ -131,6 +148,13 @@ def recolor(sheet: Image.Image, base: str, spec: dict) -> Image.Image:
                         out.putpixel((ox + x, oy + y), color)
             for edit in spec.get("edits", {}).get(row, []):
                 edit(out, ox, oy + dy)
+            if "hair" in spec:
+                def group_at(x, y, cell=cell, dy=dy):
+                    if not (0 <= x < CW and 0 <= y + dy < CH):
+                        return None
+                    p = cell.getpixel((x, y + dy))
+                    return region(base, x, y + dy, table[p[:3]], row) if p[3] else None
+                apply_hair(out, base, row, ox, oy + dy, spec["hair"], group_at)
     return out
 
 
@@ -156,13 +180,94 @@ def outline_box(points: list[tuple[int, int]], color: str = "141113"):
     return paint(points, color)
 
 
-def tie(x: int, top: int, bottom: int):
-    """Gravata verde e gola clara no peito (vistas de frente)."""
+# Terno do Carlos (igual ao retrato): paletó azul-marinho com lapelas, camisa azul-clara
+# no decote em V, gravata verde com nó, broche de folha e botões escuros.
+SUIT = {
+    "L": "cfe0ee",  # camisa azul-clara
+    "S": "a9c4dc",  # camisa na sombra
+    "K": "4caa63",  # nó da gravata
+    "G": "2f8a4a",  # gravata
+    "D": "1f5a33",  # ponta da gravata
+    "E": "4a66a0",  # borda clara da lapela / bolso
+    "B": "0f172b",  # botões e fechamento do paletó
+    "F": "9ee07a",  # broche de folha
+}
+
+
+def suit_front(c: int, near: int = 0):
+    """Decote em V de frente, centrado em x = c. near > 0 alarga o lado direito
+    (vistas de três quartos), near < 0 o esquerdo."""
+    left, right = (1 if near < 0 else 0), (1 if near > 0 else 0)
+    rows = {
+        23: {c - 2: "L", c - 1: "L", c: "K", c + 1: "L", c + 2: "L"},
+        24: {c - 3 - left: "E", c - 2: "L", c - 1: "L", c: "K", c + 1: "L", c + 2: "L", c + 3 + right: "E"},
+        25: {c - 2 - left: "E", c - 1: "S", c: "G", c + 1: "S", c + 2 + right: "E"},
+        26: {c - 2 - left: "E", c - 1: "S", c: "G", c + 1: "S", c + 2 + right: "E", c + 4 + right: "F"},
+        27: {c - 1: "E", c: "G", c + 1: "E"},
+        28: {c - 1: "E", c: "G", c + 1: "E", c + 3 + right: "E", c + 4 + right: "E"},
+        29: {c: "D"},
+        30: {c: "B"},
+        32: {c: "B"},
+    }
+    points = [(x, y, SUIT[k]) for y, line in rows.items() for x, k in line.items()]
+
     def apply(out, ox, oy):
-        for y in range(top, bottom + 1):
-            out.putpixel((ox + x, oy + y), hexc("2f7a46") if y > top else hexc("3e9457"))
-        out.putpixel((ox + x - 1, oy + top), hexc("cfe0ee"))
-        out.putpixel((ox + x + 1, oy + top), hexc("cfe0ee"))
+        for x, y, color in points:
+            if out.getpixel((ox + x, oy + y))[3]:
+                out.putpixel((ox + x, oy + y), hexc(color))
+    return apply
+
+
+def clean_strap():
+    """A base (jogador sem mochila) ainda tem a alça marrom da mochila no peito, que
+    aparece nos quadros de passagem: vira paletó. A mão (pele clara ao lado) fica."""
+    def light_skin(p):
+        return p[3] and p[0] > p[2] + 25 and lum(p) >= 150
+
+    def apply(out, ox, oy):
+        for y in range(23, 30):
+            for x in range(11, 21):
+                p = out.getpixel((ox + x, oy + y))
+                if not (p[3] and p[0] > p[2] + 25 and lum(p) < 150):
+                    continue
+                around = [out.getpixel((ox + nx, oy + ny)) for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))]
+                if not any(light_skin(q) for q in around):
+                    out.putpixel((ox + x, oy + y), hexc("22355f"))
+    return apply
+
+
+def suit_back(c: int):
+    """Costas: gola da camisa sobre a do paletó e a fenda no meio."""
+    points = [(c - 1, 23, "S"), (c, 23, "L"), (c + 1, 23, "L"), (c + 2, 23, "S")]
+    points += [(x, 24, "E") for x in range(c - 2, c + 4)]
+    points += [(c, y, "B") for y in (30, 31, 32, 33)]
+
+    def apply(out, ox, oy):
+        for x, y, k in points:
+            if out.getpixel((ox + x, oy + y))[3]:
+                out.putpixel((ox + x, oy + y), hexc(SUIT[k]))
+    return apply
+
+
+def suit_side(look: int):
+    """De lado (look -1 = esquerda): gola, nó e gravata na frente do peito, lapela
+    atrás dela; a alça marrom da mochila da base vira paletó."""
+    base = [(13, 23, "L"), (14, 23, "S"), (13, 24, "K"), (14, 24, "L"), (15, 24, "E"),
+            (13, 25, "G"), (14, 25, "S"), (15, 25, "E"), (13, 26, "G"), (14, 26, "E"),
+            (12, 27, "G"), (13, 27, "E"), (12, 28, "D"), (13, 28, "E")]
+    if look > 0:
+        base = [(31 - x, y, k) for x, y, k in base]
+
+    def apply(out, ox, oy):
+        # Alça da mochila (marrom) no peito vira paletó.
+        for y in range(23, 30):
+            for x in range(10, 22):
+                p = out.getpixel((ox + x, oy + y))
+                if p[3] and p[0] > p[2] + 25 and y < 29:
+                    out.putpixel((ox + x, oy + y), hexc("263b63"))
+        for x, y, k in base:
+            if out.getpixel((ox + x, oy + y))[3]:
+                out.putpixel((ox + x, oy + y), hexc(SUIT[k]))
     return apply
 
 
@@ -206,40 +311,32 @@ def merge(*edit_sets: dict) -> dict:
 GRAY_HAIR = ["2c2b30", "45444a", "5e5d63", "77767c", "8e8d92", "a2a1a5", "b4b3b6", "c4c3c5"]
 
 
-def strands(dark: str):
-    """Mechas: quebra o volume liso do boné para ler como cabelo."""
-    def apply(x: int, y: int, color: tuple) -> tuple:
-        if (x + y * 2) % 5 == 0 and lum(color) > 90:
-            return hexc(dark)
-        return color
-    return apply
-CARLOS_BRIM = {
-    1: [erase_box(4, 7, 8, 11), outline_box([(9, 8), (9, 9), (9, 10), (9, 11)])],
-    2: [erase_box(24, 6, 27, 10), outline_box([(23, 7), (23, 8), (23, 9), (23, 10)])],
-}
-
 NPCS = {
     "carlos": {
         "base": "player",
         "ramps": {
-            "cap": GRAY_HAIR,
-            "hair": ["2b2a2e", "4a494f", "8f8e93", "acabaf"],
+            "cap": ["141316", "2c2b31", "3d3c43", "57565e", "3d3c43", "2c2b31", "1f1e22", "6a696f"],
+            "hair": ["2b2a2e", "6a696f", "9a999d", "b4b3b6"],
             "skin": ["f0b07a", "dc9a63", "b67a4c", "9a633c"],
             "skin_shadow": ["9a633c", "7f5232", "b67a4c", "c98b5a", "dfe3ea"],
-            "shirt": ["405c8f", "2f4775", "263b63", "1d2e4f", "131f38", "2a3550"],
-            "pants": ["263b63", "1d2e4f", "141f36"],
+            "shirt": ["3a5487", "2c4475", "22355f", "1a2a4d", "111b33", "263b63"],
+            "pants": ["22355f", "1a2a4d", "111b33"],
             "shoe": ["2e2523", "1d1716", "3d302c", "2a201d", "6b6266"],
         },
-        "patterns": {"cap": strands("6a696f")},
-        "edits": merge(CARLOS_BRIM, mustache("8f8e93"), {
-            0: [tie(15, 24, 31)], 4: [tie(13, 24, 31)], 5: [tie(18, 24, 31)],
+        # Cabelo escuro penteado, com as têmporas grisalhas (retrato do Carlos).
+        "hair": HairStyle("short", ["111013", "2c2b31", "3e3d45", "5d5c65", "8a8992"], lower=2),
+        "edits": merge(mustache("4a494f"), {
+            0: [clean_strap(), suit_front(15)], 4: [clean_strap(), suit_front(14, -1)],
+            5: [clean_strap(), suit_front(17, 1)],
+            3: [suit_back(15)], 6: [suit_back(15)], 7: [suit_back(15)],
+            1: [suit_side(-1)], 2: [suit_side(1)],
         }),
     },
     "bento": {
         "base": "player",
         "ramps": {
-            "cap": ["f3dc96", "e3c374", "cfa855", "b58c3c", "93702c", "6e5221", "4f3a17", "e9d085"],
-            "hair": ["2b2a2e", "5d5c61", "9a999d", "c4c3c6"],
+            "cap": ["3a393e", "a9a8ac", "b4b3b6", "c4c3c6", "d6d5d8", "e8e7e9", "d6d5d8", "c4c3c6"],
+            "hair": ["3a393e", "a9a8ac", "d6d5d8", "e8e7e9"],
             "skin": ["c98455", "b06f43", "8f5734", "744528"],
             "skin_shadow": ["744528", "5c3620", "8f5734", "a5683f", "c2c6cb"],
             "shirt": ["7fae6a", "5f9150", "4a7a3e", "355c2d", "1f3a1b", "4f5a4a"],
@@ -247,24 +344,27 @@ NPCS = {
             "shoe": ["5b4330", "3f2e21", "6e5440", "4a372a", "a8a39a"],
         },
         "patterns": {"shirt": plaid("2f5a2c", "a9cf8b")},
-        "edits": mustache("c4c3c6"),
+        "hair": HairStyle("buzz", ["3a393e", "aeadb2", "cdcccf", "e2e1e3", "f2f2f3"],
+                          skin=["8f5734", "b06f43", "c98455", "d39062"], lower=3),
+        "edits": mustache("dcdbdd"),
     },
     "tiago": {
         "base": "player",
         "ramps": {
-            "cap": ["57a564", "3f8c4f", "5ab067", "48985a", "4e9f5d", "2c6a3a", "1a4224", "6abd75"],
+            "cap": ["0a0707", "1a1312", "2a1f1c", "352723", "2a1f1c", "1a1312", "0f0b0b", "45362f"],
             "hair": ["0f0b0b", "1a1312", "2a1f1c", "352723"],
             "skin": ["b8774b", "a3653c", "7d4b2b", "6a3d22"],
             "skin_shadow": ["6a3d22", "53301b", "7d4b2b", "93593a", "9aa4b2"],
             "shirt": ["f6cf4f", "e8b53a", "d39a2a", "a3741e", "5a3f10", "b39a5a"],
             "pants": ["4b6fa8", "3c5c8f", "2b4370"],
         },
+        "hair": HairStyle("curly", ["0a0707", "1a1312", "2a1f1c", "45362f", "5e4a40"]),
     },
     "cida": {
         "base": "lia",
         "ramps": {
-            "cap": ["e36a4d", "cf5440", "b84135", "e87859", "f08a66"],
-            "hair": ["5d5c61", "7a797e", "9a999d", "b5b4b8", "cfced0", "e3e2e3"],
+            "cap": ["7a797e", "9a999d", "b5b4b8", "c4c3c6", "cfced0"],
+            "hair": ["6a696e", "85848a", "9a999d", "aeadb1", "c0bfc2", "cfced0"],
             "skin": ["a8693f", "8d5432", "6c3e23", "55301b"],
             "vest": ["8a6aa8", "6f5390", "a283bf", "5a4476", "463660"],
             "shirt": ["f1e3d0", "d9c7ae", "bba78c"],
@@ -273,7 +373,8 @@ NPCS = {
             "face": ["8d5432", "a8693f", "c98a5a"],
             "shoe_light": ["6b5040", "5a4334", "4a372b"],
         },
-        "patterns": {"cap": dots("f7efd9"), "vest": dots("c9b1de")},
+        "patterns": {"vest": dots("c9b1de")},
+        "hair": HairStyle("pulled", ["2f2e33", "85848a", "9a999d", "b5b4b8", "d4d3d5"], lower=3),
     },
 }
 
