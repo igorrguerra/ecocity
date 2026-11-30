@@ -52,6 +52,8 @@ const HEAD_INSPECT_POINT := Vector2(970, 512)
 const SUPPORT_INSPECT_POINT := Vector2(1020, 594)
 const TRAILS := [Rect2(64, 496, 928, 80), Rect2(400, 512, 80, 330), Rect2(242, 360, 61, 170), Rect2(688, 336, 80, 528), Rect2(288, 784, 624, 64), Rect2(1088, 512, 336, 64), Rect2(1216, 448, 96, 128), Rect2(1280, 560, 96, 152)]
 ## Calçamento de paralelepípedos na praça (junção do caminho da Casa da praça com a rua).
+## Bancos da praça (posições e colisões de sempre).
+const BENCHES := [Vector2(440, 416), Vector2(584, 592)]
 const PLAZA := Rect2(204, 484, 136, 104)
 ## Lajotas diante das portas: Casa da praça, Oficina, Associação e Viveiro.
 const DOOR_YARDS := [Rect2(238, 346, 52, 24), Rect2(704, 338, 80, 22), Rect2(208, 856, 48, 30), Rect2(1264, 424, 40, 24)]
@@ -127,8 +129,10 @@ func _init() -> void:
 		# Colisão do tamanho da tabuleta desenhada (placas curtas ocupam menos grama).
 		var drawn := sign_rect(sign.position, sign.text)
 		props.append({"kind": "sign", "position": sign.position, "text": sign.text, "id": "sign:%d" % i, "sort_y": sign.position.y + 22, "solid": Rect2(drawn.position.x, sign.position.y - 8, drawn.size.x, 30)})
-	for point in [Vector2(440, 416), Vector2(584, 592)]:
-		props.append({"kind": "bench", "position": point, "sort_y": point.y + 20, "solid": Rect2(point + Vector2(-2, -8), Vector2(52, 28))})
+	# Bancos da praça: o primeiro com encosto, o segundo sem (WorldProps.draw_bench).
+	for i in BENCHES.size():
+		var point: Vector2 = BENCHES[i]
+		props.append({"kind": "bench", "position": point, "variant": i % 2, "bench_index": i, "sort_y": point.y + 20, "solid": Rect2(point + Vector2(-2, -8), Vector2(52, 28))})
 	props.append({"kind": "board", "position": BOARD_POSITION, "sort_y": BOARD_POSITION.y + 18, "solid": Rect2(BOARD_POSITION + Vector2(-30, -12), Vector2(60, 32))})
 	_add_scenery_props()
 	props.append({"kind": "chest", "position": NURSERY_POSITION, "sort_y": NURSERY_POSITION.y + 6, "solid": Rect2(NURSERY_POSITION + Vector2(-18, -26), Vector2(36, 32))})
@@ -315,7 +319,7 @@ func depth_props() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	var band := maxi(health_band, 0)
 	for prop in props:
-		if prop.kind in ["tree", "bush", "pot"]:
+		if prop.kind in ["tree", "bush", "pot", "bench"]:
 			var copy: Dictionary = prop.duplicate()
 			copy.band = band
 			result.append(copy)
@@ -516,13 +520,21 @@ func _sign(point: Vector2, title: String, canvas: CanvasItem = null) -> void:
 	canvas.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 2, outline)
 	canvas.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("fbefcf"))
 
-func _bench(point: Vector2, canvas: CanvasItem = null) -> void:
+func _bench(point: Vector2, canvas: CanvasItem = null, prop: Dictionary = {}) -> void:
 	if canvas == null:
 		canvas = self
-	canvas.draw_rect(Rect2(point, Vector2(48, 12)), Color("b59563"))
-	canvas.draw_rect(Rect2(point + Vector2(2, -8), Vector2(44, 5)), Color("c5a773"))
-	canvas.draw_rect(Rect2(point + Vector2(5, 12), Vector2(5, 8)), Color("6c7155"))
-	canvas.draw_rect(Rect2(point + Vector2(38, 12), Vector2(5, 8)), Color("6c7155"))
+	WorldProps.draw_bench(canvas, point, int(prop.get("variant", WorldProps.BENCH_BACKREST)), self is StormWorld, bench_extra(prop))
+
+## Detalhe do banco conforme a Saúde de VerdeVale: folhas caídas na vila em alerta, vaso
+## com muda a partir de 50% e um gatinho cochilando na vila modelo (100%).
+static func bench_extra(prop: Dictionary) -> String:
+	if not prop.has("band") or not prop.has("bench_index"):
+		return ""
+	var band: int = prop.band
+	var index: int = prop.bench_index
+	if index == 1:
+		return "cat" if band >= 4 else "leaves" if band <= 1 else ""
+	return "pot" if band >= 2 else ""
 
 func draw_prop(canvas: CanvasItem, prop: Dictionary) -> void:
 	var point: Vector2 = prop.position
@@ -530,7 +542,7 @@ func draw_prop(canvas: CanvasItem, prop: Dictionary) -> void:
 		"cistern": WorldProps.draw_cistern(canvas, point, prop.get("repaired", false))
 		"tree": _tree_species(point, prop.small, "ipe" if prop.yellow else prop.get("species", tree_species(point, prop.small)), int(prop.get("band", 0)), canvas)
 		"sign": _sign(point, prop.text, canvas)
-		"bench": _bench(point, canvas)
+		"bench": _bench(point, canvas, prop)
 		"board": VillageDecor.draw_project_board(canvas, point)
 		"bush":
 			var flowers: Color = prop.flower if int(prop.get("band", 0)) >= int(prop.bloom_band) else Color(0, 0, 0, 0)

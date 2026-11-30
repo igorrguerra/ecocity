@@ -1779,3 +1779,135 @@ static func _vd_net_strands(dst: Image, c: Vector2, radii: Vector2) -> void:
 		for i in range(6):
 			var p := c + Vector2(x0 + i * 0.5, -radii.y * 0.6 + i * 1.2)
 			_put(dst, roundi(p.x), roundi(p.y), VD_NET[2] if i % 2 == 0 else VD_NET[1])
+
+# --- Banco de praça ----------------------------------------------------------------------
+
+## Variantes do banco.
+const BENCH_BACKREST := 0
+const BENCH_BACKLESS := 1
+const BENCH_WOOD := [Color("2f1d12"), Color("7a5232"), Color("b98a52"), Color("d7a96a"), Color("ecc489")]
+const BENCH_IRON := [Color("1d1f1e"), Color("34383a"), Color("575d5c")]
+## Quantas vezes draw_bench foi chamado (testes: todos os bancos usam esta função).
+static var bench_draws := 0
+
+## Banco de praça pixel-art em 3/4: ripas de madeira separadas no assento (e no encosto,
+## na variante BENCH_BACKREST), veios, pregos, pés de ferro fundido com travessa, desgaste,
+## contorno escuro, luz do alto à esquerda e sombra de contato. `point` é o canto de cima
+## à esquerda do assento (mesma área de antes: x −2…50, y −12…22).
+## `wet`: madeira escura com reflexos, gotas e poça embaixo (temporal do Cap. 3).
+## `extra`: "" | "leaves" (folhas caídas) | "pot" (vaso com planta ao lado) | "cat" (gatinho).
+static func draw_bench(canvas: CanvasItem, point: Vector2, variant: int = BENCH_BACKREST, wet: bool = false, extra: String = "") -> void:
+	bench_draws += 1
+	var p := point.round()
+	var o: Color = BENCH_WOOD[0]
+	var wood: Array = BENCH_WOOD.duplicate()
+	if wet:
+		for i in range(1, wood.size()):
+			wood[i] = (wood[i] as Color).darkened(0.28).lerp(Color("4f6470"), 0.12)
+	var iron: Array = BENCH_IRON
+	# Sombra de contato (e poça, quando molhado).
+	if wet:
+		_bench_ellipse(canvas, p + Vector2(24, 20), Vector2(31, 5), Color(0.33, 0.48, 0.58, 0.55))
+		_bench_ellipse(canvas, p + Vector2(22, 19), Vector2(20, 2.5), Color(0.72, 0.84, 0.9, 0.35))
+	_bench_ellipse(canvas, p + Vector2(24, 19), Vector2(27, 4), Color(0.09, 0.14, 0.1, 0.32))
+	# Pés de ferro fundido: perna curva com pé alargado e travessa entre eles.
+	for x in [4.0, 39.0]:
+		canvas.draw_rect(Rect2(p + Vector2(x - 1, 9), Vector2(7, 11)), iron[0])
+		canvas.draw_rect(Rect2(p + Vector2(x, 10), Vector2(5, 9)), iron[1])
+		canvas.draw_rect(Rect2(p + Vector2(x, 10), Vector2(1, 9)), iron[2])
+		canvas.draw_rect(Rect2(p + Vector2(x - 2, 18), Vector2(9, 3)), iron[0])
+		canvas.draw_rect(Rect2(p + Vector2(x - 1, 18), Vector2(7, 1)), iron[2])
+		canvas.draw_rect(Rect2(p + Vector2(x + 1, 13), Vector2(2, 2)), iron[0])
+	canvas.draw_rect(Rect2(p + Vector2(9, 15), Vector2(30, 3)), iron[0])
+	canvas.draw_rect(Rect2(p + Vector2(9, 15), Vector2(30, 1)), iron[2])
+	# Encosto: dois montantes de ferro e duas ripas.
+	if variant == BENCH_BACKREST:
+		for x in [5.0, 40.0]:
+			canvas.draw_rect(Rect2(p + Vector2(x - 1, -12), Vector2(5, 15)), iron[0])
+			canvas.draw_rect(Rect2(p + Vector2(x, -11), Vector2(3, 13)), iron[1])
+			canvas.draw_rect(Rect2(p + Vector2(x, -11), Vector2(1, 13)), iron[2])
+		for y in [-11.0, -6.0]:
+			_bench_slat(canvas, Rect2(p + Vector2(-1, y), Vector2(50, 4)), wood, o, int(y) + 7, wet)
+	# Assento: três ripas vistas de cima, com frestas, e a frente da tábua.
+	canvas.draw_rect(Rect2(p + Vector2(-2, 0), Vector2(52, 13)), o)
+	for i in 3:
+		_bench_slat(canvas, Rect2(p + Vector2(-1, 1 + i * 3), Vector2(50, 2)), wood, o, i * 11 + 3, wet)
+	canvas.draw_rect(Rect2(p + Vector2(-1, 10), Vector2(50, 2)), wood[1])
+	canvas.draw_rect(Rect2(p + Vector2(-1, 10), Vector2(50, 1)), (wood[1] as Color).lightened(0.08))
+	# Desgaste: lugar mais claro onde se senta e uma rachadura.
+	canvas.draw_rect(Rect2(p + Vector2(15, 4), Vector2(9, 1)), Color(wood[4], 0.55))
+	canvas.draw_rect(Rect2(p + Vector2(31, 7), Vector2(4, 1)), wood[1])
+	canvas.draw_rect(Rect2(p + Vector2(34, 8), Vector2(2, 1)), wood[1])
+	if wet:
+		# Reflexos e gotas pingando da frente do assento.
+		for k in 5:
+			canvas.draw_rect(Rect2(p + Vector2(3 + k * 10, 2 + (k % 3) * 3), Vector2(3, 1)), Color(0.86, 0.93, 0.98, 0.7))
+		for x in [7.0, 21.0, 33.0, 45.0]:
+			canvas.draw_rect(Rect2(p + Vector2(x, 12), Vector2(1, 2)), Color("8fbcd4"))
+			canvas.draw_rect(Rect2(p + Vector2(x, 16 + int(x) % 3), Vector2(1, 1)), Color("b9dcec"))
+	match extra:
+		"leaves":
+			for leaf in [[Vector2(8, 3), Color("c27a2e")], [Vector2(27, 6), Color("a8552a")], [Vector2(-4, 21), Color("c9a03a")], [Vector2(18, 22), Color("b0632b")], [Vector2(46, 21), Color("c27a2e")]]:
+				canvas.draw_rect(Rect2(p + leaf[0], Vector2(3, 2)), leaf[1])
+				canvas.draw_rect(Rect2(p + leaf[0] + Vector2(1, 0), Vector2(1, 1)), (leaf[1] as Color).lightened(0.25))
+		"pot":
+			_bench_pot(canvas, p + Vector2(57, 20))
+		"cat":
+			_bench_cat(canvas, p + Vector2(30, 6))
+
+## Ripa de madeira com contorno, luz em cima, veios e pregos nas pontas.
+static func _bench_slat(canvas: CanvasItem, rect: Rect2, wood: Array, outline: Color, seed: int, wet: bool) -> void:
+	canvas.draw_rect(rect.grow(1), outline)
+	canvas.draw_rect(rect, wood[2])
+	canvas.draw_rect(Rect2(rect.position, Vector2(rect.size.x, 1)), wood[3])
+	if rect.size.y > 2:
+		canvas.draw_rect(Rect2(rect.position.x, rect.end.y - 1, rect.size.x, 1), wood[1])
+	for k in 3:
+		var gx := rect.position.x + 4 + float((seed * 7 + k * 17) % int(rect.size.x - 12))
+		canvas.draw_rect(Rect2(gx, rect.position.y + float(k % int(rect.size.y)), 5 + (seed + k) % 4, 1), (wood[1] as Color).lerp(wood[2], 0.4))
+	var nail := Color("8a8f8c") if not wet else Color("6d7a80")
+	for x in [rect.position.x + 6, rect.end.x - 8]:
+		canvas.draw_rect(Rect2(x, rect.position.y + floorf(rect.size.y * 0.5) - (0 if rect.size.y > 2 else 1), 1, 1), nail)
+
+static func _bench_ellipse(canvas: CanvasItem, center: Vector2, radii: Vector2, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in 12:
+		var angle := TAU * i / 12.0
+		points.append(center + Vector2(cos(angle) * radii.x, sin(angle) * radii.y))
+	canvas.draw_colored_polygon(points, color)
+
+## Vasinho de barro com muda, ao lado do banco (vila saudável).
+static func _bench_pot(canvas: CanvasItem, base: Vector2) -> void:
+	_bench_ellipse(canvas, base, Vector2(6, 2), Color(0.09, 0.14, 0.1, 0.3))
+	canvas.draw_rect(Rect2(base + Vector2(-5, -8), Vector2(10, 8)), Color("5c2f1e"))
+	canvas.draw_rect(Rect2(base + Vector2(-4, -7), Vector2(8, 7)), Color("c4704f"))
+	canvas.draw_rect(Rect2(base + Vector2(-5, -10), Vector2(10, 3)), Color("d98a63"))
+	canvas.draw_rect(Rect2(base + Vector2(-3, -6), Vector2(1, 5)), Color("e3a07a"))
+	canvas.draw_rect(Rect2(base + Vector2(0, -16), Vector2(1, 6)), Color("3a6d43"))
+	for leaf in [Vector2(-4, -15), Vector2(1, -18), Vector2(1, -13)]:
+		canvas.draw_rect(Rect2(base + leaf, Vector2(4, 2)), Color("5f9d55"))
+		canvas.draw_rect(Rect2(base + leaf, Vector2(2, 1)), Color("8fc56c"))
+
+## Gatinho laranja sentado no assento, rabo pendurado (vila modelo).
+static func _bench_cat(canvas: CanvasItem, seat: Vector2) -> void:
+	var o := Color("2b1a10")
+	var fur := Color("e08a3c")
+	var light := Color("f4b26a")
+	canvas.draw_rect(Rect2(seat + Vector2(-1, -6), Vector2(10, 8)), o)
+	canvas.draw_rect(Rect2(seat + Vector2(0, -5), Vector2(8, 6)), fur)
+	canvas.draw_rect(Rect2(seat + Vector2(1, -5), Vector2(3, 2)), light)
+	canvas.draw_rect(Rect2(seat + Vector2(2, -4), Vector2(1, 4)), Color("b8642a"))
+	canvas.draw_rect(Rect2(seat + Vector2(5, -4), Vector2(1, 4)), Color("b8642a"))
+	# Cabeça com orelhas, olhos e focinho.
+	canvas.draw_rect(Rect2(seat + Vector2(5, -11), Vector2(7, 6)), o)
+	canvas.draw_rect(Rect2(seat + Vector2(6, -10), Vector2(5, 4)), fur)
+	canvas.draw_rect(Rect2(seat + Vector2(5, -12), Vector2(2, 2)), o)
+	canvas.draw_rect(Rect2(seat + Vector2(10, -12), Vector2(2, 2)), o)
+	canvas.draw_rect(Rect2(seat + Vector2(6, -11), Vector2(1, 1)), fur)
+	canvas.draw_rect(Rect2(seat + Vector2(10, -11), Vector2(1, 1)), fur)
+	canvas.draw_rect(Rect2(seat + Vector2(7, -9), Vector2(1, 1)), Color("2a3a20"))
+	canvas.draw_rect(Rect2(seat + Vector2(9, -9), Vector2(1, 1)), Color("2a3a20"))
+	canvas.draw_rect(Rect2(seat + Vector2(8, -8), Vector2(1, 1)), Color("e88a8a"))
+	# Rabo caindo pela frente do assento.
+	canvas.draw_rect(Rect2(seat + Vector2(-2, 0), Vector2(2, 8)), o)
+	canvas.draw_rect(Rect2(seat + Vector2(-2, 1), Vector2(1, 6)), fur)

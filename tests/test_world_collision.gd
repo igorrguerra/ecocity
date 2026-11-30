@@ -56,6 +56,7 @@ func run() -> void:
 	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.sort_y < b.sort_y)
 	check(ordered[1].kind == "sign", "placa desenha na frente de quem está atrás")
 	await scenery_checks(scene, world)
+	await bench_checks(scene, world)
 	scene.queue_free()
 	await process_frame
 	clearing_sign_checks()
@@ -243,3 +244,29 @@ func check(condition: bool, text: String) -> void:
 	else:
 		failures += 1
 		printerr("  ✗ " + text)
+
+## Bancos: todos desenhados por WorldProps.draw_bench, nas mesmas posições e colisões.
+func bench_checks(scene, world: VillageWorld) -> void:
+	var benches: Array = world.props.filter(func(p): return p.kind == "bench")
+	check(benches.size() == 2 and benches.all(func(b): return VillageWorld.BENCHES.has(b.position) and b.solid == Rect2(b.position + Vector2(-2, -8), Vector2(52, 28))), "bancos da vila nas mesmas posições e colisões")
+	check(benches.any(func(b): return b.variant == WorldProps.BENCH_BACKREST) and benches.any(func(b): return b.variant == WorldProps.BENCH_BACKLESS), "bancos com e sem encosto")
+	check(not world.can_stand(Vector2(461, 420)) and world.can_stand(Vector2(461, 452)), "banco bloqueia o assento e não a frente")
+	for b in benches:
+		check(not VillageWorld.TRAILS.any(func(r): return r.intersects(b.solid)), "banco em %s fora dos caminhos" % b.position)
+	var before: int = WorldProps.bench_draws
+	scene._rebuild_props()
+	for i in 3: await process_frame
+	check(WorldProps.bench_draws - before >= benches.size(), "os bancos são desenhados por WorldProps.draw_bench (%d)" % (WorldProps.bench_draws - before))
+	# Detalhe conforme a Saúde de VerdeVale.
+	check(VillageWorld.bench_extra({"band": 0, "bench_index": 1}) == "leaves" and VillageWorld.bench_extra({"band": 2, "bench_index": 0}) == "pot" and VillageWorld.bench_extra({"band": 4, "bench_index": 1}) == "cat" and VillageWorld.bench_extra({}) == "", "folhas caídas, vaso e gatinho seguem a saúde da vila")
+	# Nenhum outro desenho de banco sobrou no código (o retângulo marrom antigo).
+	var leftovers := 0
+	for path in ["res://scripts/exploration/village_world.gd", "res://scripts/exploration/restoration_world.gd", "res://scripts/exploration/village_decor.gd", "res://scripts/exploration/storm_world.gd", "res://scripts/exploration/storm_props.gd"]:
+		if FileAccess.file_exists(path) and FileAccess.get_file_as_string(path).contains("Color(\"b59563\")"):
+			leftovers += 1
+	check(leftovers == 0, "não há mais o banco de retângulos chapados")
+	# Clareira e Cap. 3 herdam o mesmo desenho (e a mesma colisão).
+	var clearing := RestorationWorld.new()
+	var clearing_bench: Array = clearing.props.filter(func(p): return p.kind == "bench")
+	check(clearing_bench.size() == 1 and clearing_bench[0].solid == Rect2(598, 542, 52, 28), "banco da clareira com a colisão de sempre")
+	clearing.free()
