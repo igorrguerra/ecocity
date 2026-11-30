@@ -32,7 +32,7 @@ func check(condition: bool, message: String) -> void:
 		printerr("  ✗ " + message)
 
 func settled() -> void:
-	await create_timer(2.6).timeout
+	await create_timer(3.2).timeout
 
 func run() -> void:
 	if "--nature-samples-only" in OS.get_cmdline_user_args():
@@ -83,7 +83,10 @@ func run() -> void:
 	root.add_child(village)
 	check(manager.current_id == "vila_spring_morning", "vila seleciona Spring Morning")
 	await create_timer(0.6).timeout
-	check(manager.players[0].playing and manager.players[1].playing and manager.players[0].volume_linear > 0 and manager.players[1].volume_linear > 0, "transição sobrepõe dois players com ganho intermediário")
+	var overlapping := 0
+	for p in manager.players:
+		if p.playing and p.volume_linear > 0.0 and p.volume_linear < 1.0: overlapping += 1
+	check(overlapping >= 2, "transição sobrepõe dois players com ganho intermediário")
 	await settled()
 	player = manager.players[manager.active_player]
 	player.seek(20.0)
@@ -115,13 +118,13 @@ func run() -> void:
 	var old_ambience: float = manager.ambience_volume
 	village.pause_menu.handle_key(key)
 	check(is_equal_approx(manager.ambience_volume, old_ambience + 0.05) and village.pause_menu.current == 2, "slider do ambiente da pausa usa teclado sem trocar de aba")
-	await create_timer(0.3).timeout
+	await create_timer(0.5).timeout
 	var bus := AudioServer.get_bus_index("Music")
 	check(is_equal_approx(AudioServer.get_bus_volume_linear(bus), 0.4), "volume aplicado ao bus Music")
 	var toggle: Button = village.pause_menu.find_child("MusicEnabled", true, false)
 	if not manager.music_enabled: toggle.pressed.emit()
 	toggle.pressed.emit()
-	await create_timer(0.3).timeout
+	await create_timer(0.5).timeout
 	check(AudioServer.get_bus_volume_linear(bus) < 0.001, "desligar música silencia o bus")
 	manager.music_volume = 1.0
 	manager.music_enabled = true
@@ -139,10 +142,10 @@ func run() -> void:
 	restoration.cutscene.skip()
 	await settled()
 	restoration._begin_dialogue(["Teste de redução"])
-	await create_timer(0.3).timeout
+	await create_timer(1.4).timeout
 	check(manager.active_track == "clareira_firefly_night" and absf(AudioServer.get_bus_volume_db(bus) - linear_to_db(0.4) + 6.0) < 0.05, "diálogo da clareira reduz 6 dB sem trocar a faixa")
 	restoration._abort_dialogue()
-	await create_timer(0.3).timeout
+	await create_timer(1.4).timeout
 	check(is_equal_approx(AudioServer.get_bus_volume_linear(bus), 0.4), "fim do diálogo restaura o ganho")
 	paused = true
 	manager.play_music("menu_evening_at_the_bar")
@@ -156,6 +159,7 @@ func run() -> void:
 	check(manager.current_id == "vila_spring_morning", "fase antiga seleciona Spring Morning")
 	level.queue_free()
 	await process_frame
+	await test_transitions()
 	await test_weather()
 	await test_thunder()
 	await test_nature()
@@ -241,7 +245,7 @@ func test_weather() -> void:
 	scene.cutscene.skip()
 	scene.cutscene.start(scene, scene._storm_scene())
 	scene.set_rain(true)
-	await create_timer(1.4).timeout
+	await create_timer(2.0).timeout
 	check(absf(AudioServer.get_bus_volume_db(music_bus) - linear_to_db(manager.music_volume) + 8.0) < 0.1, "chuva na clareira reduz música em 8 dB")
 	scene.cutscene.skip()
 	await settled()
@@ -772,3 +776,344 @@ func test_thunder() -> void:
 		sample.data = data
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://docs/previews/audio"))
 		check(sample.save_to_wav("res://docs/previews/audio/trovao-perto-longe.wav") == OK, "amostra de trovões gravada sem reproduzir")
+
+# --- Transições da música (tempo simulado, quadro a quadro) --------------------------------
+const FRAME := 1.0 / 60.0
+## Maior variação de ganho permitida num quadro de 60 Hz, acima do piso de −40 dB.
+const MAX_STEP_DB := 3.0
+const FLOOR_DB := -40.0
+
+func music_bus_db() -> float:
+	return AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music"))
+
+## Ganho de cada player (0 se parado).
+func gains() -> Array:
+	var out := []
+	for p in manager.players:
+		out.append(p.volume_linear if p.playing else 0.0)
+	return out
+
+func power_db(g: Array) -> float:
+	var sum := 0.0
+	for v in g:
+		sum += v * v
+	return 10.0 * log(maxf(sum, 1e-12)) / log(10.0)
+
+func gain_db(v: float) -> float:
+	return linear_to_db(maxf(v, 1e-6))
+
+## Avança o AudioManager sem o relógio real; devolve um registro por quadro.
+func simulate(seconds: float) -> Array:
+	var trace := []
+	for i in roundi(seconds / FRAME):
+		manager._process(FRAME)
+		trace.append({"gains": gains(), "bus": music_bus_db(), "cutoff": manager.rain_filter.cutoff_hz})
+	return trace
+
+func player_of(track: String) -> int:
+	for i in manager.players.size():
+		if manager.players[i].playing and manager.voice_tracks[i] == track:
+			return i
+	return -1
+
+## Tempo até o player chegar ao ganho final (duração efetiva da rampa).
+func ramp_seconds(trace: Array, index: int, target: float) -> float:
+	for i in trace.size():
+		if absf(trace[i].gains[index] - target) < 0.0005:
+			return (i + 1) * FRAME
+	return INF
+
+func max_step(trace: Array, index: int) -> float:
+	var worst := 0.0
+	for i in range(1, trace.size()):
+		var a: float = gain_db(trace[i - 1].gains[index])
+		var b: float = gain_db(trace[i].gains[index])
+		if maxf(a, b) > FLOOR_DB:
+			worst = maxf(worst, absf(b - a))
+	return worst
+
+## Crossfade entre faixas diferentes: duração, curva equal-power e potência total
+## constante (sem buraco nem salto), com a faixa antiga ainda viva no início.
+func check_crossfade(label: String, from_track: String, to_track: String) -> void:
+	var a := player_of(from_track)
+	var b := player_of(to_track)
+	check(a >= 0 and b >= 0 and a != b and manager.active_track == to_track, label + ": as duas faixas soam juntas no início")
+	if a < 0 or b < 0 or a == b:
+		return
+	var trace := simulate(3.0)
+	var mid: Dictionary = trace[roundi(manager.CROSSFADE_SECONDS * 0.5 / FRAME) - 1]
+	var lowest := 0.0
+	var worst_power_step := 0.0
+	for i in trace.size():
+		var p := power_db(trace[i].gains)
+		lowest = minf(lowest, p)
+		if i > 0:
+			worst_power_step = maxf(worst_power_step, absf(p - power_db(trace[i - 1].gains)))
+	var in_s := ramp_seconds(trace, b, 1.0)
+	var out_s := ramp_seconds(trace, a, 0.0)
+	check(in_s >= 2.0 and in_s <= 3.0 and out_s >= 2.0 and out_s <= 3.0, label + ": crossfade de %.2f s (entrada) / %.2f s (saída)" % [in_s, out_s])
+	check(absf(mid.gains[a] - 0.7071) < 0.03 and absf(mid.gains[b] - 0.7071) < 0.03, label + ": curva equal-power (%.3f/%.3f no meio)" % [mid.gains[a], mid.gains[b]])
+	check(lowest > -0.1 and worst_power_step < 0.05, label + ": potência total constante (mín. %.3f dB, passo %.3f dB)" % [lowest, worst_power_step])
+	check(max_step(trace, b) <= MAX_STEP_DB and max_step(trace, a) <= MAX_STEP_DB, label + ": nenhum salto > %.0f dB por quadro" % MAX_STEP_DB)
+	check(not manager.players[a].playing and manager.players[b].playing and not manager.fading, label + ": faixa antiga para só depois do fade")
+
+func reset_music() -> void:
+	manager.stop_music(0.0)
+	manager.set_calm(false)
+	manager.set_weather("clear", 0.0, 0.0)
+	manager._update_bus(true)
+
+func test_transitions() -> void:
+	manager.set_process(false)
+	manager.set_music_enabled(true)
+	manager.set_music_volume(0.7)
+	reset_music()
+	var all_silent := true
+	for p in manager.players:
+		all_silent = all_silent and not p.playing
+	check(all_silent and manager.current_id.is_empty(), "stop_music(0) deixa o pool em silêncio")
+	# (b) Abertura: menu entra do silêncio, ~2 s, curva suave, nunca no volume cheio.
+	var menu = load("res://scenes/main_menu.tscn").instantiate()
+	root.add_child(menu)
+	var m := player_of("menu_evening_at_the_bar")
+	check(m >= 0 and manager.players[m].volume_linear < 0.001, "menu começa em silêncio")
+	var trace := simulate(2.5)
+	var first: float = trace[0].gains[m]
+	var fade_in := ramp_seconds(trace, m, 1.0)
+	var monotonic := true
+	for i in range(1, trace.size()):
+		monotonic = monotonic and trace[i].gains[m] >= trace[i - 1].gains[m]
+	check(first < 0.01 and fade_in >= 1.8 and fade_in <= 2.3 and monotonic, "fade-in do menu: %.2f s, 1º quadro %.4f, monotônico" % [fade_in, first])
+	check(max_step(trace, m) <= MAX_STEP_DB, "fade-in sem saltos > %.0f dB por quadro (máx. %.2f)" % [MAX_STEP_DB, max_step(trace, m)])
+	# (a) Troca de cena no mesmo quadro em que a antiga é liberada: menu → vila.
+	menu.free()
+	var village = load("res://scenes/exploration.tscn").instantiate()
+	village.persist_progress = false
+	root.add_child(village)
+	check_crossfade("menu → vila (cena antiga liberada no mesmo quadro)", "menu_evening_at_the_bar", "vila_spring_morning")
+	# (d) Diálogo na vila: arranjo calmo sincronizado, rampa ≥ 0,8 s e soma de ganhos 1.
+	var normal := player_of("vila_spring_morning")
+	village._begin_dialogue(["Teste de transição"])
+	var calm_index := player_of("vila_spring_morning_calm")
+	trace = simulate(2.0)
+	var calm_s := ramp_seconds(trace, calm_index, 1.0)
+	var mid: Dictionary = trace[roundi(manager.ARRANGEMENT_SECONDS * 0.5 / FRAME) - 1]
+	var sum: float = mid.gains[normal] + mid.gains[calm_index]
+	check(calm_s >= 0.8 and calm_s <= 2.0 and absf(sum - 1.0) < 0.02, "diálogo: arranjo calmo em %.2f s, soma de ganhos %.3f (sinais correlacionados)" % [calm_s, sum])
+	village._abort_dialogue()
+	trace = simulate(2.0)
+	check(ramp_seconds(trace, normal, 1.0) >= 0.8 and manager.active_track == "vila_spring_morning", "fim do diálogo volta ao arranjo normal com rampa ≥ 0,8 s")
+	# (g) Pausa: a música continua (só troca para o arranjo calmo), com a árvore pausada.
+	village._pause()
+	paused = true
+	trace = simulate(2.0)
+	var audible := true
+	for entry in trace:
+		var total := 0.0
+		for g in entry.gains:
+			total += g
+		audible = audible and total > 0.98 # arranjos correlacionados: soma de ganhos
+	var active: AudioStreamPlayer = manager.players[manager.active_player]
+	check(audible and manager.active_track == "vila_spring_morning_calm" and active.playing and not active.stream_paused, "pausar mantém a música tocando (arranjo calmo, sem corte)")
+	village._close_modal()
+	paused = false
+	simulate(2.0)
+	# (a) vila → clareira, com a cena antiga liberada no mesmo quadro.
+	village.free()
+	var clearing = load("res://scenes/restoration.tscn").instantiate()
+	clearing.persist_progress = false
+	root.add_child(clearing)
+	check_crossfade("vila → clareira", "vila_spring_morning", "clareira_firefly_night")
+	clearing.cutscene.skip()
+	simulate(3.0)
+	# (d) Diálogo na clareira: −6 dB no bus com rampa ≥ 0,8 s e passos pequenos.
+	var before := music_bus_db()
+	clearing._begin_dialogue(["Teste de redução"])
+	trace = simulate(1.5)
+	var reached := INF
+	var worst := 0.0
+	for i in trace.size():
+		if absf(trace[i].bus - (before - 6.0)) < 0.05 and reached == INF:
+			reached = (i + 1) * FRAME
+		if i > 0:
+			worst = maxf(worst, absf(trace[i].bus - trace[i - 1].bus))
+	check(reached >= 0.8 and reached <= 1.3 and worst < 0.2, "diálogo da clareira: −6 dB em %.2f s, passo máx. %.3f dB/quadro" % [reached, worst])
+	clearing._abort_dialogue()
+	trace = simulate(0.3)
+	check(trace[0].bus < before - 5.5 and trace[-1].bus < before - 0.5, "fim do diálogo restaura o ganho devagar (sem salto)")
+	simulate(1.5)
+	# (d) Chuva instantânea (fade 0): o som ambiente muda na hora, a música desliza.
+	before = music_bus_db()
+	manager.set_weather("storm", 1.0, 0.0, 1500.0, -8.0)
+	trace = simulate(2.0)
+	worst = 0.0
+	var worst_cut := 0.0
+	var cut_reached := INF
+	for i in range(1, trace.size()):
+		worst = maxf(worst, absf(trace[i].bus - trace[i - 1].bus))
+		worst_cut = maxf(worst_cut, absf(log(trace[i].cutoff) - log(trace[i - 1].cutoff)))
+		if cut_reached == INF and absf(trace[i].cutoff - 1500.0) < 1.0:
+			cut_reached = (i + 1) * FRAME
+	check(absf(trace[0].bus - before) < 0.2 and worst < 0.15 and cut_reached >= 0.8, "chuva instantânea abafa a música em rampa (filtro em %.2f s, passo %.3f dB)" % [cut_reached, worst])
+	check(worst_cut <= manager.CUTOFF_SLEW * FRAME + 1e-4 and absf(trace[-1].bus - (before - 8.0)) < 0.1, "passa-baixa sem degraus e redução final de 8 dB")
+	manager.set_weather("clear", -1.0, 0.0)
+	trace = simulate(2.5)
+	check(trace[0].bus < before - 7.5 and absf(trace[-1].bus - before) < 0.1, "fim instantâneo da chuva também volta em rampa")
+	# (a) clareira → vila.
+	clearing.free()
+	village = load("res://scenes/exploration.tscn").instantiate()
+	village.persist_progress = false
+	root.add_child(village)
+	check_crossfade("clareira → vila", "clareira_firefly_night", "vila_spring_morning")
+	check(manager.resolve_track("storm_rain") == "vila_spring_morning", "storm_rain ausente usa a vila como reserva")
+	# Recomeçar/recarregar a mesma cena mantém a faixa sem reiniciar nem refazer fade.
+	var keep: AudioStreamPlayer = manager.players[manager.active_player]
+	var at := keep.get_playback_position()
+	village.free()
+	village = load("res://scenes/exploration.tscn").instantiate()
+	village.persist_progress = false
+	root.add_child(village)
+	check(manager.players[manager.active_player] == keep and keep.get_playback_position() >= at - 0.05 and not manager.fading, "recomeçar a cena mantém a música contínua")
+	# Faixa nova do Cap. 3: com o arquivo presente, a cena storm a usa, com crossfade igual.
+	manager.optional_tracks["storm_rain"] = [manager.TRACKS["clareira_firefly_night"], "vila_spring_morning"]
+	village.free()
+	var storm = load("res://scenes/storm.tscn").instantiate()
+	storm.persist_progress = false
+	root.add_child(storm)
+	check(manager.current_id == "storm_rain", "Capítulo 3 chuvoso usa storm_rain quando o arquivo existe")
+	check_crossfade("vila → Capítulo 3 (storm_rain)", "vila_spring_morning", "storm_rain")
+	# (e) Encerramento: festa e créditos com crossfade, sem silêncio.
+	storm._gather_party()
+	check_crossfade("festa do Cap. 3", "storm_rain", "menu_evening_at_the_bar")
+	storm._end_credits()
+	check_crossfade("fim dos créditos", "menu_evening_at_the_bar", "vila_spring_morning")
+	manager.optional_tracks = manager.OPTIONAL_TRACKS.duplicate(true)
+	# Voltar ao menu pela pausa: a vila sai em fade, o menu entra em crossfade.
+	storm.free()
+	manager.set_weather("clear", -1.0, 0.0)
+	menu = load("res://scenes/main_menu.tscn").instantiate()
+	root.add_child(menu)
+	check_crossfade("pausa → menu", "vila_spring_morning", "menu_evening_at_the_bar")
+	# Pedidos rápidos e opostos: invertem as rampas, nenhum player é cortado com ganho.
+	manager.play_music("vila_spring_morning")
+	simulate(0.5)
+	manager.play_music("clareira_firefly_night")
+	simulate(0.3)
+	manager.play_music("menu_evening_at_the_bar")
+	var cut := false
+	var prev := gains()
+	for i in roundi(4.0 / FRAME):
+		manager._process(FRAME)
+		var now := gains()
+		for k in now.size():
+			if prev[k] > 0.02 and now[k] == 0.0:
+				cut = true
+		prev = now
+	check(not cut and manager.active_track == "menu_evening_at_the_bar" and not manager.fading, "pedidos rápidos convergem sem cortar nenhuma faixa com ganho")
+	# (f) Opções: volume e liga/desliga com rampa curta (~0,3 s), sem salto.
+	manager.set_music_volume(0.2)
+	trace = simulate(0.6)
+	reached = INF
+	for i in trace.size():
+		if absf(trace[i].bus - linear_to_db(0.2)) < 0.01 and reached == INF:
+			reached = (i + 1) * FRAME
+	check(trace[0].bus > linear_to_db(0.2) + 0.5 and reached >= 0.25 and reached <= 0.4, "volume nas Opções muda em rampa de %.2f s" % reached)
+	manager.set_music_enabled(false)
+	trace = simulate(0.6)
+	check(trace[0].bus > -40.0 and trace[-1].bus < -60.0, "desligar a música faz fade curto até o silêncio")
+	manager.set_music_enabled(true)
+	trace = simulate(0.6)
+	check(trace[0].bus < -20.0 and absf(trace[-1].bus - linear_to_db(0.2)) < 0.01, "religar a música volta em rampa curta")
+	# stop_music: saída para o silêncio com fade, nunca corte.
+	var last := manager.active_player as int
+	manager.stop_music()
+	trace = simulate(2.5)
+	check(trace[0].gains[last] > 0.9 and ramp_seconds(trace, last, 0.0) >= 1.8 and not manager.players[last].playing, "stop_music sai em fade de ~2 s")
+	menu.free()
+	await test_same_frame_requests()
+	test_loop_seams()
+	manager.set_music_volume(0.4)
+	manager._update_bus(true)
+	manager.set_process(true)
+
+## (c) Emenda do loop decodificada pelo próprio Godot: amostras do fim e do início.
+func test_loop_seams() -> void:
+	var rate := AudioServer.get_mix_rate()
+	for id in manager.TRACKS:
+		var stream: AudioStream = load(manager.TRACKS[id])
+		var playback: AudioStreamPlayback = stream.instantiate_playback()
+		var lead := 0.05
+		playback.start(stream.get_length() - lead)
+		var count := int(rate * 0.1)
+		var frames: PackedVector2Array = playback.mix_audio(1.0, count)
+		var seam := int(round(lead * rate))
+		# Referência: segunda diferença típica nesta janela (fim + começo da música).
+		var d2 := PackedFloat32Array()
+		d2.resize(frames.size())
+		for i in range(2, frames.size()):
+			var v := frames[i] - frames[i - 1] * 2.0 + frames[i - 2]
+			d2[i] = maxf(absf(v.x), absf(v.y))
+		var sorted := d2.duplicate()
+		sorted.sort()
+		var reference: float = sorted[int(sorted.size() * 0.995)]
+		var at_seam := 0.0
+		for i in range(seam - 4, seam + 4):
+			at_seam = maxf(at_seam, d2[i])
+		var silent := 0
+		for i in range(seam, seam + int(rate * 0.01)):
+			if frames[i].length() < 1e-5:
+				silent += 1
+		check(frames.size() == count and at_seam <= maxf(reference * 1.5, 0.05) and silent < 20, "%s: emenda do loop sem estalo nem buraco (2ª dif. %.4f, ref. p99,5 %.4f)" % [id, at_seam, reference])
+
+func audible_count() -> int:
+	var n := 0
+	for g in gains():
+		if g > 0.0005: n += 1
+	return n
+
+func free_count() -> int:
+	var n := 0
+	for p in manager.players:
+		if not p.playing: n += 1
+	return n
+
+## Regressões da revisão: voz substituída antes do 1º avanço e vários pedidos no mesmo quadro.
+func test_same_frame_requests() -> void:
+	reset_music()
+	manager.play_music("menu_evening_at_the_bar")
+	manager.play_music("vila_spring_morning")
+	# A faixa do menu foi substituída sem avançar: rampa 0 → 0, nula. Deve liberar o player.
+	simulate(FRAME)
+	check(player_of("menu_evening_at_the_bar") < 0 and free_count() == manager.PLAYER_COUNT - 1, "voz substituída antes do 1º avanço libera o player")
+	simulate(3.0)
+	reset_music()
+	for id in ["menu_evening_at_the_bar", "vila_spring_morning", "clareira_firefly_night", "menu_evening_at_the_bar"]:
+		manager.play_music(id)
+	check(not manager.pending, "4 pedidos no mesmo quadro não ficam pendentes")
+	simulate(3.0)
+	check(manager.active_track == "menu_evening_at_the_bar" and audible_count() == 1 and free_count() == manager.PLAYER_COUNT - 1 and not manager.fading, "4 pedidos no mesmo quadro: 1 voz audível (a última faixa) e as outras livres")
+	# Três faixas audíveis de verdade + um quarto pedido: espera e converge para o último.
+	reset_music()
+	manager.play_music("menu_evening_at_the_bar")
+	simulate(2.5)
+	manager.play_music("vila_spring_morning")
+	simulate(0.5)
+	manager.play_music("clareira_firefly_night")
+	simulate(0.5)
+	manager.play_music("vila_spring_morning_calm")
+	manager.play_music("menu_evening_at_the_bar")
+	simulate(6.0)
+	check(manager.active_track == "menu_evening_at_the_bar" and audible_count() == 1 and not manager.pending and not manager.fading, "pedidos durante três faixas sobrepostas convergem para o último")
+	# Carregar o Capítulo 3 (storm_rain ausente → reserva) toca música de fato.
+	reset_music()
+	manager.optional_tracks = manager.OPTIONAL_TRACKS.duplicate(true)
+	var storm = load("res://scenes/storm.tscn").instantiate()
+	storm.persist_progress = false
+	root.add_child(storm)
+	await process_frame
+	simulate(3.0)
+	var playing: AudioStreamPlayer = manager.players[manager.active_player]
+	check(manager.current_id == "vila_spring_morning" and playing.playing and playing.volume_linear > 0.99 and playing.stream != null, "carregar storm.tscn toca música (reserva da vila: %s)" % manager.active_track)
+	storm.free()
+	manager.set_weather("clear", -1.0, 0.0)
+	reset_music()
