@@ -126,7 +126,7 @@ func _ready() -> void:
 	tree_exiting.connect(AudioManager.set_weather.bind("clear"))
 	# Sair da cena (menu, reinício) corta o trovão já: nada de voz/pendência no menu.
 	tree_exiting.connect(AudioManager.stop_thunder.bind(0.0))
-	AudioManager.play_music("clareira_firefly_night" if get_script().resource_path.ends_with("restoration.gd") else "vila_spring_morning")
+	AudioManager.play_music(_music_id())
 	AudioManager.set_calm(false)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	world = _create_world()
@@ -1373,6 +1373,10 @@ func _restart() -> void:
 	GameState.village_progress = {}
 	if persist_progress: GameState.save_game()
 	get_tree().reload_current_scene()
+
+## Trilha da cena; o AudioManager faz o crossfade com a música da cena anterior.
+func _music_id() -> String:
+	return "clareira_firefly_night" if get_script().resource_path.ends_with("restoration.gd") else "vila_spring_morning"
 
 func _menu() -> void:
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")

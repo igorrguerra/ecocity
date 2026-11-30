@@ -330,6 +330,10 @@ Os testes e as capturas executados por scripts em `tests/` isolam as preferênci
 
 O menu, a Vila do Ipê e a Clareira das Águas têm trilhas em loop com transições suaves. Em Opções, use o interruptor **Música** e o slider **Volume da música**; as preferências são salvas separadamente do progresso. Na vila, diálogos e modais usam um arranjo sem melodia; na clareira, a música fica mais baixa durante os diálogos.
 
+**Transições, sem cortes secos.** O `AudioManager` mantém três players no autoload, então a música continua ao trocar de cena (menu, vila, clareira, Capítulo 3, pausa → menu, recomeçar, carregar save). Faixas diferentes trocam com crossfade equal-power de 2,5 s; a abertura entra do silêncio em 2 s; o arranjo calmo da vila (diálogos, modais, pausa e chuva) entra em 1,5 s, sincronizado; na clareira, o diálogo reduz 6 dB em 1 s. Pausar não para a música. A chuva abafa a música em rampa mesmo quando o clima muda na hora, e volume/liga-desliga nas Opções usam rampa de 0,3 s. A festa e os créditos do Capítulo 3 também trocam com crossfade. `AudioManager.stop_music()` sai em fade de 2 s.
+
+**Faixa do Capítulo 3.** Durante o temporal, `storm.tscn` pede `storm_rain`. Enquanto `assets/audio/music/storm_rain.ogg` não existir, toca a vila (com o arranjo calmo da chuva). Para usar a faixa nova, basta adicionar o arquivo (importado com `loop=true`); o mapeamento fica em `AudioManager.OPTIONAL_TRACKS`.
+
 - Cozy Farm Music by Bramble & Byte (itch.io: aquumgifts) — demo gratuita
 - Pelican Breeze — An Evening at the Bar, por Agavius (CC0)
 

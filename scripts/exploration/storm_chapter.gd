@@ -116,6 +116,11 @@ func _ready() -> void:
 	else:
 		_toast("Capítulo 3 — A Grande Chuva. " + storm.objective())
 
+## Durante o temporal toca "storm_rain" quando o arquivo existir (senão, a vila com o
+## arranjo calmo da chuva); depois da festa, a vila de sempre.
+func _music_id() -> String:
+	return "vila_spring_morning" if storm.stage == StormTask.Stage.COMPLETE else "storm_rain"
+
 func _chapter_title() -> String:
 	return "A Grande Chuva"
 
