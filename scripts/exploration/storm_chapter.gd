@@ -9,7 +9,6 @@ const BRIDGE_POINT := Vector2(944, 546)
 const REPAIR_POINT := Vector2(1030, 544)
 const SLOPE_AREA := Rect2(474, 200, 150, 96)
 const PRACA := Vector2(276, 540)
-const BANK_ROOTS := [Vector2(948, 300), Vector2(958, 360), Vector2(952, 420), Vector2(960, 470)]
 const DOOR_SANDBAGS := [Vector2(264, 384), Vector2(744, 372), Vector2(232, 904)]
 const BUNTING_POLES := [Vector2(196, 490), Vector2(348, 490), Vector2(196, 604), Vector2(348, 604)]
 ## Onde a Lia espera em cada etapa.
@@ -54,9 +53,16 @@ var ending_layer: CanvasLayer
 var rainbow := 0.0
 var festive := false
 var slope_firm := 0.0
-var bank_roots := 0.0
-var cart_side := 1.0
-var cart_roll := 0.0
+## Carrinho de mão (PushCart): distância rodada, onde fica estacionado durante um gesto
+## (carregar/descarregar) e respingos da roda nas poças.
+var cart_distance := 0.0
+var cart_last := Vector2.INF
+var cart_park := Vector2.ZERO
+var cart_park_dir := Vector2.RIGHT
+var splash_node: Node2D
+var splashes: Array = []
+var splash_step := 0.0
+var was_pushing := false
 var fx_clock := 0.0
 var weather_stage := -1
 var last_redraw_tick := -1
@@ -93,9 +99,11 @@ func _ready() -> void:
 	_build_storm_visuals()
 	festive = storm.stage == StormTask.Stage.COMPLETE
 	slope_firm = 1.0 if storm.stage > StormTask.Stage.SLOPE else 0.4 * storm.planted.size() / 4.0
-	bank_roots = 1.0 if storm.stage >= StormTask.Stage.BRIDGE else 0.0
 	(world as StormWorld).eco_band = storm.trips
 	(world as StormWorld).eco_shown = float(storm.trips)
+	if storm.stage == StormTask.Stage.COMPLETE:
+		# Jogo concluído: o rio já voltou ao leito e o arco-íris já se foi.
+		(world as StormWorld).clear_flood()
 	# Na abertura o céu ainda está limpo: a chuva começa na própria cena.
 	if storm.stage != StormTask.Stage.BRIEFING:
 		_apply_weather(true)
@@ -183,6 +191,7 @@ func _build_storm_visuals() -> void:
 		node.position = StormTask.BARRELS[id].position
 		barrel_nodes[id] = node
 	cart_node = _world_node(0, _draw_cart)
+	splash_node = _world_node(-1400, _draw_splashes)
 	for point in DOOR_SANDBAGS:
 		var bags := _world_node(int(point.y), func() -> void: pass)
 		bags.position = point
@@ -210,17 +219,39 @@ func _world_node(z: int, painter: Callable) -> Node2D:
 	add_child(node)
 	return node
 
-func _sync_storm_visuals() -> void:
-	if not is_instance_valid(slope_node):
-		return
-	var eco := storm.stage == StormTask.Stage.ECOPOINT
+## Visibilidade dos tambores: some só enquanto as mãos seguram o tambor no gesto de pegar.
+## Chamada também pela exploração a cada quadro do gesto e no Esc (field_action.cancel),
+## então cancelar depois de levantar devolve o tambor ao chão, no mesmo lugar.
+func _sync_barrels() -> void:
 	for id in barrel_nodes:
 		var state := storm.barrel_state(id)
 		var lifting: bool = field_action.item_lifted() and field_action.kind == "pickup" and field_action.target == StormTask.BARRELS[id].position
-		barrel_nodes[id].visible = storm.stage >= StormTask.Stage.ECOPOINT and storm.stage < StormTask.Stage.COMPLETE and state in ["margem", "perdido", "submerso"] and not lifting or (storm.stage <= StormTask.Stage.SHELTER and state == "margem")
+		var shown: bool = storm.stage >= StormTask.Stage.ECOPOINT and storm.stage < StormTask.Stage.COMPLETE and state in ["margem", "perdido", "submerso"] and not lifting or (storm.stage <= StormTask.Stage.SHELTER and state == "margem")
+		if barrel_nodes[id].visible != shown:
+			barrel_nodes[id].visible = shown
+			barrel_nodes[id].queue_redraw()
+	if is_instance_valid(cart_node):
+		var parked := storm.stage == StormTask.Stage.ECOPOINT and not pushing()
+		if parked and not cart_node.visible:
+			_show_parked_cart()
+		elif not parked and cart_node.visible:
+			cart_node.visible = false
+	if is_instance_valid(player_visual):
+		player_visual.queue_redraw()
+
+func _sync_pack_visibility() -> void:
+	super._sync_pack_visibility()
+	if not barrel_nodes.is_empty():
+		_sync_barrels()
+
+func _sync_storm_visuals() -> void:
+	if not is_instance_valid(slope_node):
+		return
+	_sync_barrels()
+	for id in barrel_nodes:
 		barrel_nodes[id].queue_redraw()
 	platform_node.queue_redraw()
-	cart_node.visible = eco
+
 	mural_node.visible = storm.stage <= StormTask.Stage.SHELTER or storm.stage == StormTask.Stage.COMPLETE
 	for bags in bags_nodes:
 		bags.visible = storm.stage > StormTask.Stage.SHELTER
@@ -246,7 +277,7 @@ func _draw_barrel(id: String) -> void:
 	StormProps.draw_barrel(node, Vector2.ZERO, data.oil, 0.8)
 
 func _draw_cart() -> void:
-	StormProps.draw_wheelbarrow(cart_node, Vector2.ZERO, cart_side, storm.cart, cart_roll)
+	PushCart.draw_cart(cart_node, Vector2.ZERO, cart_park_dir, storm.cart, cart_distance, false, weather.wetness)
 
 func _draw_slope() -> void:
 	StormProps.draw_slope(slope_node, SLOPE_AREA, slope_firm)
@@ -255,9 +286,6 @@ func _draw_slope() -> void:
 		StormProps.draw_pit(slope_node, point, storm.dug.has(i), storm.stage == StormTask.Stage.SLOPE and not storm.planted.has(i))
 		if storm.planted.has(i):
 			StormProps.draw_roots(slope_node, point + Vector2(0, 2), slope_firm, i)
-	# Raízes da mata da margem segurando o barranco (callback do Cap. 1).
-	for i in BANK_ROOTS.size():
-		StormProps.draw_roots(slope_node, BANK_ROOTS[i], bank_roots * 1.6, i + 5)
 
 func _draw_seedling(index: int) -> void:
 	if not storm.planted.has(index):
@@ -276,7 +304,6 @@ func _draw_fest() -> void:
 	StormProps.draw_bunting(fest_node, p[1] + top, p[2] + top, 22, sway + 3.0)
 
 func _draw_sky() -> void:
-	StormProps.draw_rainbow(sky_fx, Vector2(760, 640), 560.0, rainbow)
 	if festive:
 		for i in 7:
 			var x := fposmod(i * 211.0 + fx_clock * (38.0 + i * 4.0), 1480.0) - 100.0
@@ -286,20 +313,15 @@ func _draw_sky() -> void:
 func _process(delta: float) -> void:
 	super._process(delta)
 	fx_clock += delta
-	if storm.stage == StormTask.Stage.ECOPOINT and is_instance_valid(cart_node):
-		if facing.x != 0.0: cart_side = signf(facing.x)
-		var spot := player_position + Vector2(20.0 * cart_side, 4)
-		if walking: cart_roll += delta * 9.0
-		if cart_node.position != spot or walking:
-			cart_node.position = spot
-			cart_node.z_index = int(spot.y) - (1 if facing.y < 0 else 0)
-			cart_node.queue_redraw()
+	_update_cart(delta)
+	if rainbow_fading and rainbow > 0.0:
+		set_rainbow(rainbow - delta / RAINBOW_FADE)
 	# Bandeirinhas, pássaros e arco-íris a ~12 qps (só estas camadas).
 	var tick := int(fx_clock * 12.0)
 	if tick != last_redraw_tick:
 		last_redraw_tick = tick
 		if festive and is_instance_valid(fest_node): fest_node.queue_redraw()
-		if (festive or rainbow > 0.0) and is_instance_valid(sky_fx): sky_fx.queue_redraw()
+		if festive and is_instance_valid(sky_fx): sky_fx.queue_redraw()
 	# Rede de segurança: a festa nunca fica presa depois do encerramento.
 	if storm.stage == StormTask.Stage.COMPLETE and (villagers as StormVillagers).party and not ending_active() and not cutscene_active():
 		(villagers as StormVillagers).party = false
@@ -410,11 +432,13 @@ func _bridge_scene() -> Array:
 		_thunder_step(1.0, 0.0),
 		{"do": "shake", "t": 0.9, "amp": 6.0},
 		{"do": "tween", "from": storm_world.flood, "to": 1.0, "t": 1.5, "wait": false, "fn": func(value: float) -> void: storm_world.set_flood(value)},
+		# A única animação da margem: a cheia barrenta sobe devagar pelo barranco e bate
+		# nas raízes, que já estão lá; no trecho sem mata a terra escorrega.
+		# Sobe até o pico (80% do tempo) e depois estabiliza um pouco mais baixa.
+		{"do": "tween", "from": 0.0, "to": 1.0, "t": 9.0, "wait": false, "fn": func(value: float) -> void: storm_world.set_surge(surge_curve(value))},
 		{"do": "say", "pages": [CharacterArt.page("A água chegou ao tabuleiro... mas a passagem está aguentando! É a resistência 3 que escolhemos para o carrinho.", "lia", "worried")]},
 		{"do": "cam", "to": Vector2(930, 390), "zoom": 2.0, "t": 2.4},
-		{"do": "tween", "from": 0.0, "to": 1.0, "t": 2.4, "fn": func(value: float) -> void:
-			bank_roots = value
-			slope_node.queue_redraw()},
+		{"do": "wait", "t": 2.4},
 		{"do": "say", "pages": [
 			CharacterArt.page("Olhe a mata da margem: as raízes estão segurando o barranco. Se tivéssemos aberto o atalho cortando essas árvores, esse barranco já teria descido com a ponte junto.", "lia", "thinking"),
 			CharacterArt.page("Vocês escolheram o caminho mais difícil, sem cortar a mata. Hoje ele salvou a vila.", "carlos", "happy"),
@@ -433,14 +457,14 @@ func _finale_scene() -> Array:
 		{"do": "face", "who": "lia", "dir": Vector2.UP},
 		{"do": "face", "who": "player", "dir": Vector2.UP},
 		{"do": "rain", "on": false},
+		{"do": "call", "fn": storm_world.recede},
 		{"do": "tint", "color": GOLDEN, "t": 4.0, "wait": false},
 		{"do": "tween", "from": storm_world.flood, "to": 0.0, "t": 4.0, "wait": false, "fn": func(value: float) -> void:
 			storm_world.set_flood(value)
 			storm_world.set_agitation(value)},
 		{"do": "cam", "to": Vector2(1000, 420), "zoom": 1.25, "t": 3.0},
 		{"do": "tween", "from": 0.0, "to": 1.0, "t": 3.0, "fn": func(value: float) -> void:
-			rainbow = value
-			sky_fx.queue_redraw()},
+			set_rainbow(value)},
 		{"do": "title", "text": "A chuva passou", "sub": "VerdeVale resistiu", "t": 3.6},
 		# Corte para a praça: escurece, todos se reúnem e a festa começa.
 		{"do": "tint", "color": Color(0.08, 0.08, 0.07), "t": 0.6},
@@ -458,7 +482,7 @@ func _gather_party() -> void:
 	lia_position = PRACA + Vector2(4, 4)
 	facing = Vector2.DOWN
 	lia_facing_override = Vector2.DOWN
-	rainbow = maxf(rainbow, 1.0)
+	set_rainbow(maxf(rainbow, 1.0))
 	AudioManager.play_music("menu_evening_at_the_bar")
 	_sync_storm_visuals()
 
@@ -541,7 +565,7 @@ func _show_journey() -> void:
 		bar.draw_rect(Rect2(Vector2(2, 2), Vector2(bar.size.x - 4, bar.size.y - 4)), EcoTheme.PARCHMENT_DEEP)
 		bar.draw_rect(Rect2(Vector2(2, 2), Vector2((bar.size.x - 4) * value / 100.0, bar.size.y - 4)), EcoTheme.LEAF))
 	column.add_child(bar)
-	var notes := "Nota do Capítulo 3: rotas reprovadas %d · tambores alcançados %d · testes da drenagem %d · mudas erradas %d · marteladas erradas %d." % [storm.route_fails, storm.lost.size(), storm.drain_tests, storm.slope_errors, storm.repair_misses]
+	var notes := "Nota do Capítulo 3: rotas reprovadas %d · tambores alcançados %d · testes da drenagem %d · marteladas erradas %d." % [storm.route_fails, storm.lost.size(), storm.drain_tests, storm.repair_misses]
 	var note := EcoTheme.label(notes, 15, EcoTheme.BROWN_MUTED)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(note)
@@ -569,6 +593,7 @@ func _start_ending() -> void:
 	AudioManager.set_calm(false)
 
 func _end_credits() -> void:
+	rainbow_fading = true
 	(villagers as StormVillagers).party = false
 	if is_instance_valid(ending_layer):
 		ending_layer.queue_free()
@@ -657,7 +682,7 @@ func _talk_to_lia() -> void:
 		StormTask.Stage.DRAINAGE:
 			_begin_dialogue([CharacterArt.page("No painel do rio está o mapa da enxurrada. Você levou água até os canteiros na clareira; agora é o contrário: tire a água das casas e leve para o brejo.", "lia", "thinking")])
 		StormTask.Stage.SLOPE:
-			_begin_dialogue([CharacterArt.page("Raiz funda segura a terra. Leia cada cova: água empoçada, sol forte, pedras soltas ou terra nua. Cada uma pede uma espécie da clareira.", "lia", "thinking")])
+			_begin_dialogue([CharacterArt.page("Raiz funda segura a terra. Cada cova já tem a muda certa para o solo dela, das espécies da clareira: é só cavar, plantar e firmar a terra.", "lia", "thinking")])
 		StormTask.Stage.BRIDGE:
 			if storm.bridge_seen:
 				_begin_dialogue([CharacterArt.page("Martele quando o martelo passar bem em cima do prego dourado. Com calma, mesmo na chuva!", "lia", "worried")])
@@ -725,7 +750,10 @@ func ending_active() -> bool:
 	return is_instance_valid(ending) or modal_kind == "journey"
 
 func walk_velocity(direction: Vector2, running: bool = false) -> Vector2:
-	return Vector2.ZERO if ending_active() else super.walk_velocity(direction, running)
+	if ending_active():
+		return Vector2.ZERO
+	# Empurrando o carrinho carregado, o passo é mais curto e mais lento.
+	return super.walk_velocity(direction, running) * (0.82 if pushing() else 1.0)
 
 func _update_walk_facing(direction: Vector2, delta: float) -> void:
 	if not ending_active():
@@ -769,6 +797,65 @@ func _unload_cart() -> void:
 	pages.append(CharacterArt.page("Agora a enxurrada que desce do morro está indo para as casas. Venha ao painel do rio: vamos desviar essa água com a ajuda da natureza.", "lia", "worried"))
 	_begin_dialogue(pages, func() -> void: _after_stage(storm.objective()))
 
+# --- Carrinho de mão: empurrar, estacionar e respingos (PushCart) ----------------------
+## Empurrando = no ecoponto, sem gesto nem cena: a pose muda e o carrinho vai à frente.
+func pushing() -> bool:
+	return storm.stage == StormTask.Stage.ECOPOINT and not field_action.active and not cutscene_active()
+
+## Passos curtos com o peso à frente: o ciclo de caminhada anda mais rápido por pixel.
+func push_step() -> int:
+	return -1 if not walking else int(walk_time * 10.0) % 4
+
+func _update_cart(delta: float) -> void:
+	if pushing() != was_pushing:
+		was_pushing = pushing()
+		player_visual.queue_redraw()
+	if storm.stage != StormTask.Stage.ECOPOINT and splashes.is_empty():
+		cart_last = Vector2.INF
+		return
+	var moved := 0.0 if cart_last == Vector2.INF else player_position.distance_to(cart_last)
+	cart_last = player_position
+	if pushing():
+		if moved > 0.0 and moved < 40.0:
+			cart_distance += moved
+			splash_step += moved
+			# Respingos da roda nas poças quando o chão está molhado.
+			if splash_step >= 14.0 and weather.wetness > 0.2:
+				splash_step = 0.0
+				splashes.append({"at": player_position + PushCart.wheel_point(facing), "t": 0.0})
+		if walking or moved > 0.0:
+			player_visual.queue_redraw()
+		cart_park = player_position
+		cart_park_dir = facing
+		if cart_node.visible:
+			cart_node.visible = false
+	elif storm.stage == StormTask.Stage.ECOPOINT and not cart_node.visible:
+		# Gesto de carregar/descarregar: o jogador solta os cabos e o carrinho fica
+		# estacionado, apoiado nos pés, onde estava.
+		_show_parked_cart()
+	if not splashes.is_empty():
+		for splash in splashes:
+			splash.t += delta / 0.4
+		splashes = splashes.filter(func(splash: Dictionary) -> bool: return splash.t < 1.0)
+		splash_node.queue_redraw()
+
+func _draw_splashes() -> void:
+	for splash in splashes:
+		PushCart.draw_splash(splash_node, splash.at, splash.t)
+
+## Antes do gesto, lembra onde o carrinho estava (ele fica parado lá durante o gesto).
+func _start_action(kind: String, point: Vector2, callback: Callable) -> void:
+	if storm.stage == StormTask.Stage.ECOPOINT and not field_action.active:
+		cart_park = player_position
+		cart_park_dir = facing
+	super._start_action(kind, point, callback)
+
+func _draw_player_visual() -> void:
+	if pushing():
+		PushCart.draw_pushing(player_visual, Vector2.ZERO, facing, push_step(), task.has_backpack, storm.cart, cart_distance, weather.wetness)
+		return
+	super._draw_player_visual()
+
 # --- Desafio 3: drenagem ---------------------------------------------------------------
 func _open_drainage() -> void:
 	if is_instance_valid(modal) or storm.stage != StormTask.Stage.DRAINAGE:
@@ -787,51 +874,60 @@ func _on_drainage_installed(_pieces: Dictionary) -> void:
 	_after_stage()
 	play_cutscene(_drainage_done_scene(), func() -> void: _toast(storm.objective()))
 
-# --- Desafio 4: encosta (minijogo de plantio: escolher, cavar, plantar e firmar) --------
-## Um E na cova abre o mesmo minijogo de plantio dos Caps. 1 e 2, com a escolha da
-## espécie pelo tipo de raiz. Errar não gasta muda (conta na nota); Esc guarda o que
-## já foi feito (a cova cavada continua cavada).
+# --- Desafio 4: encosta (minijogo de plantio: cavar, plantar e firmar) -----------------
+## Cada cova já vem com a muda certa para aquele solo (mostrada com a arte da espécie e
+## o tipo de raiz). Um E abre o mesmo minijogo de plantio dos Caps. 1 e 2, direto em
+## 1 Cavar → 2 Plantar → 3 Aguar (sem o passo de escolher). Esc guarda o que já foi feito.
 func _open_slope_planting(index: int) -> void:
 	if is_instance_valid(modal) or storm.stage != StormTask.Stage.SLOPE or storm.planted.has(index):
 		return
+	var species: String = StormTask.SLOPE_SPECIES[index]
 	var config := {
-		"species": StormTask.SLOPE_SPECIES[index],
-		"choices": StormTask.SPECIES.duplicate(),
-		"choose": func(species: String) -> bool: return _choose_slope_species(index, species),
-		"soil": "Cova %d: %s. A chuva ajuda: regue só para firmar a terra." % [index + 1, StormTask.SLOPE_SOILS[index]],
+		"species": species,
+		"soil": "Cova %d: %s" % [index + 1, StormTask.SLOPE_SOILS[index]],
 		"start": "plant" if storm.dug.has(index) else "dig",
 		"water": -1,
 	}
 	var game := _open_planting_window("Encosta · cova %d" % (index + 1), config, StormTask.SLOPE_POINTS[index])
+	_add_slope_seedling_card(index, species)
 	game.dug.connect(_dig_pit.bind(index))
-	game.choice_made.connect(func(species: String, ok: bool) -> void:
-		if ok: field_action.species = species)
 	game.finished.connect(func() -> void:
 		_close_planting()
-		_plant_pit(index, StormTask.SLOPE_SPECIES[index]))
+		_plant_pit(index, species))
 	game.cancelled.connect(func(_step: int) -> void:
 		_close_planting()
 		_toast(_planting_paused_text()))
+
+## Texto curto da muda da cova: "Muda de embaúba — pioneira, cobre a terra nua depressa."
+static func slope_seedling_text(index: int) -> String:
+	var species: String = StormTask.SLOPE_SPECIES[index]
+	return "Muda de %s — %s. %s." % [species.to_lower(), StormTask.ROOTS[species], StormTask.SLOPE_SOILS[index]]
+
+## Cartão no topo da janela: a arte da espécie e a frase da raiz.
+func _add_slope_seedling_card(index: int, species: String) -> void:
+	if not is_instance_valid(modal_column):
+		return
+	var row := HBoxContainer.new()
+	row.name = "SlopeSeedling"
+	row.add_theme_constant_override("separation", 12)
+	var icon := Control.new()
+	icon.custom_minimum_size = Vector2(56, 52)
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.draw.connect(func() -> void: WorldProps.draw_seedling(icon, species, "recovered", 0.67, index, Vector2(28, 48)))
+	row.add_child(icon)
+	var text := EcoTheme.label(slope_seedling_text(index), 17, EcoTheme.BROWN_INK)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size.x = 520
+	text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(text)
+	modal_column.add_child(row)
+	modal_column.move_child(row, 0)
 
 func _dig_pit(index: int) -> void:
 	if storm.dig(index):
 		_sync_storm_visuals()
 		_update_hud()
-
-## Passo de escolha: espécie errada treme a janela e explica em vermelho.
-func _choose_slope_species(index: int, species: String) -> bool:
-	var button: Button = planting.seed_button(species) if is_instance_valid(planting) else null
-	if not storm.choose_species(index, species):
-		if is_instance_valid(planting):
-			planting.show_error("Essa raiz não segura bem aqui.\nCova %d: %s.\n\nUmidade: ingá. Sol e seca: ipê.\nPedras: aroeira. Terra nua: embaúba." % [index + 1, StormTask.SLOPE_SOILS[index]])
-		if button != null: EcoTheme.flag_button(button, false, 1.0)
-		if is_instance_valid(modal): EcoTheme.shake(modal.get_child(1), 8.0, 0.35)
-		_chime(196)
-		_update_hud()
-		return false
-	if button != null: EcoTheme.flag_button(button, true, 0.6)
-	_chime(784)
-	return true
 
 func _plant_pit(index: int, species: String) -> void:
 	if storm.plant(index, species) != "ok":
@@ -966,7 +1062,7 @@ func _phase_hint() -> String:
 			return ["Seu Bento, no píer: vá pela margem e pela trilha até a escadaria (7 min), ou pelo pomar e pela horta.", "Dona Cida não sobe escadas e a rampa da horta alagou: vá pela trilha até a praça e desça a rua até o abrigo (8 min).", "Tiago precisa passar na oficina: praça, oficina, trilha, escadaria e abrigo (8 min)."][mini(storm.round_index, 2)] + " O botão Dica do mapa realça o caminho."
 		StormTask.Stage.ECOPOINT: return "Em cada viagem, leve os dois tambores de tampa vermelha mais perto do rio: primeiro os da beira, depois os do meio e por último os do fundo. Deixe o de tampa branca."
 		StormTask.Stage.DRAINAGE: return "Nascente da esquerda: ela bate na pedra e escorre para a direita. Um jardim de chuva logo abaixo bebe essa água. Nascente da direita: um saco de areia faz a água escorrer até perto do brejo, e uma vala a leva para lá. O botão Dica do painel mostra onde."
-		StormTask.Stage.SLOPE: return "Água empoçada: ingá. Topo seco e com sol: ipê-amarelo. Pedras soltas: aroeira. Terra nua desmoronada: embaúba. Cave cada cova antes de plantar."
+		StormTask.Stage.SLOPE: return "Cada cova já vem com a muda certa (ingá na água empoçada, ipê no topo seco, aroeira nas pedras, embaúba na terra nua). Em cada uma: cave até a marca, solte a muda sobre a cova e regue até a faixa verde."
 		StormTask.Stage.BRIDGE: return "Martele quando o martelo cobrir o prego dourado." if storm.bridge_seen else "Vá até a ponte, a leste da praça."
 		StormTask.Stage.FINALE: return "Fale com a Lia perto da ponte."
 	return "Ajude os moradores que faltam (V mostra a Saúde de VerdeVale). O Carlos, na praça, diz quem ainda precisa de ajuda."
@@ -1021,3 +1117,24 @@ func _rain_puddle_rects() -> Array:
 	for trail: Rect2 in VillageWorld.TRAILS:
 		rects.append(trail.grow(-6))
 	return rects
+
+## Nível da cheia do clímax ao longo da cena: sobe monotonicamente até o pico e
+## depois baixa um pouco (estabiliza em 0,85).
+static func surge_curve(t: float) -> float:
+	return t / 0.8 if t < 0.8 else 1.0 - (t - 0.8) / 0.2 * 0.15
+
+## Arco-íris no mundo (StormWorld.rainbow_layer): surge com o fim da chuva e, na
+## exploração livre, some devagar em RAINBOW_FADE segundos.
+const RAINBOW_FADE := 90.0
+var rainbow_fading := false
+
+func set_rainbow(value: float) -> void:
+	rainbow = clampf(value, 0.0, 1.0)
+	(world as StormWorld).set_rainbow(rainbow)
+
+## Carrinho estacionado (apoiado nos pés) onde o jogador soltou os cabos.
+func _show_parked_cart() -> void:
+	cart_node.position = cart_park
+	cart_node.z_index = int(cart_park.y) + (-30 if PushCart.view(cart_park_dir) == "back" else 20 if PushCart.view(cart_park_dir) == "front" else 0)
+	cart_node.visible = true
+	cart_node.queue_redraw()

@@ -133,9 +133,9 @@ O progresso é salvo a cada etapa (versão 3) e reconstruído repetindo as açõ
 Dias depois da clareira, o rádio do Carlos avisa: um temporal vai fazer o rio transbordar. A Vila do Ipê aparece debaixo de chuva (`scenes/storm.tscn`, `scripts/exploration/storm_chapter.gd`, mundo `StormWorld`, que herda o `VillageWorld` e acrescenta rio cheio, água rasa nas margens e a maré do ecoponto). A chuva engrossa a cada desafio e vira tempestade com trovões no clímax. Cada desafio reaproveita algo dos capítulos anteriores:
 
 1. **Alerta e abrigo**: no mural da Associação, trace rotas seguras no mapa (grafo com tempo em minutos) para Seu Bento, Dona Cida (sem escadas) e Tiago (passando na oficina). A cada rodada mais trilhas alagam.
-2. **Ecoponto em perigo**: leve os tambores de óleo do Cap. 2 à plataforma elevada no carrinho de mão (cabem dois). Cada descarga é uma maré; o de tampa branca está vazio.
+2. **Ecoponto em perigo**: leve os tambores de óleo do Cap. 2 à plataforma elevada empurrando o carrinho de mão (cabem dois; pose de empurrar com as mãos nos cabos, roda que gira, tambores dentro da caçamba). Cada descarga é uma maré; o de tampa branca está vazio.
 3. **Drenagem com a natureza**: no painel do rio, desvie duas enxurradas das casas com valas, sacos de areia e um jardim de chuva (grade 8 × 6, com pedras e raízes). Testar a água não gasta nada.
-4. **Encosta e raízes**: em quatro covas, o minijogo de plantio dos outros capítulos (escolher a espécie certa para cada solo, cavar, plantar e firmar).
+4. **Encosta e raízes**: em quatro covas, cada uma já com a muda certa para o seu solo, o minijogo de plantio dos outros capítulos (cavar, plantar e regar, sem o passo de escolha).
 5. **Ponte**: a cheia chega à passagem do Cap. 1, que aguenta. A mata não cortada segura o barranco. Depois, quatro marteladas no tempo certo prendem as tábuas soltas.
 
 **Encerramento**: a chuva passa, surge o arco-íris e a vila faz festa na praça com todos os personagens. A Lia retoma as escolhas da campanha, aparecem o **resumo da jornada** (estrelas dos três capítulos e a Saúde final), o **epílogo** (três cartelas), os **créditos rolando** e "FIM — Obrigado por jogar". Depois o jogador volta à vila em exploração livre, com céu limpo e pássaros. Se a Saúde não estiver em 100%, o epílogo diz quais moradores ainda podem ser ajudados.
